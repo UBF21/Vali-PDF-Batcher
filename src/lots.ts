@@ -17,6 +17,9 @@ export function buildRows(docs: DocInfo[], plan: Plan): Row[] {
 
 const stem = (name: string) => name.replace(/\.pdf$/i, "");
 
+/** Último componente del directorio padre (acepta `/` y `\`); vacío si la ruta no tiene carpeta. */
+const folderOf = (path: string) => path.split(/[/\\]/).slice(0, -1).pop() ?? "";
+
 export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings): MergeRequest {
   return {
     lots: plan.lots.map((lot) => ({
@@ -30,6 +33,7 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings): Mer
       })),
       first: stem(docs[lot.docs[0]].name),
       last: stem(docs[lot.docs[lot.docs.length - 1]].name),
+      folder: folderOf(docs[lot.docs[0]].path),
     })),
     dest: s.destination,
     template: s.template,

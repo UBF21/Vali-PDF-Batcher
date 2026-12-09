@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { DocInfo, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress } from "./types";
+import type { AnalyzeProgress, DocInfo, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress } from "./types";
 
 export const api = {
   expandPaths: (paths: string[]) => invoke<string[]>("expand_paths", { paths }),
@@ -12,6 +12,8 @@ export const api = {
   startMerge: (request: MergeRequest) => invoke<void>("start_merge", { request }),
   checkTemplate: (template: string, overwrite: boolean) => invoke<void>("check_template", { template, overwrite }),
   cancelMerge: () => invoke<void>("cancel_merge"),
+  pauseMerge: (paused: boolean) => invoke<void>("pause_merge", { paused }),
+  findDuplicates: (paths: string[]) => invoke<string[][]>("find_duplicates", { paths }),
   exportText: (path: string, content: string) => invoke<void>("export_text", { path, content }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
@@ -20,6 +22,8 @@ export const api = {
 
 export const onProgress = (cb: (p: Progress) => void): Promise<UnlistenFn> =>
   listen<Progress>("merge-progress", (e) => cb(e.payload));
+export const onAnalyzeProgress = (cb: (p: AnalyzeProgress) => void): Promise<UnlistenFn> =>
+  listen<AnalyzeProgress>("analyze-progress", (e) => cb(e.payload));
 export const onFinished = (cb: (f: Finished) => void): Promise<UnlistenFn> =>
   listen<Finished>("merge-finished", (e) => cb(e.payload));
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { api, onFinished, onProgress } from "./api";
+import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
-import type { DocInfo, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
+import type { AnalyzeProgress, DocInfo, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
 export function useTemplateCheck(template: string, overwrite: boolean): string | null {
@@ -52,9 +52,15 @@ export function useBatch(settings: Settings) {
   const [previewing, setPreviewing] = useState(false);
   const [analysisFailed, setAnalysisFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const [rawAnalyzeProgress, setAnalyzeProgress] = useState<AnalyzeProgress | null>(null);
+  // Error de la verificación de duplicados: aparte, para que el recálculo del plan no lo borre.
+  const [dupError, setDupError] = useState<string | null>(null);
+  const [dupGroups, setDupGroups] = useState<{ key: string; groups: string[][] } | null>(null);
   const runningRef = useRef(false);
   // Documentos ya analizados por ruta: quitar un archivo no obliga a reanalizar los demás.
   const docCache = useRef(new Map<string, DocInfo>());
+  // Grupos de duplicados por conjunto de rutas: no se repite la llamada si la lista no cambió.
+  const dupCache = useRef(new Map<string, string[][]>());
   const analyzed = useMemo(() => analysis?.docs ?? [], [analysis]);
   const ordered = planned?.ordered ?? null;
 
@@ -97,12 +103,55 @@ export function useBatch(settings: Settings) {
         setAnalysisFailed(true);
         setError(describeError(e));
       })
-      .finally(() => alive && setPreviewing(false));
+      .finally(() => {
+        if (!alive) return;
+        setPreviewing(false);
+        setAnalyzeProgress(null);
+      });
     return () => {
       alive = false;
       setPreviewing(false);
     };
   }, [paths, phase, retryKey]);
+
+  // Verifica duplicados por contenido (opcional); un fallo se muestra pero no bloquea Unir.
+  useEffect(() => {
+    setDupError(null);
+    if (!settings.checkDuplicates || !analysis) return;
+    const okPaths = analysis.docs.filter((d) => d.status === "ok").map((d) => d.path);
+    if (okPaths.length < 2) return;
+    const key = JSON.stringify(okPaths);
+    const cached = dupCache.current.get(key);
+    if (cached) {
+      setDupGroups({ key, groups: cached });
+      return;
+    }
+    let alive = true;
+    api
+      .findDuplicates(okPaths)
+      .then((groups) => {
+        dupCache.current.set(key, groups);
+        if (alive) setDupGroups({ key, groups });
+      })
+      .catch((e) => alive && setDupError(describeError(e)));
+    return () => {
+      alive = false;
+    };
+  }, [analysis, settings.checkDuplicates]);
+
+  // Copias: todo miembro de un grupo salvo el primero según el orden de la lista.
+  const duplicates = useMemo(() => {
+    const out = new Set<string>();
+    if (!settings.checkDuplicates || !analysis || !dupGroups) return out;
+    const okPaths = analysis.docs.filter((d) => d.status === "ok").map((d) => d.path);
+    if (dupGroups.key !== JSON.stringify(okPaths)) return out;
+    const index = new Map(analysis.paths.map((p, i) => [p, i]));
+    for (const g of dupGroups.groups) {
+      const present = g.filter((p) => index.has(p)).sort((a, b) => index.get(a)! - index.get(b)!);
+      present.slice(1).forEach((p) => out.add(p));
+    }
+    return out;
+  }, [settings.checkDuplicates, analysis, dupGroups]);
 
   // Recalcula el plan al cambiar documentos, límites u orden (debounce de 150 ms).
   useEffect(() => {
@@ -145,6 +194,7 @@ export function useBatch(settings: Settings) {
           if (!cancelled) setError(describeError(e));
         });
     track(onProgress((p) => !cancelled && setProgress(p)));
+    track(onAnalyzeProgress((p) => !cancelled && setAnalyzeProgress(p)));
     track(
       onFinished((f) => {
         if (cancelled) return;
@@ -230,6 +280,19 @@ export function useBatch(settings: Settings) {
     }
   }, []);
 
+  /** Igual que cancel: false si el backend no aceptó la pausa (o la reanudación). */
+  const pause = useCallback(async (paused: boolean) => {
+    try {
+      await api.pauseMerge(paused);
+      return true;
+    } catch (e) {
+      setError(describeError(e));
+      return false;
+    }
+  }, []);
+
+  const removeDuplicates = useCallback(() => setPaths((p) => p.filter((x) => !duplicates.has(x))), [duplicates]);
+
   const retry = useCallback(() => {
     setError(null);
     setRetryKey((k) => k + 1);
@@ -242,16 +305,20 @@ export function useBatch(settings: Settings) {
     phase,
     progress,
     finished,
-    error,
+    error: error ?? dupError,
     previewing,
+    analyzeProgress: previewing ? rawAnalyzeProgress : null,
+    duplicates,
     analysisFailed,
     ready,
     addPaths,
     removePath,
+    removeDuplicates,
     retry,
     clear: reset,
     start,
     cancel,
+    pause,
     reset,
   };
 }

@@ -77,6 +77,10 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
   const showRules = phase === "idle" && (batch.paths.length > 0 || !!batch.error);
   const analyzing = phase === "idle" && docs.length === 0 && batch.paths.length > 0 && !batch.error;
 
+  // Documentos que irán a algún lote y tienen restricciones de permisos.
+  const readOnlyCount = plan ? plan.lots.reduce((n, l) => n + l.docs.filter((i) => docs[i]?.readOnly).length, 0) : 0;
+  const dupCount = batch.duplicates.size;
+
   const start = () => {
     if (!can) return;
     setRunKey((k) => k + 1);
@@ -108,15 +112,36 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
           </div>
         )}
       </div>
-      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} onCancel={batch.cancel} />}
+      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} onCancel={batch.cancel} onPause={batch.pause} />}
       {phase === "finished" && batch.finished && (
         <ResultBanner finished={batch.finished} dest={settings.destination} onNew={batch.reset} />
       )}
       {phase === "idle" && docs.length === 0 && <DropZone over={over} onAdd={batch.addPaths} />}
-      {analyzing && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Analizando…
-        </p>
+      {phase === "idle" && batch.analyzeProgress && batch.analyzeProgress.total > 0 ? (
+        <div className="flex flex-col gap-2">
+          <p id="analyze-line" role="status" className="text-sm text-muted-foreground tabular-nums">
+            Analizando {batch.analyzeProgress.done} de {batch.analyzeProgress.total}…
+          </p>
+          <div
+            className="h-2 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-labelledby="analyze-line"
+            aria-valuenow={Math.round((batch.analyzeProgress.done / batch.analyzeProgress.total) * 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="h-full origin-left bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none"
+              style={{ transform: `scaleX(${Math.min(1, batch.analyzeProgress.done / batch.analyzeProgress.total)})` }}
+            />
+          </div>
+        </div>
+      ) : (
+        analyzing && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Analizando…
+          </p>
+        )
       )}
       {showRules && (
         <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
@@ -124,7 +149,26 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
             {plan && (
               <>
                 <PlanChart plan={plan} maxPages={settings.maxPages} />
-                <LotList docs={docs} plan={plan} maxPages={settings.maxPages} onRemove={batch.removePath} />
+                {readOnlyCount > 0 && (
+                  <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    {readOnlyCount === 1
+                      ? "1 documento con restricciones de permisos se unirá igualmente"
+                      : `${readOnlyCount} documentos con restricciones de permisos se unirán igualmente`}
+                  </p>
+                )}
+                {dupCount > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <p role="status" className="flex min-w-0 flex-1 items-start gap-2">
+                      <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      {dupCount === 1 ? "1 documento duplicado" : `${dupCount} documentos duplicados`}
+                    </p>
+                    <Button type="button" variant="outline" onClick={batch.removeDuplicates}>
+                      Quitar duplicados
+                    </Button>
+                  </div>
+                )}
+                <LotList docs={docs} plan={plan} maxPages={settings.maxPages} onRemove={batch.removePath} duplicates={batch.duplicates} />
               </>
             )}
           </div>

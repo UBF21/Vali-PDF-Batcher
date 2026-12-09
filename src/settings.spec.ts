@@ -98,3 +98,16 @@ describe("limitsFromText", () => {
     expect(limitsFromText("", "99999999999")?.maxBytes).toBe(1_000_000 * 1048576);
   });
 });
+
+describe("verificar duplicados", () => {
+  it("por defecto está apagado", () => {
+    expect(DEFAULT_SETTINGS.checkDuplicates).toBe(false);
+  });
+  it("ajustes guardados por una versión anterior reciben el valor por defecto y el nuevo se conserva", () => {
+    expect(sanitizeSettings({ maxPages: 20 } as Partial<Settings>).checkDuplicates).toBe(false);
+    expect(sanitizeSettings({ maxPages: 20, checkDuplicates: true }).checkDuplicates).toBe(true);
+  });
+  it("una edición lo conserva", () => {
+    expect(applySettingsEdit(base, { ...base, checkDuplicates: true }).checkDuplicates).toBe(true);
+  });
+});

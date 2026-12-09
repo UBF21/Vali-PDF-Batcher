@@ -88,6 +88,16 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
           descontada.
         </span>
       </label>
+      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-[var(--brand-text)]"
+          disabled={disabled}
+          checked={s.checkDuplicates}
+          onChange={(e) => set("checkDuplicates", e.target.checked)}
+        />
+        <span>Verificar duplicados: marca los documentos con el mismo contenido que otro anterior. Por defecto se conservan todos.</span>
+      </label>
       {noLimit && (
         <p role="status" className="flex items-start gap-2 text-xs text-muted-foreground">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -113,7 +123,16 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
       </label>
       <label className={LABEL}>
         Nombre del lote
-        <input className={field} disabled={disabled} value={s.template} onChange={(e) => set("template", e.target.value)} />
+        <input
+          className={field}
+          disabled={disabled}
+          value={s.template}
+          aria-describedby="plantilla-ayuda"
+          onChange={(e) => set("template", e.target.value)}
+        />
+        <span id="plantilla-ayuda" className="font-normal">
+          Variables: {"{n}"} {"{total}"} {"{paginas}"} {"{peso}"} {"{fecha}"} {"{hora}"} {"{primero}"} {"{ultimo}"} {"{carpeta}"}
+        </span>
       </label>
       <label className={LABEL}>
         Si el archivo ya existe

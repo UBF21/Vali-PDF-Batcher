@@ -72,3 +72,8 @@ No verificable aquí: antivirus (G5), PDFs reales (`VALI_CORPUS`), instalación 
 - Comprobado por mutación: romper la caché de análisis, el aviso de fallo o el valor de retorno de cancelar hace fallar `BatchView.spec`; quitar el motivo del lote fallido o los lotes previos hace fallar `ResultBanner.spec`.
 
 Sin hacer (son hitos posteriores del spec, no del M1): duplicados por contenido (§5.11, v1.1/M3), estado «solo lectura», `{carpeta}`, `pause_merge`, evento `analyze-progress`. `unlock_pdf` ya lo cubre `analyze_pdfs` con contraseñas.
+
+### Tercera tanda (antes «sin hacer»)
+
+Implementadas con pruebas: `{carpeta}`, `pause_merge` (entre lotes; cancelar la interrumpe), evento `analyze-progress`, duplicados por contenido (`find_duplicates`, SHA-256 solo entre archivos del mismo tamaño; ajuste «Verificar duplicados», por defecto apagado; aviso y «Quitar duplicados», nunca se descarta solo), y «solo lectura» (`readOnly`, `qpdf --show-encryption`, prueba con PDF real; se une igualmente).
+Límites: la detección de solo lectura solo mira PDFs con `/Encrypt` en el último MiB; sin vista previa en vivo del nombre, `{carpeta}` está en la ayuda de la plantilla; la UI de pausa/duplicados/progreso no se ha visto en la ventana real, solo con pruebas de componente.

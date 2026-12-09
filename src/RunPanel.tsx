@@ -7,10 +7,23 @@ import type { Plan, Progress } from "./types";
 
 const CANCEL_GRACE_MS = 20_000;
 
-export function RunPanel({ progress, plan, onCancel }: { progress: Progress | null; plan: Plan | null; onCancel: () => Promise<boolean> | void }) {
+export function RunPanel({
+  progress,
+  plan,
+  onCancel,
+  onPause,
+}: {
+  progress: Progress | null;
+  plan: Plan | null;
+  onCancel: () => Promise<boolean> | void;
+  onPause?: (paused: boolean) => Promise<boolean> | void;
+}) {
   const pct = Math.round(clampPct(progress?.pct ?? 0) * 100);
   const [cancelling, setCancelling] = useState(false);
   const [stalled, setStalled] = useState(false);
+  // La pausa se aplica entre lotes; el panel se recrea en cada unión, así que arranca sin pausa.
+  const [paused, setPaused] = useState(false);
+  const [pausing, setPausing] = useState(false);
   useEffect(() => {
     if (progress === null) setCancelling(false);
   }, [progress]);
@@ -31,6 +44,7 @@ export function RunPanel({ progress, plan, onCancel }: { progress: Progress | nu
           <h2 className="text-base font-semibold">Uniendo los lotes</h2>
           <p id="run-lot-line" role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
             {progress ? `Lote ${progress.lot} de ${progress.lotsTotal}` : "Preparando…"}
+            {paused && " · En pausa"}
           </p>
         </div>
         <NumberFlow value={pct} suffix="%" className="text-5xl font-semibold tabular-nums" aria-label="Progreso total" />
@@ -70,6 +84,21 @@ export function RunPanel({ progress, plan, onCancel }: { progress: Progress | nu
             La cancelación tarda más de lo normal. Puedes volver a intentarlo.
           </p>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={cancelling || pausing}
+          onClick={async () => {
+            const next = !paused;
+            setPausing(true);
+            // Si el backend rechaza la pausa, el estado no cambia.
+            if ((await onPause?.(next)) !== false) setPaused(next);
+            setPausing(false);
+          }}
+        >
+          {paused ? "Reanudar" : "Pausar"}
+        </Button>
         <Button
           type="button"
           variant="outline"

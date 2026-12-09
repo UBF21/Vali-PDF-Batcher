@@ -81,3 +81,23 @@ describe("buildMergeRequest: huella del documento", () => {
     expect(input.modified).toBe(1700000000);
   });
 });
+
+describe("buildMergeRequest · carpeta", () => {
+  const s = { ...DEFAULT_SETTINGS, destination: "C:/out" };
+  it("cada lote lleva la carpeta que contiene su primer documento", () => {
+    const req = buildMergeRequest(docs, plan, s);
+    expect(req.lots.map((l) => l.folder)).toEqual(["in", "in"]);
+  });
+  it("acepta barras invertidas y rutas sin carpeta", () => {
+    const d = [{ ...doc("a.pdf", 1), path: "C:\\Clientes\\Ana\\a.pdf" }, { ...doc("b.pdf", 1), path: "b.pdf" }];
+    const p: Plan = {
+      lots: [
+        { n: 1, docs: [0], pages: 1, estBytes: 1, exceeds: false },
+        { n: 2, docs: [1], pages: 1, estBytes: 1, exceeds: false },
+      ],
+      pending: [],
+      stats: { lots: 2, pages: 2, fill: 1, estBytes: 2, low: 0, exceeds: 0 },
+    };
+    expect(buildMergeRequest(d, p, s).lots.map((l) => l.folder)).toEqual(["Ana", ""]);
+  });
+});

@@ -66,3 +66,38 @@ describe("RunPanel · cancelación que no termina", () => {
     }
   });
 });
+describe("RunPanel · pausa", () => {
+  it("Pausar llama a onPause(true), cambia a Reanudar y muestra «En pausa»", async () => {
+    const onPause = vi.fn(async () => true);
+    render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} onPause={onPause} />);
+    expect(screen.queryByText(/En pausa/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    expect(onPause).toHaveBeenCalledWith(true);
+    expect(await screen.findByRole("button", { name: "Reanudar" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/En pausa/);
+  });
+  it("Reanudar llama a onPause(false) y quita el aviso", async () => {
+    const onPause = vi.fn(async () => true);
+    render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} onPause={onPause} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Reanudar" }));
+    expect(onPause).toHaveBeenLastCalledWith(false);
+    await screen.findByRole("button", { name: "Pausar" });
+    expect(screen.queryByText(/En pausa/)).toBeNull();
+  });
+  it("si la pausa falla no cambia el estado", async () => {
+    const onPause = vi.fn(async () => false);
+    render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} onPause={onPause} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    await waitFor(() => expect(onPause).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Pausar" })).toBeTruthy();
+    expect(screen.queryByText(/En pausa/)).toBeNull();
+  });
+  it("se puede cancelar estando en pausa", async () => {
+    const onCancel = vi.fn(async () => true);
+    render(<RunPanel progress={progress} plan={plan} onCancel={onCancel} onPause={async () => true} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});

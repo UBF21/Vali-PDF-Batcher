@@ -1,4 +1,4 @@
-import { CircleAlert, FileText, FileX, Lock, TriangleAlert } from "lucide-react";
+import { CircleAlert, Copy, Eye, FileText, FileX, Lock, TriangleAlert } from "lucide-react";
 import { buildRows } from "./lots";
 import { formatBytes, formatPages } from "./format";
 import type { DocInfo, Plan } from "./types";
@@ -16,11 +16,14 @@ export function LotList({
   plan,
   maxPages,
   onRemove,
+  duplicates,
 }: {
   docs: DocInfo[];
   plan: Plan;
   maxPages: number | null;
   onRemove: (path: string) => void;
+  /** Rutas que son copia de otro documento anterior de la lista (por contenido). */
+  duplicates?: Set<string>;
 }) {
   const rows = buildRows(docs, plan);
   return (
@@ -71,9 +74,26 @@ export function LotList({
                 {PENDING_LABEL[d.status] ?? "Pendiente"} · no se unirá
               </span>
             ) : (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {formatPages(d.pages ?? 0)} · {formatBytes(d.size)}
-              </span>
+              <>
+                {d.readOnly && (
+                  <span
+                    className="flex items-center gap-1 text-xs text-muted-foreground"
+                    title="Tiene restricciones de permisos; se unirá igualmente"
+                  >
+                    <Eye className="size-3.5" aria-hidden />
+                    Solo lectura
+                  </span>
+                )}
+                {duplicates?.has(d.path) && (
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Tiene el mismo contenido que un documento anterior">
+                    <Copy className="size-3.5" aria-hidden />
+                    Duplicado
+                  </span>
+                )}
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatPages(d.pages ?? 0)} · {formatBytes(d.size)}
+                </span>
+              </>
             )}
             <button
               type="button"

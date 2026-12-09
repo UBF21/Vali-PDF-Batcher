@@ -26,3 +26,14 @@ describe("RulesPanel", () => {
     expect(html({ ...DEFAULT_SETTINGS, maxPages: null, maxBytes: null })).toContain("Indica al menos un límite");
   });
 });
+
+describe("RulesPanel · duplicados y variables", () => {
+  it("muestra «Verificar duplicados» y lo marca solo si está activo", () => {
+    expect(html(DEFAULT_SETTINGS)).toContain("Verificar duplicados");
+    const checked = (out: string) => out.split("<input").filter((i) => i.includes("checkbox") && i.includes("checked")).length;
+    expect(checked(html({ ...DEFAULT_SETTINGS, checkDuplicates: true }))).toBe(checked(html(DEFAULT_SETTINGS)) + 1);
+  });
+  it("la ayuda de la plantilla lista {carpeta}", () => {
+    expect(html(DEFAULT_SETTINGS)).toContain("{carpeta}");
+  });
+});

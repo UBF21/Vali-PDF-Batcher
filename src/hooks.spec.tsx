@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, onFinished, onProgress } from "./api";
+import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { useBatch } from "./hooks";
 import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Progress, type Settings } from "./types";
 
@@ -13,9 +13,12 @@ vi.mock("./api", () => ({
     startMerge: vi.fn(),
     cancelMerge: vi.fn(),
     checkTemplate: vi.fn(),
+    pauseMerge: vi.fn(),
+    findDuplicates: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
+  onAnalyzeProgress: vi.fn(),
 }));
 
 const mocked = vi.mocked(api);
@@ -35,8 +38,10 @@ const finished: Finished = { results: [], cancelled: false, error: null };
 
 let emitProgress: (p: Progress) => void;
 let emitFinished: (f: Finished) => void;
+let emitAnalyze: (p: { done: number; total: number }) => void;
 const unlistenProgress = vi.fn();
 const unlistenFinished = vi.fn();
+const unlistenAnalyze = vi.fn();
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -52,6 +57,12 @@ beforeEach(() => {
   vi.mocked(onFinished).mockImplementation(async (cb) => {
     emitFinished = cb;
     return unlistenFinished;
+  });
+  mocked.pauseMerge.mockResolvedValue(undefined);
+  mocked.findDuplicates.mockResolvedValue([]);
+  vi.mocked(onAnalyzeProgress).mockImplementation(async (cb) => {
+    emitAnalyze = cb;
+    return unlistenAnalyze;
   });
 });
 afterEach(cleanup);
@@ -196,27 +207,32 @@ describe("useBatch: cancelar", () => {
 });
 
 describe("useBatch: eventos", () => {
-  it("se des-suscribe de ambos eventos al desmontar", async () => {
+  it("se des-suscribe de los tres eventos al desmontar", async () => {
     const h = setup();
     await act(async () => undefined);
     h.unmount();
     expect(unlistenProgress).toHaveBeenCalledTimes(1);
     expect(unlistenFinished).toHaveBeenCalledTimes(1);
+    expect(unlistenAnalyze).toHaveBeenCalledTimes(1);
   });
   it("si se desmonta antes de que listen resuelva, da de baja en cuanto resuelve", async () => {
     let resolveP!: (u: () => void) => void;
     let resolveF!: (u: () => void) => void;
+    let resolveA!: (u: () => void) => void;
     vi.mocked(onProgress).mockImplementation(() => new Promise((r) => (resolveP = r)));
     vi.mocked(onFinished).mockImplementation(() => new Promise((r) => (resolveF = r)));
+    vi.mocked(onAnalyzeProgress).mockImplementation(() => new Promise((r) => (resolveA = r)));
     const h = setup();
     h.unmount();
     expect(unlistenProgress).not.toHaveBeenCalled();
     await act(async () => {
       resolveP(unlistenProgress);
       resolveF(unlistenFinished);
+      resolveA(unlistenAnalyze);
     });
     expect(unlistenProgress).toHaveBeenCalledTimes(1);
     expect(unlistenFinished).toHaveBeenCalledTimes(1);
+    expect(unlistenAnalyze).toHaveBeenCalledTimes(1);
   });
   it("tras desmontar los eventos tardíos no rompen nada", async () => {
     const h = setup();
@@ -286,5 +302,116 @@ describe("useBatch: quitar sin reanalizar", () => {
     act(() => h.result.current.removePath("C:/in/a.pdf"));
     await waitFor(() => expect(h.result.current.docs).toEqual([]));
     expect(h.result.current.plan).toBeNull();
+  });
+});
+
+describe("useBatch: progreso del análisis", () => {
+  it("expone done/total mientras analiza y vuelve a null al terminar", async () => {
+    let finish!: (d: DocInfo[]) => void;
+    mocked.analyzePdfs.mockImplementation(() => new Promise((r) => (finish = r)));
+    const h = setup();
+    await act(async () => undefined);
+    expect(h.result.current.analyzeProgress).toBeNull();
+    act(() => void h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.previewing).toBe(true));
+    act(() => emitAnalyze({ done: 3, total: 20 }));
+    expect(h.result.current.analyzeProgress).toEqual({ done: 3, total: 20 });
+    await act(async () => finish([doc("a.pdf")]));
+    await waitFor(() => expect(h.result.current.previewing).toBe(false));
+    expect(h.result.current.analyzeProgress).toBeNull();
+  });
+  it("un evento fuera de un análisis no muestra progreso", async () => {
+    const h = setup();
+    await act(async () => undefined);
+    act(() => emitAnalyze({ done: 1, total: 2 }));
+    expect(h.result.current.analyzeProgress).toBeNull();
+  });
+  it("si listen del análisis falla muestra el motivo", async () => {
+    vi.mocked(onAnalyzeProgress).mockRejectedValue(new Error("Error: Command plugin:event|listen not found"));
+    const h = setup();
+    await waitFor(() => expect(h.result.current.error).toMatch(/aplicación de escritorio/));
+  });
+});
+
+describe("useBatch: pausa", () => {
+  it("pause llama a pause_merge con el valor y devuelve true", async () => {
+    const h = setup();
+    expect(await h.result.current.pause(true)).toBe(true);
+    expect(mocked.pauseMerge).toHaveBeenCalledWith(true);
+    expect(await h.result.current.pause(false)).toBe(true);
+    expect(mocked.pauseMerge).toHaveBeenLastCalledWith(false);
+  });
+  it("si pause_merge falla devuelve false y muestra el error", async () => {
+    mocked.pauseMerge.mockRejectedValue(new Error("Error: no hay unión en curso"));
+    const h = setup();
+    let ok = true;
+    await act(async () => {
+      ok = await h.result.current.pause(true);
+    });
+    expect(ok).toBe(false);
+    expect(h.result.current.error).toBe("no hay unión en curso");
+  });
+});
+
+describe("useBatch: duplicados por contenido", () => {
+  const dup = { ...settings, checkDuplicates: true };
+  const loadedDup = async (paths: string[]) => {
+    const h = setup(dup);
+    await act(() => h.result.current.addPaths(paths));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    return h;
+  };
+  it("con el ajuste apagado no llama a find_duplicates", async () => {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    expect(mocked.findDuplicates).not.toHaveBeenCalled();
+    expect(h.result.current.duplicates.size).toBe(0);
+  });
+  it("con el ajuste activo marca como duplicadas las copias posteriores, no la primera", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/c.pdf"]]);
+    const h = await loadedDup(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    await waitFor(() => expect(h.result.current.duplicates.size).toBe(1));
+    expect(mocked.findDuplicates).toHaveBeenCalledWith(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    expect([...h.result.current.duplicates]).toEqual(["C:/in/c.pdf"]);
+    // Nada se descarta por sí solo.
+    expect(h.result.current.paths).toHaveLength(3);
+  });
+  it("solo envía los documentos analizados con éxito", async () => {
+    mocked.analyzePdfs.mockImplementation(async (paths) =>
+      paths.map((p) => ({ ...doc(p.split("/").pop()!), status: p.endsWith("roto.pdf") ? ("corrupt" as const) : ("ok" as const) })),
+    );
+    await loadedDup(["C:/in/a.pdf", "C:/in/roto.pdf", "C:/in/b.pdf"]);
+    await waitFor(() => expect(mocked.findDuplicates).toHaveBeenCalledWith(["C:/in/a.pdf", "C:/in/b.pdf"]));
+  });
+  it("removeDuplicates quita solo las copias", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    const h = await loadedDup(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    await waitFor(() => expect(h.result.current.duplicates.size).toBe(1));
+    act(() => h.result.current.removeDuplicates());
+    expect(h.result.current.paths).toEqual(["C:/in/a.pdf"]);
+    await waitFor(() => expect(h.result.current.duplicates.size).toBe(0));
+  });
+  it("no repite la llamada si la lista no cambió", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    const h = await loadedDup(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    await waitFor(() => expect(h.result.current.duplicates.size).toBe(1));
+    h.rerender({ s: { ...dup, maxPages: 20 } });
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(mocked.findDuplicates).toHaveBeenCalledTimes(1);
+    expect(h.result.current.duplicates.size).toBe(1);
+  });
+  it("activar el ajuste después también verifica", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    h.rerender({ s: dup });
+    await waitFor(() => expect(h.result.current.duplicates.size).toBe(1));
+  });
+  it("si find_duplicates falla muestra el error y no bloquea la unión", async () => {
+    mocked.findDuplicates.mockRejectedValue(new Error("Error: sin acceso"));
+    const h = await loadedDup(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    await waitFor(() => expect(h.result.current.error).toBe("sin acceso"));
+    expect(h.result.current.duplicates.size).toBe(0);
+    expect(h.result.current.ready).toBe(true);
+    act(() => h.result.current.start());
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
   });
 });

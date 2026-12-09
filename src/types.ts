@@ -12,6 +12,8 @@ export interface DocInfo {
   modified: number;
   /** Fecha de creación (segundos Unix); 0 si el sistema no la da. */
   created?: number;
+  /** true = cifrado de permisos: abre con restricciones y se une igualmente. */
+  readOnly?: boolean;
 }
 export interface PlanConfig {
   maxPages: number | null;
@@ -55,6 +57,8 @@ export interface LotJob {
   inputs: MergeInput[];
   first: string;
   last: string;
+  /** Nombre de la carpeta que contiene el primer documento del lote (vacío si no hay). */
+  folder: string;
 }
 export interface MergeRequest {
   lots: LotJob[];
@@ -62,6 +66,10 @@ export interface MergeRequest {
   template: string;
   layout: Layout;
   conflict: Conflict;
+}
+export interface AnalyzeProgress {
+  done: number;
+  total: number;
 }
 export interface Progress {
   phase: string;
@@ -97,6 +105,7 @@ export interface Settings {
   conflict: Conflict;
   template: string;
   destination: string;
+  checkDuplicates: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   maxPages: 50,
@@ -109,4 +118,5 @@ export const DEFAULT_SETTINGS: Settings = {
   conflict: "rename",
   template: "Lote_{n:3}_p{paginas}",
   destination: "",
+  checkDuplicates: false,
 };

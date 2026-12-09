@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, onFinished, onProgress } from "./api";
+import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { BatchView } from "./BatchView";
 import { useBatch } from "./hooks";
 import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Settings } from "./types";
@@ -17,9 +17,12 @@ vi.mock("./api", () => ({
     checkTemplate: vi.fn(),
     exportText: vi.fn(),
     openPath: vi.fn(),
+    pauseMerge: vi.fn(),
+    findDuplicates: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
+  onAnalyzeProgress: vi.fn(),
   pickPdfs: vi.fn(),
   pickSavePath: vi.fn(),
 }));
@@ -47,6 +50,7 @@ const orderedOf = (docs: DocInfo[]): OrderedPlan => ({
   },
 });
 let emitFinished: (f: Finished) => void;
+let emitAnalyze: (p: { done: number; total: number }) => void;
 
 function Harness() {
   const batch = useBatch(settings);
@@ -63,6 +67,12 @@ beforeEach(() => {
   mocked.cancelMerge.mockResolvedValue(undefined);
   mocked.checkTemplate.mockResolvedValue(undefined);
   vi.mocked(onProgress).mockResolvedValue(() => undefined);
+  mocked.pauseMerge.mockResolvedValue(undefined);
+  mocked.findDuplicates.mockResolvedValue([]);
+  vi.mocked(onAnalyzeProgress).mockImplementation(async (cb) => {
+    emitAnalyze = cb;
+    return () => undefined;
+  });
   vi.mocked(onFinished).mockImplementation(async (cb) => {
     emitFinished = cb;
     return () => undefined;
@@ -134,5 +144,77 @@ describe("BatchView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Quitar a.pdf" }));
     await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
     expect(mocked.analyzePdfs).not.toHaveBeenCalled();
+  });
+});
+describe("BatchView · avisos y progreso", () => {
+  const Harness2 = ({ s }: { s: Settings }) => {
+    const batch = useBatch(s);
+    return <BatchView batch={batch} settings={s} onSettings={() => undefined} />;
+  };
+  it("avisa una sola vez de los documentos con restricciones de permisos", async () => {
+    mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => ({ ...doc(p.split("/").pop()!), readOnly: true })));
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf");
+    expect(await screen.findByText("2 documentos con restricciones de permisos se unirán igualmente")).toBeTruthy();
+  });
+  it("sin documentos de solo lectura no hay aviso", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    await screen.findByText("a.pdf");
+    expect(screen.queryByText(/restricciones de permisos/)).toBeNull();
+  });
+  it("muestra «Analizando 3 de 20…» con una barra accesible mientras analiza", async () => {
+    let finish!: (d: DocInfo[]) => void;
+    mocked.analyzePdfs.mockImplementation(() => new Promise((r) => (finish = r)));
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    act(() => emitAnalyze({ done: 3, total: 20 }));
+    expect(await screen.findByText("Analizando 3 de 20…")).toBeTruthy();
+    const bar = screen.getByRole("progressbar");
+    expect(bar.getAttribute("aria-valuenow")).toBe("15");
+    await act(async () => finish([doc("a.pdf")]));
+    await screen.findByText("a.pdf");
+    expect(screen.queryByText(/Analizando 3 de 20/)).toBeNull();
+  });
+  it("con duplicados avisa y «Quitar duplicados» los quita; por defecto se conservan", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    render(<Harness2 s={{ ...settings, checkDuplicates: true }} />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf");
+    expect(await screen.findByText("1 documento duplicado")).toBeTruthy();
+    expect(screen.getByText("b.pdf")).toBeTruthy();
+    expect(screen.getAllByText("Duplicado")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Quitar duplicados" }));
+    await waitFor(() => expect(screen.queryByText("b.pdf")).toBeNull());
+    expect(screen.getByText("a.pdf")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Quitar duplicados" })).toBeNull();
+  });
+  it("si find_duplicates falla se ve el error y Unir sigue disponible", async () => {
+    mocked.findDuplicates.mockRejectedValue(new Error("Error: sin acceso"));
+    render(<Harness2 s={{ ...settings, checkDuplicates: true }} />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf");
+    expect(await screen.findByText("sin acceso")).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("button", { name: /Unir/ }) as HTMLButtonElement).disabled).toBe(false));
+  });
+  it("durante la unión se puede pausar y reanudar", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    const unir = await screen.findByRole("button", { name: /Unir/ });
+    await waitFor(() => expect((unir as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(unir);
+    await userEvent.click(await screen.findByRole("button", { name: "Pausar" }));
+    expect(mocked.pauseMerge).toHaveBeenCalledWith(true);
+    await userEvent.click(await screen.findByRole("button", { name: "Reanudar" }));
+    expect(mocked.pauseMerge).toHaveBeenLastCalledWith(false);
+  });
+  it("si la pausa falla se ve el error y el botón sigue en «Pausar»", async () => {
+    mocked.pauseMerge.mockRejectedValue(new Error("Error: no hay unión en curso"));
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    const unir = await screen.findByRole("button", { name: /Unir/ });
+    await waitFor(() => expect((unir as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(unir);
+    await userEvent.click(await screen.findByRole("button", { name: "Pausar" }));
+    expect(await screen.findByText("no hay unión en curso")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pausar" })).toBeTruthy();
   });
 });

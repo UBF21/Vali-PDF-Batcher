@@ -88,3 +88,31 @@ describe("LotList · archivo ilegible", () => {
     cleanup();
   });
 });
+describe("LotList · solo lectura y duplicados", () => {
+  const d = [doc("a.pdf"), { ...doc("perm.pdf"), readOnly: true }];
+  const p: Plan = {
+    lots: [{ n: 1, docs: [0, 1], pages: 20, estBytes: 4096, exceeds: false }],
+    pending: [],
+    stats: { lots: 1, pages: 20, fill: 1, estBytes: 4096, low: 0, exceeds: 0 },
+  };
+  it("un documento de solo lectura lleva la insignia con su explicación y sigue en el lote", () => {
+    render(<LotList docs={d} plan={p} maxPages={50} onRemove={() => undefined} />);
+    const badge = screen.getByText("Solo lectura").closest("span")!;
+    expect(badge.getAttribute("title")).toBe("Tiene restricciones de permisos; se unirá igualmente");
+    expect(badge.className).not.toMatch(/warn/);
+    expect(screen.getAllByText("Solo lectura")).toHaveLength(1);
+    expect(screen.queryByText(/no se unirá/)).toBeNull();
+    cleanup();
+  });
+  it("las filas duplicadas llevan la insignia «Duplicado»", () => {
+    render(<LotList docs={d} plan={p} maxPages={50} onRemove={() => undefined} duplicates={new Set(["C:/in/perm.pdf"])} />);
+    expect(screen.getAllByText("Duplicado")).toHaveLength(1);
+    expect(screen.getByText("Duplicado").closest("li")!.textContent).toContain("perm.pdf");
+    cleanup();
+  });
+  it("sin duplicados no hay insignia", () => {
+    render(<LotList docs={d} plan={p} maxPages={50} onRemove={() => undefined} />);
+    expect(screen.queryByText("Duplicado")).toBeNull();
+    cleanup();
+  });
+});
