@@ -79,6 +79,7 @@ export interface LotResult {
 export interface Finished {
   results: LotResult[];
   cancelled: boolean;
+  error: string | null;
 }
 export interface Settings {
   maxPages: number | null;
