@@ -1,0 +1,33 @@
+import type { DocInfo, Lot, MergeRequest, Plan, Settings } from "./types";
+
+export type Row =
+  | { kind: "cut"; lot: Lot }
+  | { kind: "doc"; doc: DocInfo; lot: number }
+  | { kind: "pending"; doc: DocInfo };
+
+export function buildRows(docs: DocInfo[], plan: Plan): Row[] {
+  const rows: Row[] = [];
+  for (const lot of plan.lots) {
+    rows.push({ kind: "cut", lot });
+    for (const i of lot.docs) rows.push({ kind: "doc", doc: docs[i], lot: lot.n });
+  }
+  for (const i of plan.pending) rows.push({ kind: "pending", doc: docs[i] });
+  return rows;
+}
+
+const stem = (name: string) => name.replace(/\.pdf$/i, "");
+
+export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings): MergeRequest {
+  return {
+    lots: plan.lots.map((lot) => ({
+      n: lot.n,
+      inputs: lot.docs.map((i) => ({ path: docs[i].path, password: null, pages: docs[i].pages ?? 0 })),
+      first: stem(docs[lot.docs[0]].name),
+      last: stem(docs[lot.docs[lot.docs.length - 1]].name),
+    })),
+    dest: s.destination,
+    template: s.template,
+    layout: s.layout,
+    conflict: s.conflict,
+  };
+}
