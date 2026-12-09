@@ -1,6 +1,10 @@
 use super::{EngineError, MergeInput, PdfMerger};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn build_args(inputs: &[MergeInput], output: &Path) -> Vec<String> {
     let mut a: Vec<String> = vec!["--empty".into(), "--pages".into()];
@@ -33,6 +37,66 @@ pub fn redact(text: &str, inputs: &[MergeInput]) -> String {
     out
 }
 
+/// Archivo de argumentos de qpdf (`@archivo`): un argumento por línea.
+///
+/// Evita dos problemas de pasar todo por la línea de comandos: el límite de ~32 767 caracteres de
+/// Windows (lotes con muchos documentos) y que las contraseñas queden visibles para otros procesos
+/// del mismo usuario. Vive en la carpeta temporal del usuario con un nombre único y se borra al soltarlo.
+pub struct ArgsFile {
+    path: PathBuf,
+}
+
+impl ArgsFile {
+    pub fn create(args: &[String]) -> Result<Self, EngineError> {
+        // Un salto de línea partiría el argumento en dos: se rechaza sin citar el contenido.
+        if args.iter().any(|a| a.contains(['\n', '\r'])) {
+            return Err(EngineError::Io("una ruta o contraseña contiene saltos de línea y no se puede pasar a qpdf".into()));
+        }
+        let mut text = String::new();
+        for a in args {
+            text.push_str(a);
+            text.push('\n');
+        }
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let path = std::env::temp_dir().join(format!(
+            "vali-qpdf-{}-{nanos}-{}.args",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        // `create_new` falla si ya existe: nunca se reutiliza ni se sigue un archivo ajeno.
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|e| EngineError::Io(format!("no se pudo crear el archivo de argumentos: {e}")))?;
+        // Desde aquí el archivo existe: si la escritura falla, `Drop` lo borra.
+        let file = Self { path };
+        f.write_all(text.as_bytes())
+            .map_err(|e| EngineError::Io(format!("no se pudo escribir el archivo de argumentos: {e}")))?;
+        Ok(file)
+    }
+
+    pub fn for_merge(inputs: &[MergeInput], output: &Path) -> Result<Self, EngineError> {
+        Self::create(&build_args(inputs, output))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Lo único que ve el sistema operativo: `@ruta-del-archivo`.
+    pub fn command_line(&self) -> Vec<String> {
+        vec![format!("@{}", self.path.to_string_lossy())]
+    }
+}
+
+impl Drop for ArgsFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
 pub struct QpdfMerger {
     exe: PathBuf,
 }
@@ -45,8 +109,10 @@ impl QpdfMerger {
 
 impl PdfMerger for QpdfMerger {
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
+        // Si falla la preparación, el error no incluye contraseñas (no cita los argumentos).
+        let args_file = ArgsFile::for_merge(inputs, output)?;
         let mut cmd = Command::new(&self.exe);
-        cmd.args(build_args(inputs, output));
+        cmd.args(args_file.command_line());
         // qpdf es un exe de consola: sin esta marca, cada unión abriría una ventana en builds
         // con windows_subsystem = "windows". 0x0800_0000 = CREATE_NO_WINDOW.
         #[cfg(windows)]
@@ -110,6 +176,34 @@ mod tests {
     fn redact_ignores_empty_passwords() {
         let inputs = [input("a.pdf", Some(""))];
         assert_eq!(redact("sin cambios", &inputs), "sin cambios");
+    }
+
+    #[test]
+    fn rejects_arguments_with_line_breaks_because_they_cannot_go_in_an_args_file() {
+        // Un salto de línea partiría el argumento en dos dentro del archivo de argumentos.
+        let m = QpdfMerger::new(PathBuf::from("no-importa.exe"));
+        for bad in [input("a.pdf", Some("cl\nave")), input("a\r.pdf", None)] {
+            let err = m.merge(&[bad], Path::new("o.pdf.part")).unwrap_err();
+            assert!(matches!(err, EngineError::Io(_)), "{err:?}");
+            assert!(!err.to_string().contains("cl\nave"));
+        }
+    }
+
+    #[test]
+    fn args_file_holds_one_argument_per_line_and_is_removed_on_drop() {
+        let args = vec!["--empty".to_string(), "con espacio ñ.pdf".to_string(), "--password=a b\"c'#".to_string()];
+        let file = ArgsFile::create(&args).unwrap();
+        let path = file.path().to_path_buf();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "--empty\ncon espacio ñ.pdf\n--password=a b\"c'#\n");
+        drop(file);
+        assert!(!path.exists(), "el archivo de argumentos debe borrarse");
+    }
+
+    #[test]
+    fn args_files_get_distinct_names() {
+        let a = ArgsFile::create(&["x".to_string()]).unwrap();
+        let b = ArgsFile::create(&["x".to_string()]).unwrap();
+        assert_ne!(a.path(), b.path());
     }
 
     #[test]
