@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -105,11 +106,30 @@ fn plan_lots(mut docs: Vec<DocInfo>, config: PlanConfig, order: OrderKey, descen
     Ok(OrderedPlan { docs, plan })
 }
 
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 struct Finished {
     results: Vec<LotResult>,
     cancelled: bool,
+    error: Option<String>,
+}
+
+/// Ejecuta la unión sin dejar escapar un pánico del motor: siempre devuelve un `Finished`.
+fn run_guarded(
+    request: &MergeRequest,
+    merger: &dyn PdfMerger,
+    cancel: &AtomicBool,
+    on: &mut dyn FnMut(merge::Progress),
+) -> Finished {
+    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| merge::run_merge(request, merger, cancel, on)));
+    match outcome {
+        Ok(results) => Finished { results, cancelled: cancel.load(Ordering::SeqCst), error: None },
+        Err(_) => Finished {
+            results: vec![],
+            cancelled: false,
+            error: Some("La unión se interrumpió por un error interno.".into()),
+        },
+    }
 }
 
 #[tauri::command]
@@ -121,13 +141,13 @@ fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, re
     state.cancel.store(false, Ordering::SeqCst);
     let (cancel, running) = (state.cancel.clone(), state.running.clone());
     std::thread::spawn(move || {
-        let results = merge::run_merge(&request, merger.as_ref(), &cancel, &mut |p| {
+        // `cancelled` se lee dentro de run_guarded, antes de liberar `running`.
+        let finished = run_guarded(&request, merger.as_ref(), &cancel, &mut |p| {
             if let Err(e) = app.emit("merge-progress", p) {
                 eprintln!("no se pudo emitir progreso: {e}");
             }
         });
         running.store(false, Ordering::SeqCst);
-        let finished = Finished { results, cancelled: cancel.load(Ordering::SeqCst) };
         if let Err(e) = app.emit("merge-finished", finished) {
             eprintln!("no se pudo emitir el resultado final: {e}");
         }
@@ -146,12 +166,31 @@ fn export_text(path: String, content: String) -> Result<(), String> {
     fs::write(path, format!("\u{FEFF}{content}")).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn open_path(path: String) -> Result<(), String> {
-    if !Path::new(&path).exists() {
+/// Valida que `path` sea una carpeta local existente y devuelve su ruta canónica sin prefijo verbatim.
+fn check_open_path(path: &str) -> Result<PathBuf, String> {
+    let p = path.trim();
+    if p.starts_with("\\\\") || p.starts_with("//") || p.contains("://") {
+        return Err("Solo se pueden abrir carpetas locales".into());
+    }
+    let dir = Path::new(p);
+    if !dir.is_dir() {
         return Err("La carpeta ya no existe".into());
     }
-    std::process::Command::new("explorer").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let canon = dir.canonicalize().map_err(|e| e.to_string())?;
+    let text = canon.to_string_lossy();
+    if text.starts_with(r"\\?\UNC\") {
+        return Err("Solo se pueden abrir carpetas locales".into());
+    }
+    Ok(match text.strip_prefix(r"\\?\") {
+        Some(rest) => PathBuf::from(rest),
+        None => canon,
+    })
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    let dir = check_open_path(&path)?;
+    std::process::Command::new("explorer").arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
@@ -187,4 +226,64 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{EngineError, FakeMerger, MergeInput};
+    use crate::merge::{Conflict, LotJob, Layout};
+
+    struct Panicking;
+    impl PdfMerger for Panicking {
+        fn merge(&self, _: &[MergeInput], _: &Path) -> Result<u32, EngineError> {
+            panic!("fallo simulado del motor");
+        }
+    }
+
+    fn request(dest: &Path) -> MergeRequest {
+        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3 };
+        MergeRequest {
+            lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into() }],
+            dest: dest.to_path_buf(),
+            template: "Lote_{n:3}_p{paginas}".into(),
+            layout: Layout::Flat,
+            conflict: Conflict::Rename,
+        }
+    }
+
+    #[test]
+    fn panic_in_engine_yields_error_result() {
+        let t = tempfile::tempdir().unwrap();
+        let f = run_guarded(&request(t.path()), &Panicking, &AtomicBool::new(false), &mut |_| {});
+        assert!(f.results.is_empty());
+        assert!(!f.cancelled);
+        assert!(f.error.is_some());
+    }
+
+    #[test]
+    fn normal_run_has_no_error() {
+        let t = tempfile::tempdir().unwrap();
+        let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(false), &mut |_| {});
+        assert!(f.error.is_none());
+        assert_eq!(f.results.len(), 1);
+    }
+
+    #[test]
+    fn open_path_rejects_unc_and_urls() {
+        assert!(check_open_path(r"\\servidor\share").is_err());
+        assert!(check_open_path("//servidor/share").is_err());
+        assert!(check_open_path("https://ejemplo.com/x").is_err());
+    }
+
+    #[test]
+    fn open_path_rejects_files_and_accepts_dirs() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("a.pdf");
+        fs::write(&f, b"x").unwrap();
+        assert!(check_open_path(&f.to_string_lossy()).is_err());
+        let ok = check_open_path(&t.path().to_string_lossy()).unwrap();
+        assert!(ok.is_dir());
+        assert!(!ok.to_string_lossy().starts_with(r"\\?\"));
+    }
 }
