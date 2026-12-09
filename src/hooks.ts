@@ -54,8 +54,13 @@ export function useBatch(settings: Settings) {
   const ordered = planned?.ordered ?? null;
 
   const config: PlanConfig = useMemo(
-    () => ({ maxPages: settings.maxPages, maxBytes: settings.maxBytes, slackPercent: settings.slackPercent }),
-    [settings.maxPages, settings.maxBytes, settings.slackPercent],
+    () => ({
+      maxPages: settings.maxPages,
+      maxBytes: settings.maxBytes,
+      slackPercent: settings.slackPercent,
+      exceedsIgnoresSlack: settings.exceedsIgnoresSlack,
+    }),
+    [settings.maxPages, settings.maxBytes, settings.slackPercent, settings.exceedsIgnoresSlack],
   );
 
   // Analiza solo cuando cambia la lista de archivos.

@@ -16,6 +16,13 @@ export function applySettingsEdit(prev: Settings, next: Settings): Settings {
   return { ...next, maxPages: keep.maxPages, maxBytes: keep.maxBytes };
 }
 
+/** Holgura del límite de peso: entero de 0 a 50 (el motor rechaza más); null si el texto no es un número. */
+export function parseSlack(v: string): number | null {
+  const t = v.trim().replace(",", ".");
+  if (t === "" || !Number.isFinite(Number(t))) return null;
+  return Math.min(50, Math.max(0, Math.floor(Number(t))));
+}
+
 /** Topes que acepta el motor (src-tauri/src/models.rs: MAX_PAGES_LIMIT); MB equivalentes a MAX_BYTES_LIMIT, con margen. */
 export const MAX_PAGES = 1_000_000;
 export const MAX_MB = 1_000_000;

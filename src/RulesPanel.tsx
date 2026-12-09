@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { limitsFromText } from "./settings";
+import { limitsFromText, parseSlack } from "./settings";
 import { Info } from "lucide-react";
 import type { Conflict, Layout, OrderKey, Settings } from "./types";
 import { pickFolder } from "./api";
@@ -19,6 +19,7 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
   // Borradores de texto: permiten vaciar un campo para reescribirlo sin aplicar un estado sin límites.
   const [pagesText, setPagesText] = useState(s.maxPages?.toString() ?? "");
   const [mbText, setMbText] = useState(s.maxBytes ? String(Math.round(s.maxBytes / 1048576)) : "");
+  const [slackText, setSlackText] = useState(String(s.slackPercent));
   const noLimit = limitsFromText(pagesText, mbText) === null;
   const editLimits = (pages: string, mb: string) => {
     setPagesText(pages);
@@ -53,6 +54,38 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
           placeholder="Sin límite"
           onChange={(e) => editLimits(pagesText, e.target.value)}
         />
+      </label>
+      <label className={LABEL}>
+        Holgura del límite de peso (%)
+        <input
+          className={`${field} tabular-nums`}
+          inputMode="numeric"
+          disabled={disabled || mbText.trim() === ""}
+          value={slackText}
+          aria-describedby="holgura-ayuda"
+          onChange={(e) => {
+            setSlackText(e.target.value);
+            const v = parseSlack(e.target.value);
+            if (v !== null) set("slackPercent", v);
+          }}
+          onBlur={() => setSlackText(String(s.slackPercent))}
+        />
+        <span id="holgura-ayuda" className="font-normal">
+          Se reserva este margen al armar lotes por peso: el peso real puede variar al unir.
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-[var(--brand-text)]"
+          disabled={disabled}
+          checked={s.exceedsIgnoresSlack}
+          onChange={(e) => set("exceedsIgnoresSlack", e.target.checked)}
+        />
+        <span>
+          Un documento «excede» solo si pesa más que el límite completo. Si lo desmarcas, «excede» ya con la holgura
+          descontada.
+        </span>
       </label>
       {noLimit && (
         <p role="status" className="flex items-start gap-2 text-xs text-muted-foreground">

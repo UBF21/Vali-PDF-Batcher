@@ -15,6 +15,7 @@ export interface PlanConfig {
   maxPages: number | null;
   maxBytes: number | null;
   slackPercent: number;
+  exceedsIgnoresSlack: boolean;
 }
 export interface Lot {
   n: number;
@@ -85,6 +86,7 @@ export interface Settings {
   maxPages: number | null;
   maxBytes: number | null;
   slackPercent: number;
+  exceedsIgnoresSlack: boolean;
   order: OrderKey;
   descending: boolean;
   layout: Layout;
@@ -96,6 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   maxPages: 50,
   maxBytes: null,
   slackPercent: 5,
+  exceedsIgnoresSlack: true,
   order: "natural",
   descending: false,
   layout: "flat",

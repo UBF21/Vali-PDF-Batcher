@@ -8,7 +8,7 @@ use vali_pdf_batcher_lib::models::{DocInfo, DocStatus, Plan, PlanConfig};
 use vali_pdf_batcher_lib::order::{sort_docs, OrderKey};
 use vali_pdf_batcher_lib::{plan::plan_lots, scan::expand_paths};
 
-const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5 };
+const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
 
 /// Crea `doc1.pdf`.. con las páginas dadas, escanea la carpeta y devuelve los docs ordenados.
 fn scan_docs(dir: &Path, pages: &[u32]) -> Vec<DocInfo> {

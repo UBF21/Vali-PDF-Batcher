@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { applySettingsEdit, hasLimit, limitsFromText, sanitizeSettings } from "./settings";
+import { applySettingsEdit, hasLimit, limitsFromText, parseSlack, sanitizeSettings } from "./settings";
 import { DEFAULT_SETTINGS, type Settings } from "./types";
 
 const base: Settings = { ...DEFAULT_SETTINGS, maxPages: 30, maxBytes: null };
+
+describe("holgura y «excede»", () => {
+  it("por defecto sigue el spec: excede solo por encima del límite completo", () => {
+    expect(DEFAULT_SETTINGS.exceedsIgnoresSlack).toBe(true);
+    expect(DEFAULT_SETTINGS.slackPercent).toBe(5);
+  });
+  it("ajustes guardados por una versión anterior reciben el valor por defecto", () => {
+    const old = { maxPages: 20, maxBytes: null, slackPercent: 10 } as Partial<Settings>;
+    expect(sanitizeSettings(old)).toMatchObject({ slackPercent: 10, exceedsIgnoresSlack: true });
+  });
+  it("parseSlack acepta enteros de 0 a 50 y rechaza lo demás", () => {
+    expect(parseSlack("5")).toBe(5);
+    expect(parseSlack(" 0 ")).toBe(0);
+    expect(parseSlack("7,9")).toBe(7);
+    expect(parseSlack("80")).toBe(50);
+    expect(parseSlack("-3")).toBe(0);
+    expect(parseSlack("")).toBeNull();
+    expect(parseSlack("mucho")).toBeNull();
+  });
+});
 
 describe("hasLimit", () => {
   it("basta con uno de los dos", () => {

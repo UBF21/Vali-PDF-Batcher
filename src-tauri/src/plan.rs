@@ -46,7 +46,10 @@ pub fn plan_lots(docs: &[DocInfo], cfg: &PlanConfig) -> Result<Plan, String> {
                 continue;
             }
         };
-        let too_big = cfg.max_pages.is_some_and(|m| pages > m) || max_bytes.is_some_and(|m| d.size > m);
+        // «Excede por peso»: contra el límite completo (spec §4.1) o, si se configuró, contra el reducido
+        // por la holgura. Un documento entre ambos no excede, pero igualmente no comparte lote (abajo).
+        let exceed_bytes = if cfg.exceeds_ignores_slack { cfg.max_bytes } else { max_bytes };
+        let too_big = cfg.max_pages.is_some_and(|m| pages > m) || exceed_bytes.is_some_and(|m| d.size > m);
         if too_big {
             flush(&mut lots, &mut acc, false);
             acc.add(i, pages, d.size);
@@ -98,7 +101,7 @@ mod tests {
     }
 
     fn cfg(p: u32) -> PlanConfig {
-        PlanConfig { max_pages: Some(p), max_bytes: None, slack_percent: 5 }
+        PlanConfig { max_pages: Some(p), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true }
     }
 
     fn pages_of(plan: &Plan) -> Vec<u32> {
@@ -146,10 +149,43 @@ mod tests {
     fn weight_limit_with_slack() {
         let mb = 1024 * 1024;
         let docs = vec![doc(1, 5 * mb), doc(1, 5 * mb)];
-        let no_slack = PlanConfig { max_pages: None, max_bytes: Some(10 * mb), slack_percent: 0 };
+        let no_slack = PlanConfig { max_pages: None, max_bytes: Some(10 * mb), slack_percent: 0, exceeds_ignores_slack: true };
         assert_eq!(pages_of(&plan_lots(&docs, &no_slack).unwrap()), vec![2]);
         let with_slack = PlanConfig { slack_percent: 5, ..no_slack };
         assert_eq!(pages_of(&plan_lots(&docs, &with_slack).unwrap()), vec![1, 1]);
+    }
+
+    #[test]
+    fn a_document_between_the_slack_limit_and_the_full_limit_only_exceeds_if_configured() {
+        let mb = 1024 * 1024;
+        // 9,6 MB con W = 10 MB y 5 % de holgura (límite efectivo 9,5 MB).
+        let docs = vec![doc(1, 9 * mb + 6 * mb / 10)];
+        let spec = PlanConfig { max_pages: None, max_bytes: Some(10 * mb), slack_percent: 5, exceeds_ignores_slack: true };
+        let plan = plan_lots(&docs, &spec).unwrap();
+        assert!(!plan.lots[0].exceeds, "spec §4.1: solo excede si pesa más que W");
+        assert_eq!(plan.stats.exceeds, 0);
+        let strict = PlanConfig { exceeds_ignores_slack: false, ..spec.clone() };
+        assert!(plan_lots(&docs, &strict).unwrap().lots[0].exceeds, "con la opción desactivada excede con la holgura");
+        // Por encima de W excede siempre.
+        let over = vec![doc(1, 10 * mb + 1)];
+        assert!(plan_lots(&over, &spec).unwrap().lots[0].exceeds);
+    }
+
+    #[test]
+    fn that_document_still_goes_alone_when_it_does_not_exceed() {
+        let mb = 1024 * 1024;
+        let docs = vec![doc(1, mb), doc(1, 9 * mb + 6 * mb / 10), doc(1, mb)];
+        let cfg = PlanConfig { max_pages: None, max_bytes: Some(10 * mb), slack_percent: 5, exceeds_ignores_slack: true };
+        let plan = plan_lots(&docs, &cfg).unwrap();
+        // Con la holgura no cabe junto a ningún otro, pero no se marca «excede».
+        assert_eq!(plan.lots.iter().map(|l| (l.docs.clone(), l.exceeds)).collect::<Vec<_>>(), vec![(vec![0], false), (vec![1], false), (vec![2], false)]);
+    }
+
+    #[test]
+    fn plan_config_defaults_to_the_spec_when_the_field_is_missing() {
+        // Ajustes guardados por una versión anterior no traen el campo.
+        let cfg: PlanConfig = serde_json::from_str(r#"{"maxPages":50,"maxBytes":null,"slackPercent":5}"#).unwrap();
+        assert!(cfg.exceeds_ignores_slack);
     }
 
     #[test]
@@ -165,7 +201,7 @@ mod tests {
 
     #[test]
     fn requires_at_least_one_limit() {
-        let none = PlanConfig { max_pages: None, max_bytes: None, slack_percent: 5 };
+        let none = PlanConfig { max_pages: None, max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
         assert!(plan_lots(&[doc(1, 1)], &none).is_err());
     }
 
@@ -173,12 +209,12 @@ mod tests {
     fn absurd_limits_are_rejected_instead_of_overflowing() {
         // Con u32::MAX, `acc.pages + pages` y `pages * 100` desbordan (pánico en debug, envuelve en release).
         let docs = [doc(4_000_000_000, 1), doc(500_000_000, 1)];
-        let huge_pages = PlanConfig { max_pages: Some(u32::MAX), max_bytes: None, slack_percent: 5 };
+        let huge_pages = PlanConfig { max_pages: Some(u32::MAX), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
         assert!(plan_lots(&docs, &huge_pages).is_err());
-        let huge_bytes = PlanConfig { max_pages: None, max_bytes: Some(u64::MAX), slack_percent: 5 };
+        let huge_bytes = PlanConfig { max_pages: None, max_bytes: Some(u64::MAX), slack_percent: 5, exceeds_ignores_slack: true };
         assert!(plan_lots(&docs, &huge_bytes).is_err());
         // Límites grandes pero razonables siguen funcionando.
-        let big = PlanConfig { max_pages: Some(1_000_000), max_bytes: Some(1 << 40), slack_percent: 5 };
+        let big = PlanConfig { max_pages: Some(1_000_000), max_bytes: Some(1 << 40), slack_percent: 5, exceeds_ignores_slack: true };
         assert!(plan_lots(&[doc(10, 1)], &big).is_ok());
     }
 

@@ -16,7 +16,7 @@ use vali_pdf_batcher_lib::models::{DocInfo, DocStatus, Plan, PlanConfig};
 use vali_pdf_batcher_lib::order::{sort_docs, OrderKey};
 use vali_pdf_batcher_lib::{plan::plan_lots, scan::expand_paths};
 
-const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5 };
+const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
 
 /// Carpeta -> documentos analizados con PDFium y ordenados de forma natural.
 fn analyze(e: &Engines, dir: &Path, passwords: &BTreeMap<&str, &str>) -> Vec<DocInfo> {
@@ -327,7 +327,7 @@ fn timed_batch(count: usize, max_pages: u32) {
     let input = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let total = many_docs(input.path(), count);
-    let cfg = PlanConfig { max_pages: Some(max_pages), max_bytes: None, slack_percent: 5 };
+    let cfg = PlanConfig { max_pages: Some(max_pages), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
 
     let t0 = Instant::now();
     let docs = analyze(e, input.path(), &BTreeMap::new());

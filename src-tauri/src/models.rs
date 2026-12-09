@@ -29,6 +29,14 @@ pub struct PlanConfig {
     pub max_bytes: Option<u64>,
     /// Porcentaje de holgura que se reserva al límite de peso (0–50).
     pub slack_percent: u8,
+    /// `true` (spec §4.1): un documento «excede» solo si pesa más que el límite completo.
+    /// `false`: «excede» ya con el límite reducido por la holgura.
+    #[serde(default = "default_true")]
+    pub exceeds_ignores_slack: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Un millón de páginas por lote y 1 PiB: muy por encima de cualquier uso real y lejos de desbordar.
