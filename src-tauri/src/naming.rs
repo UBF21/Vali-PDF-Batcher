@@ -20,7 +20,8 @@ pub fn sanitize(s: &str) -> String {
         .map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c })
         .collect();
     let mut out: String = cleaned.trim_end_matches(['.', ' ']).chars().take(120).collect();
-    if RESERVED.contains(&out.to_uppercase().as_str()) {
+    let stem = out.split('.').next().unwrap_or("").trim_end_matches(' ').to_uppercase();
+    if RESERVED.contains(&stem.as_str()) {
         out.insert(0, '_');
     }
     out
@@ -116,6 +117,14 @@ mod tests {
     fn reserved_device_names_are_prefixed() {
         assert_eq!(sanitize("CON"), "_CON");
         assert_eq!(sanitize("lpt1"), "_lpt1");
+    }
+
+    #[test]
+    fn reserved_names_with_extension_are_prefixed() {
+        assert_eq!(sanitize("CON.backup"), "_CON.backup");
+        assert_eq!(sanitize("nul.x"), "_nul.x");
+        assert_eq!(sanitize("CON .x"), "_CON .x");
+        assert_eq!(sanitize("aux.1"), "_aux.1");
     }
 
     #[test]
