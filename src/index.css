@@ -55,7 +55,7 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --animate-rise: rise 320ms var(--ease-out-expo) both;
-  --animate-pop: pop 420ms var(--ease-out-expo);
+  --animate-pop: pop 300ms var(--ease-out-expo);
   --animate-panel-in: panel-in 380ms var(--ease-out-expo) both;
   --animate-float: float 3.2s ease-in-out infinite;
   --animate-sheen: sheen 1.6s linear infinite;

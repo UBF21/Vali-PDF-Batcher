@@ -128,6 +128,7 @@ export function useBatch(settings: Settings) {
     setPlanned(null);
     setProgress(null);
     setFinished(null);
+    setError(null);
     setPhase("idle");
   }, []);
 

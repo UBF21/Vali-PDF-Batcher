@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Info } from "lucide-react";
 import { pickPdfs } from "./api";
@@ -12,32 +12,41 @@ import { RunPanel } from "./RunPanel";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
 import { canStart } from "./lots";
+import { lotsLabel, startLabel } from "./labels";
 import type { Batch } from "./hooks";
 import type { Settings } from "./types";
 
 /** Archivos o carpetas soltados sobre la ventana (requiere ventana Tauri). */
 function useDropTarget(onPaths: (p: string[]) => void) {
   const [over, setOver] = useState(false);
+  const handler = useRef(onPaths);
+  useEffect(() => {
+    handler.current = onPaths;
+  }, [onPaths]);
   useEffect(() => {
     let cancelled = false;
     let un: (() => void) | undefined;
-    getCurrentWebview()
-      .onDragDropEvent((e) => {
-        const t = e.payload.type;
-        if (t === "enter" || t === "over") setOver(true);
-        else if (t === "leave") setOver(false);
-        else if (t === "drop") {
-          setOver(false);
-          onPaths(e.payload.paths);
-        }
-      })
-      .then((f) => (cancelled ? f() : (un = f)))
-      .catch(() => undefined);
+    try {
+      getCurrentWebview()
+        .onDragDropEvent((e) => {
+          const t = e.payload.type;
+          if (t === "enter" || t === "over") setOver(true);
+          else if (t === "leave") setOver(false);
+          else if (t === "drop") {
+            setOver(false);
+            handler.current(e.payload.paths);
+          }
+        })
+        .then((f) => (cancelled ? f() : (un = f)))
+        .catch(() => undefined);
+    } catch {
+      // Fuera de una ventana Tauri (p. ej. pnpm dev en el navegador).
+    }
     return () => {
       cancelled = true;
       un?.();
     };
-  }, [onPaths]);
+  }, []);
   return over;
 }
 
@@ -73,7 +82,7 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
         <Steps phase={phase} hasRows={docs.length > 0} />
       </PageHeader>
       <div aria-live="polite" className="empty:hidden">
-        {batch.error && (
+        {batch.error && !(phase === "finished" && batch.finished?.error === batch.error) && (
           <p className="flex items-start gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>{batch.error}</span>
@@ -102,7 +111,7 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
       {phase === "idle" && plan && (
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-xs">
           <span className="text-sm text-muted-foreground tabular-nums">
-            {plan.stats.lots} lotes · {plan.stats.pages} págs
+            {lotsLabel(plan.stats.lots)} · {plan.stats.pages} págs
             {plan.pending.length > 0 && ` · ${plan.pending.length} pendientes`}
           </span>
           <div className="flex items-center gap-3">
@@ -118,7 +127,7 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
               Añadir PDFs
             </Button>
             <Button type="button" size="lg" disabled={!can} onClick={start}>
-              Unir {plan.stats.lots} lotes
+              {startLabel(plan.stats.lots)}
             </Button>
           </div>
         </div>

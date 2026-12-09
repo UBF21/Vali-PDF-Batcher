@@ -21,7 +21,7 @@ export default function App() {
   const batch = useBatch(settings);
   if (!ready) return null;
   return (
-    <main className="min-h-svh bg-background text-foreground">
+    <main className="h-svh overflow-x-hidden overflow-y-auto bg-background text-foreground">
       <BatchView batch={batch} settings={settings} onSettings={update} />
     </main>
   );
