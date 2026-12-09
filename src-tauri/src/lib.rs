@@ -1,5 +1,6 @@
 pub mod models;
 pub mod engine;
+pub mod merge;
 pub mod naming;
 pub mod order;
 pub mod plan;

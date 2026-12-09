@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -34,11 +35,22 @@ pub trait PdfReader: Send + Sync {
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError>;
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MergeInput {
     pub path: PathBuf,
     pub password: Option<String>,
     pub pages: u32,
+}
+
+impl fmt::Debug for MergeInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MergeInput")
+            .field("path", &self.path)
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("pages", &self.pages)
+            .finish()
+    }
 }
 
 pub trait PdfMerger: Send + Sync {
@@ -71,5 +83,13 @@ mod tests {
         ];
         assert_eq!(FakeMerger.merge(&inputs, &out).unwrap(), 7);
         assert!(crate::scan::is_pdf(&out));
+    }
+
+    #[test]
+    fn merge_input_debug_redacts_password() {
+        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1 };
+        let d = format!("{:?}", input);
+        assert!(!d.contains("s3cr3t"));
+        assert!(d.contains("<redacted>"));
     }
 }

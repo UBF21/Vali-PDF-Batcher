@@ -1,0 +1,348 @@
+use crate::engine::{MergeInput, PdfMerger};
+use crate::naming::{self, NameVars};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Layout {
+    Flat,
+    Subfolder,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Conflict {
+    Rename,
+    Skip,
+    Overwrite,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LotJob {
+    pub n: u32,
+    pub inputs: Vec<MergeInput>,
+    pub first: String,
+    pub last: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeRequest {
+    pub lots: Vec<LotJob>,
+    pub dest: PathBuf,
+    pub template: String,
+    pub layout: Layout,
+    pub conflict: Conflict,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub phase: String,
+    pub lot: u32,
+    pub lots_total: u32,
+    pub pdfs_done: u32,
+    pub pages_done: u32,
+    pub lots_sealed: u32,
+    pub pct: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LotStatus {
+    Sealed,
+    Skipped,
+    Failed,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LotResult {
+    pub n: u32,
+    pub file: Option<String>,
+    pub pages: u32,
+    pub bytes: u64,
+    pub status: LotStatus,
+    pub error: Option<String>,
+}
+
+pub fn unique_path(p: &Path) -> PathBuf {
+    if !p.exists() {
+        return p.to_path_buf();
+    }
+    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let dir = p.parent().unwrap_or_else(|| Path::new(""));
+    (2..)
+        .map(|i| dir.join(format!("{stem} ({i}){ext}")))
+        .find(|c| !c.exists())
+        .expect("rango infinito")
+}
+
+fn size_label(bytes: u64) -> String {
+    format!("{:.1}MB", bytes as f64 / (1024.0 * 1024.0)).replace('.', ",")
+}
+
+fn seal_one(
+    job: &LotJob,
+    total: u32,
+    req: &MergeRequest,
+    merger: &dyn PdfMerger,
+) -> LotResult {
+    let pages: u32 = job.inputs.iter().map(|i| i.pages).sum();
+    let est: u64 = job
+        .inputs
+        .iter()
+        .filter_map(|i| fs::metadata(&i.path).ok())
+        .map(|m| m.len())
+        .sum();
+    let now = chrono::Local::now();
+    let vars = NameVars {
+        n: job.n,
+        total,
+        pages,
+        size: size_label(est),
+        date: now.format("%Y-%m-%d").to_string(),
+        time: now.format("%H-%M").to_string(),
+        first: job.first.clone(),
+        last: job.last.clone(),
+    };
+    let fail = |msg: String| LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Failed, error: Some(msg) };
+    let base = match naming::render(&req.template, &vars) {
+        Ok(b) => b,
+        Err(e) => return fail(e),
+    };
+    let folder = match req.layout {
+        Layout::Flat => req.dest.clone(),
+        Layout::Subfolder => req.dest.join(&base),
+    };
+    if let Err(e) = fs::create_dir_all(&folder) {
+        return fail(e.to_string());
+    }
+    let mut target = folder.join(format!("{base}.pdf"));
+    if target.exists() {
+        match req.conflict {
+            Conflict::Rename => target = unique_path(&target),
+            Conflict::Skip => {
+                return LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Skipped, error: None }
+            }
+            Conflict::Overwrite => {}
+        }
+    }
+    let part = PathBuf::from(format!("{}.part", target.display()));
+    let written = merger.merge(&job.inputs, &part);
+    let outcome = match written {
+        Ok(w) if w == pages => fs::rename(&part, &target).map_err(|e| e.to_string()),
+        Ok(w) => Err(format!("Se esperaban {pages} páginas y se escribieron {w}.")),
+        Err(e) => Err(e.to_string()),
+    };
+    match outcome {
+        Ok(()) => LotResult {
+            n: job.n,
+            file: target.file_name().map(|f| f.to_string_lossy().into_owned()),
+            pages,
+            bytes: fs::metadata(&target).map(|m| m.len()).unwrap_or(0),
+            status: LotStatus::Sealed,
+            error: None,
+        },
+        Err(msg) => {
+            let _ = fs::remove_file(&part);
+            fail(msg)
+        }
+    }
+}
+
+pub fn run_merge(
+    req: &MergeRequest,
+    merger: &dyn PdfMerger,
+    cancel: &AtomicBool,
+    on: &mut dyn FnMut(Progress),
+) -> Vec<LotResult> {
+    let total = req.lots.len() as u32;
+    let all_pages: u32 = req.lots.iter().flat_map(|l| l.inputs.iter()).map(|i| i.pages).sum();
+    let mut results = Vec::new();
+    let (mut pdfs_done, mut pages_done, mut sealed) = (0u32, 0u32, 0u32);
+
+    for job in &req.lots {
+        if cancel.load(Ordering::SeqCst) {
+            break;
+        }
+        let r = seal_one(job, total, req, merger);
+        if r.status == LotStatus::Sealed {
+            sealed += 1;
+        }
+        pdfs_done += job.inputs.len() as u32;
+        pages_done += job.inputs.iter().map(|i| i.pages).sum::<u32>();
+        on(Progress {
+            phase: "merge".into(),
+            lot: job.n,
+            lots_total: total,
+            pdfs_done,
+            pages_done,
+            lots_sealed: sealed,
+            pct: if all_pages == 0 { 1.0 } else { f64::from(pages_done) / f64::from(all_pages) },
+        });
+        results.push(r);
+    }
+    results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{EngineError, FakeMerger};
+    use tempfile::tempdir;
+
+    fn job(n: u32, pages: &[u32]) -> LotJob {
+        LotJob {
+            n,
+            inputs: pages
+                .iter()
+                .enumerate()
+                .map(|(i, p)| MergeInput { path: format!("d{n}_{i}.pdf").into(), password: None, pages: *p })
+                .collect(),
+            first: format!("d{n}_0"),
+            last: format!("d{n}_end"),
+        }
+    }
+
+    fn req(dest: &Path, lots: Vec<LotJob>, layout: Layout, conflict: Conflict) -> MergeRequest {
+        MergeRequest { lots, dest: dest.to_path_buf(), template: "Lote_{n:3}_p{paginas}".into(), layout, conflict }
+    }
+
+    fn run(r: &MergeRequest, m: &dyn PdfMerger, cancel: &AtomicBool) -> (Vec<LotResult>, Vec<Progress>) {
+        let mut events = Vec::new();
+        let res = run_merge(r, m, cancel, &mut |p| events.push(p));
+        (res, events)
+    }
+
+    #[test]
+    fn seals_each_lot_flat_without_leaving_part_files() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[10, 5]), job(2, &[7])], Layout::Flat, Conflict::Rename);
+        let (res, ev) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!(res.len(), 2);
+        assert!(res.iter().all(|l| l.status == LotStatus::Sealed));
+        assert!(t.path().join("Lote_001_p15.pdf").exists());
+        assert!(t.path().join("Lote_002_p7.pdf").exists());
+        assert!(fs::read_dir(t.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".part")));
+        let last = ev.last().unwrap();
+        assert_eq!((last.lots_sealed, last.pdfs_done, last.pages_done), (2, 3, 22));
+        assert!((last.pct - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn subfolder_layout_puts_each_lot_in_its_folder() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Subfolder, Conflict::Rename);
+        run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(t.path().join("Lote_001_p3").join("Lote_001_p3.pdf").exists());
+    }
+
+    #[test]
+    fn rename_conflict_adds_a_suffix() {
+        let t = tempdir().unwrap();
+        fs::write(t.path().join("Lote_001_p3.pdf"), b"viejo").unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(t.path().join("Lote_001_p3 (2).pdf").exists());
+        assert_eq!(fs::read(t.path().join("Lote_001_p3.pdf")).unwrap(), b"viejo");
+        assert_eq!(res[0].file.as_deref(), Some("Lote_001_p3 (2).pdf"));
+    }
+
+    #[test]
+    fn skip_conflict_leaves_the_existing_file() {
+        let t = tempdir().unwrap();
+        fs::write(t.path().join("Lote_001_p3.pdf"), b"viejo").unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Skip);
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Skipped);
+        assert_eq!(fs::read(t.path().join("Lote_001_p3.pdf")).unwrap(), b"viejo");
+    }
+
+    #[test]
+    fn overwrite_conflict_replaces_the_file() {
+        let t = tempdir().unwrap();
+        fs::write(t.path().join("Lote_001_p3.pdf"), b"viejo").unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Overwrite);
+        run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(crate::scan::is_pdf(&t.path().join("Lote_001_p3.pdf")));
+    }
+
+    struct Failing;
+    impl PdfMerger for Failing {
+        fn merge(&self, _i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            fs::write(o, b"basura").unwrap();
+            Err(EngineError::Corrupt("roto".into()))
+        }
+    }
+
+    #[test]
+    fn a_failing_lot_is_reported_cleaned_up_and_does_not_stop_the_rest() {
+        struct FailFirst(std::sync::atomic::AtomicU32);
+        impl PdfMerger for FailFirst {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                    Failing.merge(i, o)
+                } else {
+                    FakeMerger.merge(i, o)
+                }
+            }
+        }
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run(&r, &FailFirst(Default::default()), &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert!(res[0].error.as_ref().unwrap().contains("roto"));
+        assert_eq!(res[1].status, LotStatus::Sealed);
+        assert!(fs::read_dir(t.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".part")));
+    }
+
+    #[test]
+    fn page_count_mismatch_fails_the_lot() {
+        struct Short;
+        impl PdfMerger for Short {
+            fn merge(&self, _i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                fs::write(o, b"%PDF-1.7").unwrap();
+                Ok(1)
+            }
+        }
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run(&r, &Short, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert!(!t.path().join("Lote_001_p3.pdf").exists());
+    }
+
+    #[test]
+    fn cancel_keeps_sealed_lots_and_stops() {
+        struct CancelAfterFirst<'a>(&'a AtomicBool);
+        impl PdfMerger for CancelAfterFirst<'_> {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                let r = FakeMerger.merge(i, o);
+                self.0.store(true, Ordering::SeqCst);
+                r
+            }
+        }
+        let t = tempdir().unwrap();
+        let cancel = AtomicBool::new(false);
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4]), job(3, &[5])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run(&r, &CancelAfterFirst(&cancel), &cancel);
+        assert_eq!(res.len(), 1);
+        assert!(t.path().join("Lote_001_p3.pdf").exists());
+        assert!(!t.path().join("Lote_002_p4.pdf").exists());
+    }
+
+    #[test]
+    fn unique_path_counts_up() {
+        let t = tempdir().unwrap();
+        let p = t.path().join("a.pdf");
+        fs::write(&p, b"x").unwrap();
+        fs::write(t.path().join("a (2).pdf"), b"x").unwrap();
+        assert_eq!(unique_path(&p), t.path().join("a (3).pdf"));
+    }
+}
