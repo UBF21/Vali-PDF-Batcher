@@ -25,6 +25,9 @@ pub struct DocInfo {
     /// Fecha de creación (segundos Unix); 0 si el sistema no la da.
     #[serde(default)]
     pub created: i64,
+    /// Cifrado de permisos: abre sin clave pero con restricciones. Se une igualmente (spec §6.5).
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

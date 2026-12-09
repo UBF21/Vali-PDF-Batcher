@@ -28,6 +28,9 @@ pub struct LotJob {
     pub inputs: Vec<MergeInput>,
     pub first: String,
     pub last: String,
+    /// Nombre de la carpeta que contiene el primer documento (`{carpeta}`).
+    #[serde(default)]
+    pub folder: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -156,6 +159,7 @@ fn seal_one(
         time: now.format("%H-%M").to_string(),
         first: job.first.clone(),
         last: job.last.clone(),
+        folder: job.folder.clone(),
     };
     let fail = |msg: String| LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Failed, error: Some(msg) };
     // Si un original cambió desde el análisis, el lote no se une: el recuento y el nombre serían falsos.
@@ -228,7 +232,7 @@ pub fn run_merge(
     on: &mut dyn FnMut(Progress),
 ) -> Vec<LotResult> {
     let mut results = Vec::new();
-    run_merge_into(req, merger, cancel, on, chrono::Local::now(), &mut results);
+    run_merge_into(req, merger, cancel, &AtomicBool::new(false), on, chrono::Local::now(), &mut results);
     results
 }
 
@@ -241,7 +245,7 @@ pub fn run_merge_at(
     now: chrono::DateTime<chrono::Local>,
 ) -> Vec<LotResult> {
     let mut results = Vec::new();
-    run_merge_into(req, merger, cancel, on, now, &mut results);
+    run_merge_into(req, merger, cancel, &AtomicBool::new(false), on, now, &mut results);
     results
 }
 
@@ -251,6 +255,7 @@ pub fn run_merge_into(
     req: &MergeRequest,
     merger: &dyn PdfMerger,
     cancel: &AtomicBool,
+    pause: &AtomicBool,
     on: &mut dyn FnMut(Progress),
     now: chrono::DateTime<chrono::Local>,
     results: &mut Vec<LotResult>,
@@ -262,6 +267,10 @@ pub fn run_merge_into(
     let (mut pdfs_done, mut pages_done, mut sealed) = (0u32, 0u32, 0u32);
 
     for job in &req.lots {
+        // La pausa se respeta entre lotes; cancelar la interrumpe.
+        while pause.load(Ordering::SeqCst) && !cancel.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         if cancel.load(Ordering::SeqCst) {
             break;
         }
@@ -302,6 +311,7 @@ mod tests {
                 .collect(),
             first: format!("d{n}_0"),
             last: format!("d{n}_end"),
+            folder: String::new(),
         }
     }
 
@@ -468,7 +478,7 @@ mod tests {
             size: Some(fs::metadata(&p).unwrap().len()),
             modified: Some(mtime(&p)),
         };
-        (LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into() }, p)
+        (LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }, p)
     }
 
     fn run_one(t: &Path, job: LotJob, m: &dyn PdfMerger) -> LotResult {
@@ -493,6 +503,55 @@ mod tests {
         let (res, _) = run(&r, &CancelsMidLot, &AtomicBool::new(false));
         assert!(res.is_empty(), "un lote cancelado no se informa ni se cuenta como fallo: {res:?}");
         assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "no debe quedar ni .part ni carpeta");
+    }
+
+    #[test]
+    fn the_folder_of_the_first_document_names_the_lot() {
+        let t = tempdir().unwrap();
+        let mut j = job(1, &[3]);
+        j.folder = "Clientes".into();
+        let mut r = req(t.path(), vec![j], Layout::Flat, Conflict::Rename);
+        r.template = "{carpeta}_{n}".into();
+        let res = run(&r, &FakeMerger, &AtomicBool::new(false)).0.remove(0);
+        assert_eq!(res.file.as_deref(), Some("Clientes_1.pdf"), "{res:?}");
+    }
+
+    #[test]
+    fn a_request_without_folder_still_deserializes() {
+        let j: LotJob = serde_json::from_str(r#"{"n":1,"inputs":[],"first":"a","last":"b"}"#).unwrap();
+        assert_eq!(j.folder, "");
+    }
+
+    fn run_with_pause(t: &Path, pause: &AtomicBool, cancel: &AtomicBool) -> Vec<LotResult> {
+        let r = req(t, vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        let mut results = Vec::new();
+        run_merge_into(&r, &FakeMerger, cancel, pause, &mut |_| {}, chrono::Local::now(), &mut results);
+        results
+    }
+
+    #[test]
+    fn a_paused_run_waits_between_lots_and_resumes() {
+        let t = tempdir().unwrap();
+        let (pause, cancel) = (AtomicBool::new(true), AtomicBool::new(false));
+        std::thread::scope(|s| {
+            let h = s.spawn(|| run_with_pause(t.path(), &pause, &cancel));
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "en pausa no se sella ningún lote");
+            pause.store(false, Ordering::SeqCst);
+            assert_eq!(h.join().unwrap().len(), 2);
+        });
+    }
+
+    #[test]
+    fn cancelling_while_paused_ends_the_run_without_more_lots() {
+        let t = tempdir().unwrap();
+        let (pause, cancel) = (AtomicBool::new(true), AtomicBool::new(false));
+        std::thread::scope(|s| {
+            let h = s.spawn(|| run_with_pause(t.path(), &pause, &cancel));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            cancel.store(true, Ordering::SeqCst);
+            assert!(h.join().unwrap().is_empty());
+        });
     }
 
     #[test]

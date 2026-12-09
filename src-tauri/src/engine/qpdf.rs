@@ -1,4 +1,4 @@
-use super::{EngineError, MergeInput, PdfMerger, Secret};
+use super::{EngineError, Inspected, MergeInput, PdfMerger, PdfReader, Secret};
 use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -132,6 +132,55 @@ impl Drop for ArgsFile {
 /// Plazo por lote: un PDF que cuelgue a qpdf no debe dejar la unión «en curso» para siempre (spec §14).
 /// Holgado a propósito: unir cientos de MB de escaneos puede tardar minutos.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+/// Lector que añade a otro la detección de restricciones de permisos con `qpdf --show-encryption`.
+pub struct WithRestrictions<R> {
+    inner: R,
+    exe: PathBuf,
+}
+
+impl<R> WithRestrictions<R> {
+    pub fn new(inner: R, exe: PathBuf) -> Self {
+        Self { inner, exe }
+    }
+}
+
+impl<R: PdfReader> PdfReader for WithRestrictions<R> {
+    fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
+        self.inner.inspect(path, password)
+    }
+
+    fn is_restricted(&self, path: &Path) -> bool {
+        // Solo se lanza qpdf si el archivo declara un diccionario de cifrado.
+        if !declares_encryption(path) {
+            return false;
+        }
+        let mut cmd = Command::new(&self.exe);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let Ok(out) = cmd.arg("--show-encryption").arg(path).output() else {
+            return false;
+        };
+        let text = String::from_utf8_lossy(&out.stdout);
+        matches!(out.status.code(), Some(0 | 3)) && !text.contains("not encrypted") && text.contains("not allowed")
+    }
+}
+
+/// ¿Aparece `/Encrypt` en los últimos 1 MiB del archivo (donde está el tráiler)? Filtro barato.
+fn declares_encryption(path: &Path) -> bool {
+    use std::io::{Seek, SeekFrom};
+    const WINDOW: u64 = 1 << 20;
+    let Ok(mut f) = fs::File::open(path) else { return false };
+    let len = f.metadata().map_or(0, |m| m.len());
+    if f.seek(SeekFrom::Start(len.saturating_sub(WINDOW))).is_err() {
+        return false;
+    }
+    let mut tail = Vec::new();
+    f.take(WINDOW).read_to_end(&mut tail).is_ok() && tail.windows(8).any(|w| w == b"/Encrypt")
+}
 
 pub struct QpdfMerger {
     exe: PathBuf,

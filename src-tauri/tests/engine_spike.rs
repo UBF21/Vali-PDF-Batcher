@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use std::fs;
 use vali_pdf_batcher_lib::analyze::inspect_one;
+use vali_pdf_batcher_lib::engine::qpdf::QpdfMerger;
 use vali_pdf_batcher_lib::engine::{EngineError, MergeInput, PdfMerger, PdfReader};
 use vali_pdf_batcher_lib::models::DocStatus;
 
@@ -340,7 +341,7 @@ fn a_lot_with_wrong_declared_pages_fails_instead_of_being_sealed_with_false_numb
     let a = write_pdf(t.path(), "a.pdf", 2);
     let dest = t.path().join("salida");
     let req = MergeRequest {
-        lots: vec![LotJob { n: 1, inputs: vec![input(&a, 7)], first: "a.pdf".into(), last: "a.pdf".into() }],
+        lots: vec![LotJob { n: 1, inputs: vec![input(&a, 7)], first: "a.pdf".into(), last: "a.pdf".into(), folder: String::new() }],
         dest: dest.clone(),
         template: "Lote_{n:3}_p{paginas}".into(),
         layout: Layout::Flat,
@@ -434,4 +435,34 @@ fn paths_longer_than_260_chars_merge_and_count() {
     assert!(out.to_string_lossy().len() > 300, "la ruta de prueba debe superar los 260 caracteres");
     assert_eq!(e.merger().merge(&[input(&a, 2), input(&b, 1)], &out).unwrap(), 3);
     assert!(out.exists());
+}
+
+// ------------------------------------------------------------ «solo lectura» (cifrado de permisos)
+
+#[test]
+fn permission_only_encryption_is_flagged_read_only_and_still_merges() {
+    use vali_pdf_batcher_lib::engine::qpdf::WithRestrictions;
+    let e = require_engines!();
+    let t = tempfile::tempdir().unwrap();
+    let plain = write_spec(t.path(), "plano.pdf", &Spec::new("p", 2));
+    let restricted = t.path().join("restringido.pdf");
+    let (code, text) = run_qpdf(
+        &e.qpdf,
+        &["--encrypt", "", "dueño-S3", "256", "--modify=none", "--extract=n", "--print=none", "--", &plain.to_string_lossy(), &restricted.to_string_lossy()],
+    );
+    assert!(code == 0 || code == 3, "{text}");
+    let locked = t.path().join("con_clave.pdf");
+    encrypt(&e.qpdf, &plain, &locked, "S3cr3t", "dueño", Enc::Aes256);
+
+    let reader = WithRestrictions::new(&e.reader, e.qpdf.clone());
+    let info = |p: &std::path::Path| inspect_one(&reader, &p.to_string_lossy(), None);
+    let (plain_i, restricted_i, locked_i) = (info(&plain), info(&restricted), info(&locked));
+    assert!(!plain_i.read_only, "un PDF sin cifrar no es de solo lectura");
+    assert_eq!((restricted_i.status, restricted_i.pages, restricted_i.read_only), (DocStatus::Ok, Some(2), true));
+    assert_eq!((locked_i.status, locked_i.read_only), (DocStatus::NeedsPassword, false));
+
+    // Se une igualmente (spec §6.5).
+    let out = t.path().join("out.pdf");
+    let m = QpdfMerger::new(e.qpdf.clone());
+    assert_eq!(m.merge(&[input(&plain, 2), input(&restricted, 2)], &out).unwrap(), 4);
 }

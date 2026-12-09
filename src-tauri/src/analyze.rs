@@ -1,4 +1,4 @@
-use crate::engine::{EngineError, PdfReader};
+use crate::engine::{EngineError, PdfReader, Secret};
 use crate::models::{DocInfo, DocStatus};
 use std::fs;
 use std::path::Path;
@@ -28,7 +28,27 @@ pub fn inspect_one(reader: &dyn PdfReader, path: &str, password: Option<&str>) -
         Err(EngineError::Io(_)) => (DocStatus::Unreadable, None),
         Err(_) => (DocStatus::Corrupt, None),
     };
-    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified, created }
+    let read_only = status == DocStatus::Ok && reader.is_restricted(p);
+    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified, created, read_only }
+}
+
+/// Analiza todas las rutas, avisando tras cada una con (hechos, total).
+pub fn inspect_all(
+    reader: &dyn PdfReader,
+    paths: &[String],
+    passwords: &std::collections::HashMap<String, Secret>,
+    on_progress: &mut dyn FnMut(u32, u32),
+) -> Vec<DocInfo> {
+    let total = paths.len() as u32;
+    paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let doc = inspect_one(reader, p, passwords.get(p).map(Secret::expose));
+            on_progress(i as u32 + 1, total);
+            doc
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -57,6 +77,17 @@ mod tests {
         let p = dir.join(name);
         fs::write(&p, b"%PDF-1.4").unwrap();
         p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn inspect_all_reports_progress_after_each_file_in_order() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = vec![file(t.path(), "ok.pdf"), file(t.path(), "roto.pdf"), file(t.path(), "cero.pdf")];
+        let mut seen = Vec::new();
+        let docs = inspect_all(&Fake, &paths, &std::collections::HashMap::new(), &mut |done, total| seen.push((done, total)));
+        assert_eq!(seen, vec![(1, 3), (2, 3), (3, 3)]);
+        assert_eq!(docs.len(), 3);
+        assert_eq!(docs[1].status, DocStatus::Corrupt);
     }
 
     #[test]

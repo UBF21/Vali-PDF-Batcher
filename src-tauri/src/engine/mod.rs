@@ -41,6 +41,21 @@ pub struct Inspected {
 
 pub trait PdfReader: Send + Sync {
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError>;
+
+    /// El documento abre pero tiene restricciones de permisos (copiar, imprimir, modificar).
+    fn is_restricted(&self, _path: &Path) -> bool {
+        false
+    }
+}
+
+impl<T: PdfReader + ?Sized> PdfReader for &T {
+    fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
+        (**self).inspect(path, password)
+    }
+
+    fn is_restricted(&self, path: &Path) -> bool {
+        (**self).is_restricted(path)
+    }
 }
 
 /// Contraseña de un PDF: no se imprime nunca y se borra de memoria al soltarla (spec §6.5).

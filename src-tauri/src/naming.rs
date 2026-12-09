@@ -7,6 +7,7 @@ pub struct NameVars {
     pub time: String,
     pub first: String,
     pub last: String,
+    pub folder: String,
 }
 
 const RESERVED: [&str; 22] = [
@@ -72,6 +73,7 @@ pub fn render(template: &str, vars: &NameVars) -> Result<String, String> {
             "hora" => vars.time.clone(),
             "primero" => vars.first.clone(),
             "ultimo" => vars.last.clone(),
+            "carpeta" => vars.folder.clone(),
             other => return Err(format!("Variable desconocida: {{{other}}}.")),
         };
         out.push_str(&value);
@@ -112,6 +114,7 @@ pub fn validate_template(template: &str, overwrite_conflict: bool) -> Result<(),
         time: "00-00".into(),
         first: "primero".into(),
         last: "ultimo".into(),
+        folder: "carpeta".into(),
     };
     render(template, &sample)?;
     if overwrite_conflict && !used_variables(template).iter().any(|v| PER_LOT_UNIQUE.contains(v)) {
@@ -144,7 +147,17 @@ mod tests {
             time: "10-30".into(),
             first: "contrato_01".into(),
             last: "informe_03".into(),
+            folder: "Clientes".into(),
         }
+    }
+
+    #[test]
+    fn folder_variable_uses_the_folder_of_the_first_document() {
+        assert_eq!(render("{carpeta}_{n}", &vars()).unwrap(), "Clientes_2");
+        let mut v = vars();
+        v.folder = "Año: 2026/Q1".into();
+        assert_eq!(render("{carpeta}", &v).unwrap(), "Año_ 2026_Q1", "se sanea como cualquier nombre");
+        assert!(validate_template("{carpeta}-{n}", false).is_ok());
     }
 
     #[test]

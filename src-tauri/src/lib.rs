@@ -1,4 +1,5 @@
 pub mod analyze;
+pub mod dupes;
 pub mod engine;
 pub mod merge;
 pub mod models;
@@ -40,6 +41,7 @@ impl Engines {
 #[derive(Default)]
 struct Runner {
     cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
     running: Arc<AtomicBool>,
 }
 
@@ -80,18 +82,37 @@ async fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
         .map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize, Clone)]
+struct AnalyzeProgress {
+    done: u32,
+    total: u32,
+}
+
 #[tauri::command]
 async fn analyze_pdfs(
+    app: AppHandle,
     engines: State<'_, Engines>,
     paths: Vec<String>,
     passwords: HashMap<String, Secret>,
 ) -> Result<Vec<DocInfo>, String> {
     let reader = engines.get()?.reader;
     tauri::async_runtime::spawn_blocking(move || {
-        paths.iter().map(|p| analyze::inspect_one(reader.as_ref(), p, passwords.get(p).map(Secret::expose))).collect()
+        analyze::inspect_all(reader.as_ref(), &paths, &passwords, &mut |done, total| {
+            if let Err(e) = app.emit("analyze-progress", AnalyzeProgress { done, total }) {
+                eprintln!("no se pudo emitir el progreso del análisis: {e}");
+            }
+        })
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Rutas con contenido idéntico, agrupadas (spec §5.11). Solo informa: no descarta nada.
+#[tauri::command]
+async fn find_duplicates(paths: Vec<String>) -> Result<Vec<Vec<String>>, String> {
+    tauri::async_runtime::spawn_blocking(move || dupes::find_duplicates(&paths))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[derive(serde::Serialize)]
@@ -121,12 +142,13 @@ fn run_guarded(
     request: &MergeRequest,
     merger: &dyn PdfMerger,
     cancel: &AtomicBool,
+    pause: &AtomicBool,
     on: &mut dyn FnMut(merge::Progress),
 ) -> Finished {
     // Los resultados se acumulan fuera de `catch_unwind`: un pánico no pierde los lotes ya sellados.
     let mut results = Vec::new();
     let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        merge::run_merge_into(request, merger, cancel, on, chrono::Local::now(), &mut results)
+        merge::run_merge_into(request, merger, cancel, pause, on, chrono::Local::now(), &mut results)
     }));
     match outcome {
         // Si se pidió cancelar pero ya estaban todos los lotes, no se cancelló nada.
@@ -217,10 +239,11 @@ fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, re
         return Err("Ya hay una unión en curso".into());
     }
     state.cancel.store(false, Ordering::SeqCst);
-    let (cancel, running) = (state.cancel.clone(), state.running.clone());
+    state.pause.store(false, Ordering::SeqCst);
+    let (cancel, pause, running) = (state.cancel.clone(), state.pause.clone(), state.running.clone());
     std::thread::spawn(move || {
         // `cancelled` se lee dentro de run_guarded, antes de liberar `running`.
-        let finished = run_guarded(&request, merger.as_ref(), &cancel, &mut |p| {
+        let finished = run_guarded(&request, merger.as_ref(), &cancel, &pause, &mut |p| {
             if let Err(e) = app.emit("merge-progress", p) {
                 eprintln!("no se pudo emitir progreso: {e}");
             }
@@ -236,6 +259,12 @@ fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, re
 #[tauri::command]
 fn cancel_merge(state: State<Runner>) {
     state.cancel.store(true, Ordering::Relaxed);
+}
+
+/// Pausa o reanuda la unión; la pausa surte efecto entre lotes (el lote en curso termina).
+#[tauri::command]
+fn pause_merge(state: State<Runner>, paused: bool) {
+    state.pause.store(paused, Ordering::SeqCst);
 }
 
 /// Guarda texto (CSV) con BOM para que Excel respete los acentos.
@@ -284,6 +313,7 @@ fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
         .map_err(|e| format!("Falta pdfium.dll: consulta docs/spike-motor-pdf.md ({e})"))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let qpdf = exe.parent().ok_or("sin carpeta del ejecutable")?.join("qpdf.exe");
+    let reader = engine::qpdf::WithRestrictions::new(reader, qpdf.clone());
     Ok(EngineSet { reader: Arc::new(reader), merger: Arc::new(QpdfMerger::new(qpdf.clone())), qpdf })
 }
 
@@ -304,7 +334,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_store, save_store, expand_paths, analyze_pdfs, plan_lots, start_merge, cancel_merge, export_text,
+            load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, cancel_merge, pause_merge, export_text,
             open_path, check_template,
         ])
         .run(tauri::generate_context!())
@@ -327,7 +357,7 @@ mod tests {
     fn request(dest: &Path) -> MergeRequest {
         let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None };
         MergeRequest {
-            lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into() }],
+            lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }],
             dest: dest.to_path_buf(),
             template: "Lote_{n:3}_p{paginas}".into(),
             layout: Layout::Flat,
@@ -338,7 +368,7 @@ mod tests {
     #[test]
     fn panic_in_engine_yields_error_result() {
         let t = tempfile::tempdir().unwrap();
-        let f = run_guarded(&request(t.path()), &Panicking, &AtomicBool::new(false), &mut |_| {});
+        let f = run_guarded(&request(t.path()), &Panicking, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
         assert!(f.results.is_empty());
         assert!(!f.cancelled);
         assert!(f.error.is_some());
@@ -423,8 +453,9 @@ mod tests {
             inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None }],
             first: "b".into(),
             last: "b".into(),
+            folder: String::new(),
         });
-        let f = run_guarded(&r, &PanicOnSecond(Default::default()), &AtomicBool::new(false), &mut |_| {});
+        let f = run_guarded(&r, &PanicOnSecond(Default::default()), &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
         assert!(f.error.is_some());
         assert_eq!(f.results.len(), 1, "el lote 1 ya estaba sellado en disco y debe informarse");
         assert_eq!(f.results[0].status, merge::LotStatus::Sealed);
@@ -436,7 +467,7 @@ mod tests {
     #[test]
     fn normal_run_has_no_error() {
         let t = tempfile::tempdir().unwrap();
-        let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(false), &mut |_| {});
+        let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
         assert!(f.error.is_none());
         assert_eq!(f.results.len(), 1);
     }
@@ -452,7 +483,7 @@ mod tests {
         }
         let t = tempfile::tempdir().unwrap();
         let cancel = AtomicBool::new(false);
-        let f = run_guarded(&request(t.path()), &CancelOnMerge(&cancel), &cancel, &mut |_| {});
+        let f = run_guarded(&request(t.path()), &CancelOnMerge(&cancel), &cancel, &AtomicBool::new(false), &mut |_| {});
         assert_eq!(f.results.len(), 1);
         assert!(!f.cancelled);
     }
@@ -460,7 +491,7 @@ mod tests {
     #[test]
     fn cancel_before_finishing_all_lots_is_a_cancellation() {
         let t = tempfile::tempdir().unwrap();
-        let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(true), &mut |_| {});
+        let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(true), &AtomicBool::new(false), &mut |_| {});
         assert!(f.results.is_empty());
         assert!(f.cancelled);
     }

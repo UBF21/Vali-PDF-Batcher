@@ -80,6 +80,7 @@ mod tests {
             status: DocStatus::Ok,
             modified,
             created: 0,
+            read_only: false,
         }
     }
 

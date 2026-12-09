@@ -98,6 +98,7 @@ mod tests {
             status: DocStatus::Ok,
             modified: 0,
             created: 0,
+            read_only: false,
         }
     }
 

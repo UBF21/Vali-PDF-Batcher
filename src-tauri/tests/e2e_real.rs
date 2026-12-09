@@ -52,6 +52,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap_or(&l.docs[0])].name.clone(),
+                folder: String::new(),
             })
             .collect(),
         dest: dest.to_path_buf(),
