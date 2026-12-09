@@ -1,0 +1,89 @@
+<h2>Carmesí como acento: ¿cómo evitamos que parezca un error?</h2>
+<p class="subtitle">Misma pantalla de revisión con tres estrategias. Fíjate en el botón principal, la fila del PDF dañado y el botón «Vaciar».</p>
+
+<style>
+  .m{font:12px/1.3 system-ui,sans-serif;background:#eceff4;color:#101828;padding:12px;border-radius:8px;display:flex;flex-direction:column;gap:8px}
+  .m .h{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}
+  .m .h .dot{width:16px;height:16px;border-radius:5px;background:#c8283c}
+  .m .tb{background:#fff;border:1px solid rgba(16,24,40,.1);border-radius:8px;overflow:hidden}
+  .m .r{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid rgba(16,24,40,.07)}
+  .m .r:first-child{border-top:0}
+  .m .r span.n{flex:1;font-weight:600}
+  .m .st{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;display:inline-flex;gap:4px;align-items:center}
+  .m .ok{background:rgba(5,113,74,.12);color:#05714a}
+  .m .pw{background:rgba(161,98,7,.14);color:#8a5206}
+  .m .acts{display:flex;gap:6px;justify-content:space-between;align-items:center}
+  .m .btn{padding:6px 12px;border-radius:7px;font-weight:600;font-size:12px}
+  .m .out{border:1px solid rgba(16,24,40,.25);background:#fff;color:#101828}
+  .m .prog{height:6px;border-radius:9px;background:rgba(16,24,40,.1);overflow:hidden}
+  .m .prog i{display:block;height:100%;width:62%;background:#c8283c}
+  .m .nav{font-size:11px;color:#566174;display:flex;gap:10px}
+  .m .nav b{color:#c8283c;border-bottom:2px solid #c8283c;padding-bottom:1px}
+  /* A */
+  .sa .btn.pri{background:#c8283c;color:#fff}
+  .sa .bad{background:rgba(194,65,12,.13);color:#b23a08}
+  .sa .btn.dng{background:#fff;color:#b23a08;border:1px solid rgba(194,65,12,.4)}
+  /* B */
+  .sb .btn.pri{background:#c8283c;color:#fff}
+  .sb .bad{background:transparent;color:#101828;border:1px dashed #c8283c}
+  .sb .btn.dng{background:#fff;color:#101828;border:1px solid rgba(16,24,40,.25)}
+  /* C */
+  .sc .btn.pri{background:#101828;color:#fff}
+  .sc .bad{background:rgba(16,24,40,.07);color:#101828;border:1px solid rgba(16,24,40,.2)}
+  .sc .btn.dng{background:#fff;color:#101828;border:1px solid rgba(16,24,40,.25)}
+</style>
+
+<div class="cards">
+
+  <div class="card" data-choice="A-error-naranja" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="m sa">
+        <div class="h"><span class="dot"></span>Revisión</div>
+        <div class="nav"><b>Nuevo lote</b><span>Historial</span><span>Perfiles</span></div>
+        <div class="prog"><i></i></div>
+        <div class="tb">
+          <div class="r"><span class="n">contrato_01.pdf</span><span class="st ok">✓ Listo</span></div>
+          <div class="r"><span class="n">acta_final.pdf</span><span class="st pw">🔒 Contraseña</span></div>
+          <div class="r"><span class="n">scan_dañado.pdf</span><span class="st bad">⚠ Dañado</span></div>
+        </div>
+        <div class="acts"><span class="btn dng">Vaciar</span><span class="btn pri">Unir 3 lotes</span></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>A · Errores en naranja quemado</h3><p>Acento carmesí en botones y marca. Los errores y acciones destructivas pasan a <code>#b23a08</code> con ícono de advertencia. Cambia el vocabulario de color, pero rojo y naranja siguen siendo cercanos.</p></div>
+  </div>
+
+  <div class="card" data-choice="B-forma-distinta" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="m sb">
+        <div class="h"><span class="dot"></span>Revisión</div>
+        <div class="nav"><b>Nuevo lote</b><span>Historial</span><span>Perfiles</span></div>
+        <div class="prog"><i></i></div>
+        <div class="tb">
+          <div class="r"><span class="n">contrato_01.pdf</span><span class="st ok">✓ Listo</span></div>
+          <div class="r"><span class="n">acta_final.pdf</span><span class="st pw">🔒 Contraseña</span></div>
+          <div class="r"><span class="n">scan_dañado.pdf</span><span class="st bad">✕ Dañado</span></div>
+        </div>
+        <div class="acts"><span class="btn dng">Vaciar</span><span class="btn pri">Unir 3 lotes</span></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>B · Mismo rojo, distinta forma</h3><p>Lo sólido es solo para acciones (botón, marca, progreso). Los errores son texto oscuro con borde punteado e ícono, nunca relleno rojo. Distingue por forma, no por color.</p></div>
+  </div>
+
+  <div class="card" data-choice="C-boton-tinta" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="m sc">
+        <div class="h"><span class="dot"></span>Revisión</div>
+        <div class="nav"><b>Nuevo lote</b><span>Historial</span><span>Perfiles</span></div>
+        <div class="prog"><i></i></div>
+        <div class="tb">
+          <div class="r"><span class="n">contrato_01.pdf</span><span class="st ok">✓ Listo</span></div>
+          <div class="r"><span class="n">acta_final.pdf</span><span class="st pw">🔒 Contraseña</span></div>
+          <div class="r"><span class="n">scan_dañado.pdf</span><span class="st bad">✕ Dañado</span></div>
+        </div>
+        <div class="acts"><span class="btn dng">Vaciar</span><span class="btn pri">Unir 3 lotes</span></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>C · Botón en tinta, rojo como detalle</h3><p>El botón principal es casi negro. El carmesí queda solo en la marca, la pestaña activa y el progreso. Los errores se muestran en gris tinta con ícono. Es lo más sobrio y deja el rojo como firma, no como alarma.</p></div>
+  </div>
+
+</div>

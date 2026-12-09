@@ -1,0 +1,111 @@
+<h2>Diseño de la pantalla principal: 3 conceptos</h2>
+<p class="subtitle">Los tres usan carmesí y la base del descompresor (sidebar a íconos, pasos arriba, barra de acción abajo). Lo que cambia es <b>cómo se muestra el plan de lotes</b>, que es lo más importante de la app. Los estados de error se resuelven después.</p>
+
+<style>
+  .w{font:11px/1.3 system-ui,sans-serif;display:grid;grid-template-columns:34px 1fr;height:330px;background:#eceff4;color:#101828;border-radius:8px;overflow:hidden;--a:#c8283c;--bd:rgba(16,24,40,.1)}
+  .w .sb{display:flex;flex-direction:column;align-items:center;gap:9px;padding:9px 0}
+  .w .sb i{width:16px;height:16px;border-radius:5px;background:rgba(16,24,40,.12)} .w .sb i.on{background:var(--a)}
+  .w .mn{background:#fff;margin:5px 5px 5px 0;border-radius:9px;border:1px solid var(--bd);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+  .w .top{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--bd)}
+  .w .top b{font-size:13px}
+  .w .stp{display:flex;gap:6px;color:#8590a2;font-size:10px} .w .stp u{text-decoration:none;color:var(--a);font-weight:700}
+  .w .rib{display:flex;gap:6px;padding:7px 12px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+  .w .f{border:1px solid var(--bd);border-radius:6px;padding:3px 7px;background:#f7f8fb;color:#566174} .w .f b{color:#101828}
+  .w .bd{flex:1;display:flex;min-height:0}
+  .w .ft{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;border-top:1px solid var(--bd);color:#566174}
+  .w .go{background:var(--a);color:#fff;border-radius:6px;padding:5px 11px;font-weight:700}
+  .w .doc{background:#f7f8fb;border:1px solid var(--bd);border-radius:5px;padding:3px 6px;display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
+  .w .doc em{font-style:normal;color:#8590a2}
+  .w .lk{color:#8a5206}
+  /* A columnas */
+  .cols{display:flex;gap:7px;padding:9px;overflow:hidden;flex:1;background:#f7f8fb}
+  .col{width:132px;flex:none;background:#fff;border:1px solid var(--bd);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px}
+  .col h6{margin:0;font-size:10px;display:flex;justify-content:space-between}
+  .cap{height:5px;border-radius:9px;background:rgba(16,24,40,.09);overflow:hidden} .cap i{display:block;height:100%;background:var(--a)}
+  .col.pend{border-style:dashed;background:transparent}
+  /* B lista */
+  .seg{display:flex;gap:2px;padding:8px 12px 4px}
+  .seg i{height:9px;border-radius:3px;background:var(--a)} .seg i:nth-child(2n){opacity:.55}
+  .lst{flex:1;padding:4px 12px;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+  .cut{display:flex;align-items:center;gap:6px;color:var(--a);font-weight:700;font-size:10px;margin:3px 0}
+  .cut:before,.cut:after{content:"";flex:1;border-top:1px dashed var(--a)}
+  .side{width:120px;border-left:1px solid var(--bd);padding:9px;display:flex;flex-direction:column;gap:6px;background:#fbfcfd}
+  /* C miniaturas */
+  .gal{flex:1;padding:9px;display:flex;flex-direction:column;gap:7px;background:#f7f8fb;overflow:hidden}
+  .band{border-radius:8px;padding:6px;background:color-mix(in srgb,var(--a) 7%,#fff);border:1px solid color-mix(in srgb,var(--a) 22%,transparent)}
+  .band h6{margin:0 0 5px;font-size:10px;color:var(--a)}
+  .th{display:flex;gap:5px}
+  .th i{width:34px;height:46px;border-radius:3px;background:#fff;border:1px solid var(--bd);position:relative;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+  .th i:before{content:"";position:absolute;inset:7px 5px auto;height:3px;background:rgba(16,24,40,.15);box-shadow:0 5px 0 rgba(16,24,40,.12),0 10px 0 rgba(16,24,40,.12),0 15px 0 rgba(16,24,40,.12)}
+  .th i.lock{background:#f1f3f7} .th i.lock:after{content:"🔒";position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
+</style>
+
+<div class="cards" style="grid-template-columns:1fr">
+
+  <div class="card" data-choice="A-columnas" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="w">
+        <div class="sb"><i class="on"></i><i></i><i></i><i></i></div>
+        <div class="mn">
+          <div class="top"><b>Nuevo lote</b><div class="stp"><span>Archivos</span><u>● Revisión</u><span>Unión</span></div></div>
+          <div class="rib"><span class="f">Máx. págs <b>50</b></span><span class="f">Máx. peso <b>10 MB</b></span><span class="f">Orden <b>Natural</b></span><span class="f">Salida <b>Subcarpeta por lote</b></span><span class="f">Originales <b>Mover</b></span></div>
+          <div class="cols">
+            <div class="col pend"><h6><b>Pendientes</b><span class="lk">3</span></h6><div class="doc lk">🔒 acta_final <em>?</em></div><div class="doc lk">🔒 balance_q3 <em>?</em></div><div class="doc lk">🔒 anexo_7 <em>?</em></div></div>
+            <div class="col"><h6><b>Lote 1</b><span>48/50</span></h6><div class="cap"><i style="width:96%"></i></div><div class="doc">contrato_01 <em>12</em></div><div class="doc">factura_02 <em>6</em></div><div class="doc">informe_03 <em>30</em></div></div>
+            <div class="col"><h6><b>Lote 2</b><span>50/50</span></h6><div class="cap"><i style="width:100%"></i></div><div class="doc">acta_04 <em>22</em></div><div class="doc">oficio_05 <em>28</em></div></div>
+            <div class="col"><h6><b>Lote 3</b><span>31/50</span></h6><div class="cap"><i style="width:62%"></i></div><div class="doc">guia_06 <em>31</em></div></div>
+          </div>
+          <div class="ft"><span>3 lotes · 129 págs · 3 pendientes</span><span class="go">Unir 3 lotes</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body"><h3>A · Columnas de lotes</h3><p>Cada lote es una tarjeta con su barra de capacidad (48/50). Los PDFs cifrados esperan en una columna «Pendientes» hasta tener contraseña y entonces saltan a su lote. Ajustes en una cinta superior, sin panel lateral. Es el más visual y muestra el resultado, pero ocupa más ancho con muchos lotes.</p></div>
+  </div>
+
+  <div class="card" data-choice="B-lista-cortes" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="w">
+        <div class="sb"><i class="on"></i><i></i><i></i><i></i></div>
+        <div class="mn">
+          <div class="top"><b>Nuevo lote</b><div class="stp"><span>Archivos</span><u>● Revisión</u><span>Unión</span></div></div>
+          <div class="seg"><i style="flex:48"></i><i style="flex:50"></i><i style="flex:31"></i></div>
+          <div class="bd">
+            <div class="lst">
+              <div class="doc">contrato_01.pdf <em>12 págs · 1.2 MB</em></div>
+              <div class="doc">factura_02.pdf <em>6 págs · 0.4 MB</em></div>
+              <div class="doc">informe_03.pdf <em>30 págs · 2.8 MB</em></div>
+              <div class="cut">✂ Lote 2 empieza aquí · Lote 1: 48 págs</div>
+              <div class="doc">acta_04.pdf <em>22 págs · 1.9 MB</em></div>
+              <div class="doc">oficio_05.pdf <em>28 págs · 2.1 MB</em></div>
+              <div class="cut">✂ Lote 3 empieza aquí · Lote 2: 50 págs</div>
+              <div class="doc lk">🔒 acta_final.pdf <em>contraseña pendiente</em></div>
+            </div>
+            <div class="side"><b>Reglas</b><span class="f">Págs <b>50</b></span><span class="f">Peso <b>10 MB</b></span><span class="f">Orden <b>Natural</b></span><span class="f">Salida <b>Subcarpetas</b></span><span class="f">Originales <b>Mover</b></span></div>
+          </div>
+          <div class="ft"><span>3 lotes · 129 págs</span><span class="go">Unir 3 lotes</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body"><h3>B · Lista con cortes</h3><p>La estructura más cercana al descompresor: tabla a la izquierda, reglas a la derecha. Arriba una barra segmentada resume cómo se reparten los 100 PDFs, y la lista muestra una línea de corte «✂» donde empieza cada lote. Es el más compacto y fácil de revisar fila por fila.</p></div>
+  </div>
+
+  <div class="card" data-choice="C-miniaturas" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="w">
+        <div class="sb"><i class="on"></i><i></i><i></i><i></i></div>
+        <div class="mn">
+          <div class="top"><b>Nuevo lote</b><div class="stp"><span>Archivos</span><u>● Revisión</u><span>Unión</span></div></div>
+          <div class="rib"><span class="f">Máx. págs <b>50</b></span><span class="f">Máx. peso <b>10 MB</b></span><span class="f">Orden <b>Natural</b></span><span class="f">Salida <b>Subcarpeta por lote</b></span></div>
+          <div class="gal">
+            <div class="band"><h6>Lote 1 · 48 págs · 4.4 MB</h6><div class="th"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+            <div class="band"><h6>Lote 2 · 50 págs · 4.0 MB</h6><div class="th"><i></i><i></i><i></i><i></i><i></i><i class="lock"></i><i></i><i></i></div></div>
+            <div class="band"><h6>Lote 3 · 31 págs · 2.6 MB</h6><div class="th"><i></i><i></i><i class="lock"></i></div></div>
+          </div>
+          <div class="ft"><span>Miniaturas de la 1.ª página de cada PDF</span><span class="go">Unir 3 lotes</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body"><h3>C · Galería de miniaturas</h3><p>Cada lote es una franja carmesí tenue con las miniaturas de la primera página de cada PDF. Los cifrados aparecen con candado en su sitio. Es el más llamativo y reconoces los documentos al instante, pero con 100 archivos necesita zoom y se revisa peor fila por fila.</p></div>
+  </div>
+
+</div>

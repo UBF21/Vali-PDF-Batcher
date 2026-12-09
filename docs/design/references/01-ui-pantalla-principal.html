@@ -1,0 +1,429 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></symbol>
+  <symbol id="i-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+  <symbol id="i-merge" viewBox="0 0 24 24"><path d="m8 6 4-4 4 4"/><path d="M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22"/><path d="m20 22-5-5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
+</svg>
+
+<style>
+  .stage>input{position:absolute;opacity:0;pointer-events:none}
+  .ctl{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+  .ctl label{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid #9994;border-radius:99px;cursor:pointer;font-size:13px}
+
+  .app{--cv:#eceff4;--cd:#fff;--l2:#f7f8fb;--mt:#f1f3f7;--fg:#101828;--mu:#566174;--fa:#8590a2;--bd:rgba(16,24,40,.09);--bd2:rgba(16,24,40,.16);--pri:#c8283c;--prih:#b32135;--prt:#c8283c;--bar:#c8283c;--tint:rgba(200,40,60,.09);--halo:rgba(200,40,60,.2);--ok:#05714a;--wn:#9a4a07;--sh:0 1px 2px rgba(16,24,40,.05);--paper:#fff;--ink:rgba(16,24,40,.12);--ink2:rgba(16,24,40,.3)}
+  #dk:checked ~ .app{--cv:#0a0d12;--cd:#12161d;--l2:#0e1218;--mt:#181d26;--fg:#e8ebf1;--mu:#9aa5b6;--fa:#6b768a;--bd:rgba(255,255,255,.09);--bd2:rgba(255,255,255,.18);--pri:#d12f46;--prih:#e0394f;--prt:#ff7a8a;--bar:#ef5a6c;--tint:rgba(255,122,138,.13);--halo:rgba(255,122,138,.25);--ok:#4ad08c;--wn:#f0a35a;--sh:inset 0 1px 0 rgba(255,255,255,.05);--paper:#1c222c;--ink:rgba(255,255,255,.12);--ink2:rgba(255,255,255,.3)}
+
+  .app{font:400 14px/1.5 "Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--fg);background:var(--cv);border-radius:12px;padding:8px;display:grid;grid-template-columns:48px 1fr;gap:8px;margin-bottom:24px;-webkit-font-smoothing:antialiased}
+  .app *{box-sizing:border-box}
+  .app svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .app svg.i.s{width:12px;height:12px}
+  .app svg.i.l{width:20px;height:20px}
+  .app b,.app strong{font-weight:600}
+
+  /* sidebar */
+  .nv{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 0}
+  .nv .lg{width:36px;height:36px;border-radius:10px;background:var(--pri);color:#fff;display:grid;place-items:center;margin-bottom:8px;box-shadow:0 0 0 1px var(--bd)}
+  .nv .n{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--mu)}
+  .nv .n.on{background:var(--cd);color:var(--prt);box-shadow:0 0 0 1px var(--bd2)}
+  .nv .sp{flex:1}
+
+  .pn{background:var(--cd);border:1px solid var(--bd);border-radius:12px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+
+  /* header + steps (replica de Steps.tsx) */
+  .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;padding:24px 32px 16px}
+  .hl{display:flex;align-items:center;gap:12px}
+  .ib{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--mu);margin-left:-8px}
+  .hd h1{font:600 24px/1.2 "Inter",system-ui,sans-serif;margin:0;letter-spacing:-.01em}
+  .hd p{margin:4px 0 0;color:var(--mu);font-size:14px}
+  .steps{list-style:none;margin:0;padding:6px 16px 6px 6px;display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:99px;background:var(--cd);box-shadow:var(--sh)}
+  .steps li{display:flex;align-items:center;gap:8px}
+  .bg{position:relative;width:32px;height:32px;border-radius:99px;display:grid;place-items:center}
+  .bg.done{background:var(--pri);color:#fff}
+  .bg.cur{background:var(--pri);color:#fff;box-shadow:0 0 0 4px var(--halo)}
+  .bg.todo{background:var(--mt);color:var(--fa)}
+  .cn{position:relative;width:40px;height:2px;border-radius:2px;background:var(--bd2);overflow:hidden}
+  .cn.on:after{content:"";position:absolute;inset:0;background:var(--pri)}
+  .steps .lb{font-weight:500}
+  .steps .lb.d{color:var(--mu)} .steps .lb.c{color:var(--fg)} .steps .lb.t{color:var(--fa)}
+
+  /* barra de destino */
+  .dest{display:flex;align-items:stretch;gap:8px;padding:0 32px 16px;flex-wrap:wrap}
+  .dpath{flex:1;min-width:260px;display:flex;align-items:center;gap:12px;border:1px solid var(--bd2);border-radius:16px;padding:8px 16px 8px 8px;background:var(--cd)}
+  .dpath .tile{width:40px;height:40px;border-radius:12px;background:var(--tint);color:var(--prt);display:grid;place-items:center;flex:none}
+  .dpath small{display:block;font-size:12px;color:var(--mu);line-height:1.2}
+  .dpath b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+  .dpath .tx{flex:1;min-width:0}
+  .dpath .ch{color:var(--prt);font-weight:500}
+  .tgl{display:flex;border:1px solid var(--bd2);border-radius:16px;overflow:hidden;background:var(--cd)}
+  .tgl span{display:flex;align-items:center;gap:8px;padding:0 16px;font-weight:500;color:var(--mu)}
+  .tgl span+span{border-left:1px solid var(--bd2)}
+  .tgl span.on{background:var(--tint);color:var(--fg)}
+  .tgl span.on svg{color:var(--prt)}
+  .sbt{width:48px;border:1px solid var(--bd2);border-radius:16px;display:grid;place-items:center;color:var(--mu);background:var(--l2)}
+
+  .bd{display:flex;min-height:0;border-top:1px solid var(--bd)}
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .sd{width:312px;flex:none;border-left:1px solid var(--bd);padding:16px;display:flex;flex-direction:column;gap:16px;background:var(--cd)}
+
+  /* resumen: grafico de distribucion + tiles */
+  .top{display:grid;grid-template-columns:minmax(0,1fr) 248px;gap:16px;padding:16px 24px 0}
+  .chart{border:1px solid var(--bd);border-radius:16px;padding:16px;background:var(--cd);display:flex;flex-direction:column;gap:12px}
+  .ch-h{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+  .ch-h h3{margin:0;font:600 14px/1.3 "Inter",system-ui,sans-serif}
+  .ch-h p{margin:0;font-size:12px;color:var(--mu)}
+  .eff{text-align:right} .eff b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums} .eff span{font-size:12px;color:var(--mu)}
+  .plot{position:relative;height:104px;margin-top:24px}
+  .plot .lim{position:absolute;left:0;right:0;top:0;border-top:1px dashed var(--bd2)}
+  .plot .lim em{position:absolute;left:0;top:-20px;font:500 12px/1 "Inter",sans-serif;font-style:normal;color:var(--mu)}
+  .bars{gap:6px}
+  .bars{position:absolute;inset:0;display:flex;align-items:stretch;gap:6px}
+  .bars i{position:relative;flex:1;border-radius:4px 4px 0 0;background:var(--mt);cursor:default}
+  .bars i b{position:absolute;left:0;right:0;bottom:0;height:calc(var(--h)*1%);background:var(--bar);border-radius:4px 4px 0 0;transition:filter .15s ease-out}
+  .bars i:hover b{filter:brightness(1.12)}
+  .bars i.lo b{background:var(--wn)}
+  .bars i.pd{background:transparent;border:1px dashed var(--fa);border-bottom:0;flex:2.2;display:grid;place-items:center;color:var(--fa)}
+  .bars i:hover:after{content:attr(data-t);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--fg);color:var(--cd);font:500 12px/1.4 "Inter",sans-serif;padding:4px 8px;border-radius:8px;z-index:5}
+  .ax{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);border-top:1px solid var(--bd);padding-top:8px;font-variant-numeric:tabular-nums}
+  .hint{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mu);background:var(--l2);border:1px solid var(--bd);border-radius:12px;padding:8px 12px}
+  .hint svg{color:var(--wn)} .hint .a{margin-left:auto;color:var(--prt);font-weight:500;white-space:nowrap}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}
+  .tile2{display:flex;flex-direction:column;gap:4px;border:1px solid var(--bd);border-radius:12px;padding:12px 16px;background:var(--cd)}
+  .tile2 span{font-size:12px;color:var(--mu)} .tile2 strong{font-size:18px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
+  .tile2 strong.w{color:var(--wn)}
+  .tile2.full{grid-column:1/-1}
+
+  /* barra de herramientas */
+  .tool{display:flex;align-items:center;gap:8px;padding:16px 24px}
+  .seg{display:inline-flex;padding:4px;gap:4px;background:var(--mt);border-radius:12px}
+  .seg label{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:8px;font-weight:500;color:var(--mu);cursor:pointer;transition:background-color .15s ease-out,color .15s ease-out}
+  #vl:checked ~ .app label[for=vl],#vm:checked ~ .app label[for=vm]{background:var(--cd);color:var(--fg);box-shadow:0 0 0 1px var(--bd),var(--sh)}
+  .search{display:flex;align-items:center;gap:8px;border:1px solid var(--bd2);border-radius:8px;padding:4px 12px;color:var(--fa);min-width:200px;background:var(--cd)}
+  .sp1{flex:1}
+  .btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--bd2);border-radius:8px;padding:4px 12px;font-weight:500;background:var(--cd);color:var(--fg)}
+  .btn.dg{color:var(--mu)}
+
+  /* lotes */
+  .lots{padding:0 24px 24px;display:flex;flex-direction:column;gap:0}
+  .lot{border:1px solid var(--bd);border-radius:16px;background:var(--cd);overflow:hidden}
+  .lh{display:flex;align-items:center;gap:16px;padding:12px 16px;background:var(--l2);border-bottom:1px solid var(--bd)}
+  .lnum{width:32px;height:32px;border-radius:99px;background:var(--tint);color:var(--prt);display:grid;place-items:center;font-weight:600;font-variant-numeric:tabular-nums;flex:none}
+  .lt{min-width:0} .lt b{display:block;line-height:1.3} .lt span{display:block;font-size:12px;color:var(--mu);white-space:nowrap}
+  .mxs{display:flex;gap:24px;margin-left:auto}
+  .mx{display:flex;flex-direction:column;gap:4px;width:112px}
+  .mx .mv{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums} .mx .mv b{font-size:14px} .mx .mv span{font-size:12px;color:var(--mu)}
+  .mtr{height:4px;border-radius:4px;background:var(--mt);overflow:hidden} .mtr u{display:block;height:100%;background:var(--bar);border-radius:4px}
+  .mtr.full u{background:var(--bar)}
+  .stk{display:flex;align-items:center} .stk i{width:24px;height:32px;border-radius:4px;background:var(--paper);border:1px solid var(--bd2);margin-left:-12px;box-shadow:0 0 0 2px var(--l2);position:relative}
+  .stk i:first-child{margin-left:0}
+  .stk i:before{content:"";position:absolute;left:4px;right:4px;top:6px;height:2px;background:var(--ink2);box-shadow:0 4px 0 var(--ink),0 8px 0 var(--ink),0 12px 0 var(--ink)}
+  .stk em{font-style:normal;font-size:12px;color:var(--mu);margin-left:8px}
+  .rw{display:grid;grid-template-columns:16px 32px minmax(0,1fr) 96px 72px 128px 32px;align-items:center;gap:16px;padding:8px 16px;border-top:1px solid var(--bd);transition:background-color .15s ease-out}
+  .rw:first-of-type{border-top:0}
+  .rw:hover{background:var(--l2)}
+  .gr{color:var(--fa);opacity:.7}
+  .pgm{width:32px;height:44px;border-radius:4px;background:var(--paper);border:1px solid var(--bd2);position:relative}
+  .pgm:before{content:"";position:absolute;left:5px;right:5px;top:8px;height:2px;background:var(--ink2);box-shadow:0 5px 0 var(--ink),0 10px 0 var(--ink),0 15px 0 var(--ink),0 20px 0 var(--ink)}
+  .nm{min-width:0} .nm b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3} .nm span{font-size:12px;color:var(--mu)}
+  .nu{font-variant-numeric:tabular-nums;color:var(--mu);white-space:nowrap}
+  .st{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:99px;font-size:12px;font-weight:500;width:max-content}
+  .st.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+  .st.lk{color:var(--wn);background:color-mix(in srgb,var(--wn) 14%,transparent)}
+  .st.er{color:var(--fg);background:var(--mt);box-shadow:inset 0 0 0 1px var(--bd2)}
+  .xx{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--fa);opacity:0;transition:opacity .15s ease-out}
+  .rw:hover .xx{opacity:1}
+  .pwi{display:flex;align-items:center;gap:8px;border:1px solid var(--bd2);border-radius:8px;height:32px;padding:0 8px 0 12px;color:var(--fa);background:var(--cd)}
+  .pwi svg{margin-left:auto}
+  .lot.att{border-style:dashed;border-color:var(--bd2)}
+  .lot.att .lh{background:transparent}
+  .lot.att .lnum{background:color-mix(in srgb,var(--wn) 14%,transparent);color:var(--wn)}
+  .rw.pw{grid-template-columns:16px 32px minmax(0,1fr) 200px 32px}
+
+  /* corte entre lotes */
+  .cutc{display:flex;align-items:center;gap:8px;padding:8px 0;margin:0 16px}
+  .cutc .ln{flex:1;border-top:1px dashed color-mix(in srgb,var(--prt) 45%,transparent)}
+  .cutc .ch2{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--mu);border:1px solid var(--bd);background:var(--cd);border-radius:99px;padding:4px 12px 4px 8px}
+  .cutc .ch2 svg{color:var(--prt)} .cutc .ch2 b{color:var(--fg);font-weight:500}
+  .more{display:flex;justify-content:center;padding-top:8px}
+
+  /* galeria */
+  .gridview{display:none}
+  #vm:checked ~ .app .listview{display:none}
+  #vm:checked ~ .app .gridview{display:block}
+  .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:24px 16px;padding:16px}
+  .dc{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .sheet{position:relative;height:200px;margin:0 8px 8px 0;transition:transform .2s cubic-bezier(.22,1,.36,1)}
+  .dc:hover .sheet{transform:translateY(-2px)}
+  .sheet .pp0{position:absolute;inset:0;border-radius:8px;background:var(--paper);border:1px solid var(--bd2);box-shadow:var(--sh);overflow:hidden;z-index:3}
+  .sheet.m2:before,.sheet.m3:before,.sheet.m3:after{content:"";position:absolute;inset:0;border-radius:8px;background:var(--paper);border:1px solid var(--bd2)}
+  .sheet.m2:before{transform:translate(4px,4px);z-index:2}
+  .sheet.m3:before{transform:translate(4px,4px);z-index:2} .sheet.m3:after{transform:translate(8px,8px);z-index:1}
+  .pp{position:absolute;inset:16px 14px 44px}
+  .pp:before{content:"";position:absolute;left:0;top:0;width:56%;height:8px;border-radius:2px;background:var(--ink2)}
+  .pp:after{content:"";position:absolute;left:0;right:0;top:20px;bottom:0}
+  .v1:after{background:repeating-linear-gradient(to bottom,var(--ink) 0 3px,transparent 3px 9px)}
+  .v2:after{background:linear-gradient(var(--ink2),var(--ink2)) 0 0/100% 10px no-repeat,repeating-linear-gradient(to bottom,transparent 0 17px,var(--ink) 17px 18px),repeating-linear-gradient(to right,transparent 0 30px,var(--ink) 30px 31px);bottom:48px}
+  .v3:after{background:linear-gradient(var(--bar),var(--bar)) 0 100%/16px 38% no-repeat,linear-gradient(var(--bar),var(--bar)) 24px 100%/16px 70% no-repeat,linear-gradient(var(--bar),var(--bar)) 48px 100%/16px 52% no-repeat,linear-gradient(var(--bar),var(--bar)) 72px 100%/16px 88% no-repeat,linear-gradient(var(--bar),var(--bar)) 96px 100%/16px 62% no-repeat;opacity:.55;bottom:64px}
+  .o1{position:absolute;left:8px;top:8px;z-index:4;width:24px;height:24px;border-radius:99px;background:var(--cd);box-shadow:0 0 0 1px var(--bd2);display:grid;place-items:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+  .o2{position:absolute;right:8px;top:8px;z-index:4;width:24px;height:24px;border-radius:99px;display:grid;place-items:center}
+  .o2.ok{background:color-mix(in srgb,var(--ok) 16%,var(--paper));color:var(--ok)} .o2.lk{background:color-mix(in srgb,var(--wn) 18%,var(--paper));color:var(--wn)}
+  .pf{position:absolute;left:8px;right:8px;bottom:8px;z-index:4;display:flex;justify-content:space-between;align-items:center}
+  .pf b{background:var(--fg);color:var(--cd);font-size:12px;font-weight:500;border-radius:8px;padding:0 8px;line-height:24px}
+  .pf span{font-size:12px;color:var(--mu);background:color-mix(in srgb,var(--paper) 88%,transparent);border-radius:8px;padding:0 4px;line-height:24px}
+  .lockv{position:absolute;inset:0;z-index:3;display:grid;place-items:center;align-content:center;gap:8px;color:var(--wn);background:color-mix(in srgb,var(--l2) 70%,transparent);border-radius:8px}
+  .dc .nm2{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+  .dc .mt2{font-size:12px;color:var(--mu);margin-top:-8px}
+  .acts{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);z-index:6;display:flex;gap:8px;opacity:0;transition:opacity .15s ease-out,transform .15s ease-out}
+  .dc:hover .acts{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  .acts i{width:32px;height:32px;border-radius:99px;background:var(--cd);box-shadow:0 0 0 1px var(--bd2),0 2px 6px rgba(16,24,40,.12);display:grid;place-items:center;color:var(--fg)}
+  .zoom{display:flex;align-items:center;gap:8px;color:var(--mu);font-size:12px}
+  .zoom u{width:88px;height:4px;border-radius:4px;background:var(--bd2);position:relative;display:block} .zoom u:after{content:"";position:absolute;left:55%;top:-6px;width:16px;height:16px;border-radius:99px;background:var(--cd);box-shadow:0 0 0 1px var(--bd2),var(--sh)}
+
+  /* panel de reglas */
+  .sd h4{margin:0 0 8px;font-size:12px;font-weight:500;color:var(--mu)}
+  .grp{border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:var(--cd)}
+  .rr{display:flex;align-items:center;gap:12px;padding:12px;border-top:1px solid var(--bd)} .rr:first-child{border-top:0}
+  .rr .tx{flex:1;min-width:0} .rr .tx b{display:block;font-weight:500;line-height:1.3} .rr .tx span{display:block;font-size:12px;color:var(--mu);line-height:1.3}
+  .rr .ti{width:32px;height:32px;border-radius:8px;background:var(--tint);color:var(--prt);display:grid;place-items:center;flex:none}
+  .rr .cv{color:var(--fa)}
+  .stp{display:flex;align-items:center;border:1px solid var(--bd2);border-radius:8px;overflow:hidden;background:var(--cd);font-variant-numeric:tabular-nums}
+  .stp span{width:28px;height:28px;display:grid;place-items:center;color:var(--mu)} .stp b{min-width:48px;text-align:center;font-weight:500;border-left:1px solid var(--bd);border-right:1px solid var(--bd);line-height:28px}
+  .sw{width:32px;height:20px;border-radius:99px;background:var(--bd2);position:relative;flex:none;transition:background-color .15s ease-out}
+  .sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .sw.on{background:var(--pri)} .sw.on:after{left:14px}
+  .tokn{font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;color:var(--mu);background:var(--mt);border-radius:4px;padding:0 4px}
+
+  /* barra de accion */
+  .act{display:flex;align-items:center;gap:16px;min-height:72px;padding:12px 24px;border-top:1px solid var(--bd);background:var(--cd)}
+  .act .h{flex:1;font-weight:500;color:var(--wn);display:flex;align-items:center;gap:8px}
+  .act .h span{color:var(--mu);font-weight:400}
+  .btn.out{height:40px;padding:0 16px}
+  .go{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 24px;border-radius:10px;background:var(--pri);color:#fff !important;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(16,24,40,.12);transition:background-color .15s ease-out,transform .15s ease-out}
+  .go:hover{background:var(--prih)} .go:active{transform:scale(.98)}
+  .app .go svg.i{fill:currentColor;stroke:none;width:14px;height:14px}
+  .go kbd{font:500 12px/1.4 "Inter",sans-serif;background:rgba(255,255,255,.2);color:#fff;border-radius:4px;padding:0 6px;margin-left:4px}
+</style>
+
+<div class="stage">
+<div class="ctl"><label for="dk">◐ Claro / oscuro</label><label for="vl">≡ Vista lista</label><label for="vm">▦ Vista miniaturas</label></div>
+<input id="dk" type="checkbox"><input id="vl" type="radio" name="v" checked><input id="vm" type="radio" name="v">
+
+<div class="app">
+  <div class="nv">
+    <span class="lg"><svg class="i l"><use href="#i-merge"/></svg></span>
+    <span class="n on"><svg class="i"><use href="#i-files"/></svg></span>
+    <span class="n"><svg class="i"><use href="#i-hist"/></svg></span>
+    <span class="n"><svg class="i"><use href="#i-tag"/></svg></span>
+    <span class="n"><svg class="i"><use href="#i-book"/></svg></span>
+  </div>
+
+  <div class="pn">
+    <header class="hd">
+      <div class="hl">
+        <span class="ib"><svg class="i"><use href="#i-panel"/></svg></span>
+        <div><h1>Nuevo lote</h1><p>Elige los PDFs, revisa cómo se reparten y únelos.</p></div>
+      </div>
+      <ol class="steps" aria-label="Progreso del lote">
+        <li><span class="bg done"><svg class="i"><use href="#i-check"/></svg></span><span class="lb d">Archivos</span></li>
+        <li><span class="cn on"></span><span class="bg cur"><svg class="i"><use href="#i-checks"/></svg></span><span class="lb c">Revisión</span></li>
+        <li><span class="cn"></span><span class="bg todo"><svg class="i"><use href="#i-merge"/></svg></span><span class="lb t">Unión</span></li>
+      </ol>
+    </header>
+
+    <div class="dest">
+      <div class="dpath"><span class="tile"><svg class="i"><use href="#i-folder"/></svg></span><div class="tx"><small>Guardar en</small><b>Lotes_Octubre — D:\Hanser\Procesados\2026-12</b></div><span class="ch">Cambiar</span></div>
+      <div class="tgl"><span class="on"><svg class="i"><use href="#i-layers"/></svg>Carpeta por lote</span><span><svg class="i"><use href="#i-files"/></svg>Todo junto</span></div>
+      <span class="sbt"><svg class="i"><use href="#i-sliders"/></svg></span>
+    </div>
+
+    <div class="bd">
+      <div class="main">
+        <div class="top">
+          <section class="chart" aria-label="Distribución de los lotes">
+            <div class="ch-h">
+              <div><h3>Distribución por lote</h3><p>Cuánto se llena cada lote respecto al límite de 50 págs</p></div>
+              <div class="eff"><b>96 %</b><span>aprovechamiento</span></div>
+            </div>
+            <div class="plot">
+              <div class="lim"><em>Límite 50 págs</em></div>
+              <div class="bars">
+                <i style="--h:96" data-t="Lote 1 · 48 págs"><b></b></i><i style="--h:100" data-t="Lote 2 · 50 págs"><b></b></i><i style="--h:98" data-t="Lote 3 · 49 págs"><b></b></i><i style="--h:100" data-t="Lote 4 · 50 págs"><b></b></i><i style="--h:94" data-t="Lote 5 · 47 págs"><b></b></i><i style="--h:100" data-t="Lote 6 · 50 págs"><b></b></i><i style="--h:100" data-t="Lote 7 · 50 págs"><b></b></i><i style="--h:100" data-t="Lote 8 · 50 págs"><b></b></i><i style="--h:96" data-t="Lote 9 · 48 págs"><b></b></i><i style="--h:100" data-t="Lote 10 · 50 págs"><b></b></i><i style="--h:98" data-t="Lote 11 · 49 págs"><b></b></i><i style="--h:100" data-t="Lote 12 · 50 págs"><b></b></i><i style="--h:100" data-t="Lote 13 · 50 págs"><b></b></i><i class="lo" style="--h:60" data-t="Lote 14 · 30 págs · el siguiente PDF (38 págs) no cupo"><b></b></i><i style="--h:100" data-t="Lote 15 · 50 págs"><b></b></i><i style="--h:98" data-t="Lote 16 · 49 págs"><b></b></i><i style="--h:100" data-t="Lote 17 · 50 págs"><b></b></i><i style="--h:100" data-t="Lote 18 · 50 págs"><b></b></i><i style="--h:100" data-t="Lote 19 · 50 págs"><b></b></i><i style="--h:96" data-t="Lote 20 · 48 págs"><b></b></i><i style="--h:100" data-t="Lote 21 · 50 págs"><b></b></i><i style="--h:98" data-t="Lote 22 · 49 págs"><b></b></i><i style="--h:100" data-t="Lote 23 · 50 págs"><b></b></i><i style="--h:100" data-t="Lote 24 · 50 págs"><b></b></i><i style="--h:98" data-t="Lote 25 · 49 págs"><b></b></i><i style="--h:62" data-t="Lote 26 · 31 págs"><b></b></i><i class="pd" data-t="3 PDFs requieren atención"><svg class="i s"><use href="#i-lock"/></svg></i>
+              </div>
+            </div>
+            <div class="ax"><span>Lote 1</span><span>Lote 14</span><span>Lote 26</span><span>Pendientes</span></div>
+            <div class="hint"><svg class="i"><use href="#i-sparkle"/></svg><span>El Lote 14 quedó al 60 %. Con «Optimizar relleno» el plan pasaría de 26 a 25 lotes.</span><span class="a">Optimizar</span></div>
+          </section>
+          <div class="tiles">
+            <div class="tile2"><span>PDFs</span><strong>100</strong></div>
+            <div class="tile2"><span>Páginas</span><strong>1 247</strong></div>
+            <div class="tile2"><span>Peso</span><strong>96,4 MB</strong></div>
+            <div class="tile2"><span>Lotes</span><strong>26</strong></div>
+            <div class="tile2 full"><span>Requieren atención</span><strong class="w">3</strong></div>
+          </div>
+        </div>
+
+        <div class="tool">
+          <div class="seg"><label for="vl"><svg class="i"><use href="#i-list"/></svg>Lista</label><label for="vm"><svg class="i"><use href="#i-grid"/></svg>Miniaturas</label></div>
+          <div class="search"><svg class="i"><use href="#i-search"/></svg>Buscar PDF…</div>
+          <span class="sp1"></span>
+          <span class="btn"><svg class="i"><use href="#i-plus"/></svg>Agregar</span>
+          <span class="btn dg">Vaciar</span>
+        </div>
+
+        <!-- ===== VISTA LISTA ===== -->
+        <div class="lots listview">
+          <section class="lot att">
+            <header class="lh">
+              <span class="lnum"><svg class="i"><use href="#i-warn"/></svg></span>
+              <div class="lt"><b>Requieren atención</b><span>2 cifrados · 1 dañado · se omiten si no se resuelven</span></div>
+              <div class="mxs" style="gap:8px;align-items:center"><span class="pwi" style="width:208px">Contraseña común</span><span class="btn">Aplicar</span></div>
+            </header>
+            <div class="rw pw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>acta_final.pdf</b><span>Páginas desconocidas hasta desbloquearlo · 1,1 MB</span></div><span class="pwi">Contraseña<svg class="i"><use href="#i-eye"/></svg></span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="rw pw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>balance_q3.pdf</b><span>Páginas desconocidas hasta desbloquearlo · 0,8 MB</span></div><span class="pwi">Contraseña<svg class="i"><use href="#i-eye"/></svg></span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="rw pw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>escaneo_05.pdf</b><span>No se pudo leer el archivo · 2,1 MB</span></div><span class="st er"><svg class="i s"><use href="#i-warn"/></svg>Dañado</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+          </section>
+
+          <div class="cutc" style="margin-top:8px;margin-bottom:0"><span class="ln"></span><span class="ch2"><svg class="i s"><use href="#i-merge"/></svg>El plan empieza aquí · <b>26 lotes</b></span><span class="ln"></span></div>
+
+          <section class="lot">
+            <header class="lh">
+              <span class="lnum">1</span>
+              <div class="lt"><b>Lote 1</b><span>Lote_001_p1-48.pdf</span></div>
+              <span class="stk" style="margin-left:8px"><i></i><i></i><i></i><em>3 PDFs</em></span>
+              <div class="mxs"><div class="mx"><div class="mv"><b>48</b><span>/ 50 págs</span></div><div class="mtr"><u style="width:96%"></u></div></div><div class="mx"><div class="mv"><b>4,4</b><span>/ 10 MB</span></div><div class="mtr"><u style="width:44%"></u></div></div></div>
+            </header>
+            <div class="rw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>contrato_01.pdf</b><span>Origen: Descargas\Enero</span></div><span class="nu">págs 1–12</span><span class="nu">1,2 MB</span><span class="st ok"><svg class="i s"><use href="#i-check"/></svg>Listo</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="rw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>factura_02.pdf</b><span>Origen: Descargas\Enero</span></div><span class="nu">págs 13–18</span><span class="nu">0,4 MB</span><span class="st ok"><svg class="i s"><use href="#i-check"/></svg>Listo</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="rw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>informe_03.pdf</b><span>Origen: Descargas\Enero</span></div><span class="nu">págs 19–48</span><span class="nu">2,8 MB</span><span class="st ok"><svg class="i s"><use href="#i-check"/></svg>Listo</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+          </section>
+
+          <div class="cutc"><span class="ln"></span><span class="ch2"><svg class="i s"><use href="#i-cut"/></svg><span><b>acta_04.pdf</b> (22 págs) no cabe: al Lote 1 le quedan 2</span></span><span class="ln"></span></div>
+
+          <section class="lot">
+            <header class="lh">
+              <span class="lnum">2</span>
+              <div class="lt"><b>Lote 2</b><span>Lote_002_p1-50.pdf</span></div>
+              <span class="stk" style="margin-left:8px"><i></i><i></i><em>2 PDFs</em></span>
+              <div class="mxs"><div class="mx"><div class="mv"><b>50</b><span>/ 50 págs</span></div><div class="mtr"><u style="width:100%"></u></div></div><div class="mx"><div class="mv"><b>4,0</b><span>/ 10 MB</span></div><div class="mtr"><u style="width:40%"></u></div></div></div>
+            </header>
+            <div class="rw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>acta_04.pdf</b><span>Origen: Descargas\Enero</span></div><span class="nu">págs 1–22</span><span class="nu">1,9 MB</span><span class="st ok"><svg class="i s"><use href="#i-check"/></svg>Listo</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="rw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>oficio_05.pdf</b><span>Origen: Descargas\Enero</span></div><span class="nu">págs 23–50</span><span class="nu">2,1 MB</span><span class="st ok"><svg class="i s"><use href="#i-check"/></svg>Listo</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+          </section>
+
+          <div class="cutc"><span class="ln"></span><span class="ch2"><svg class="i s"><use href="#i-cut"/></svg><span>Lote 2 lleno · <b>50 / 50 págs</b></span></span><span class="ln"></span></div>
+
+          <section class="lot">
+            <header class="lh">
+              <span class="lnum">3</span>
+              <div class="lt"><b>Lote 3</b><span>Lote_003_p1-49.pdf</span></div>
+              <span class="stk" style="margin-left:8px"><i></i><i></i><em>2 PDFs</em></span>
+              <div class="mxs"><div class="mx"><div class="mv"><b>49</b><span>/ 50 págs</span></div><div class="mtr"><u style="width:98%"></u></div></div><div class="mx"><div class="mv"><b>3,6</b><span>/ 10 MB</span></div><div class="mtr"><u style="width:36%"></u></div></div></div>
+            </header>
+            <div class="rw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>guia_06.pdf</b><span>Origen: Descargas\Febrero</span></div><span class="nu">págs 1–31</span><span class="nu">2,6 MB</span><span class="st ok"><svg class="i s"><use href="#i-check"/></svg>Listo</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+            <div class="rw"><span class="gr"><svg class="i"><use href="#i-grip"/></svg></span><span class="pgm"></span><div class="nm"><b>memo_07.pdf</b><span>Origen: Descargas\Febrero</span></div><span class="nu">págs 32–49</span><span class="nu">1,0 MB</span><span class="st ok"><svg class="i s"><use href="#i-check"/></svg>Listo</span><span class="xx"><svg class="i"><use href="#i-x"/></svg></span></div>
+          </section>
+          <div class="more"><span class="btn">Mostrar los 23 lotes restantes</span></div>
+        </div>
+
+        <!-- ===== VISTA MINIATURAS ===== -->
+        <div class="lots gridview">
+          <section class="lot att">
+            <header class="lh">
+              <span class="lnum"><svg class="i"><use href="#i-warn"/></svg></span>
+              <div class="lt"><b>Requieren atención</b><span>2 cifrados · 1 dañado</span></div>
+              <div class="mxs" style="gap:8px;align-items:center"><span class="pwi" style="width:208px">Contraseña común</span><span class="btn">Aplicar</span></div>
+            </header>
+            <div class="gal">
+              <div class="dc"><div class="sheet"><div class="pp0"><div class="lockv"><svg class="i l"><use href="#i-lock"/></svg><span style="font-size:12px;font-weight:500">Cifrado</span></div></div><span class="o2 lk"><svg class="i s"><use href="#i-lock"/></svg></span></div><div class="nm2">acta_final</div><div class="mt2">1,1 MB · págs ?</div></div>
+              <div class="dc"><div class="sheet"><div class="pp0"><div class="lockv"><svg class="i l"><use href="#i-lock"/></svg><span style="font-size:12px;font-weight:500">Cifrado</span></div></div><span class="o2 lk"><svg class="i s"><use href="#i-lock"/></svg></span></div><div class="nm2">balance_q3</div><div class="mt2">0,8 MB · págs ?</div></div>
+              <div class="dc"><div class="sheet"><div class="pp0"><div class="lockv" style="color:var(--mu)"><svg class="i l"><use href="#i-warn"/></svg><span style="font-size:12px;font-weight:500">Dañado</span></div></div></div><div class="nm2">escaneo_05</div><div class="mt2">2,1 MB · no se pudo leer</div></div>
+            </div>
+          </section>
+
+          <div class="cutc" style="margin-top:8px;margin-bottom:0"><span class="ln"></span><span class="ch2"><svg class="i s"><use href="#i-merge"/></svg>El plan empieza aquí · <b>26 lotes</b></span><span class="ln"></span></div>
+
+          <section class="lot">
+            <header class="lh">
+              <span class="lnum">1</span>
+              <div class="lt"><b>Lote 1</b><span>Lote_001_p1-48.pdf</span></div>
+              <div class="mxs"><div class="mx"><div class="mv"><b>48</b><span>/ 50 págs</span></div><div class="mtr"><u style="width:96%"></u></div></div><div class="mx"><div class="mv"><b>4,4</b><span>/ 10 MB</span></div><div class="mtr"><u style="width:44%"></u></div></div></div>
+            </header>
+            <div class="gal">
+              <div class="dc"><div class="sheet m2"><div class="pp0"><div class="pp v1"></div><div class="pf"><b>12 págs</b><span>1,2 MB</span></div></div><span class="o1">1</span><span class="o2 ok"><svg class="i s"><use href="#i-check"/></svg></span><div class="acts"><i><svg class="i"><use href="#i-eye"/></svg></i><i><svg class="i"><use href="#i-x"/></svg></i></div></div><div class="nm2">contrato_01</div><div class="mt2">Págs 1–12</div></div>
+              <div class="dc"><div class="sheet"><div class="pp0"><div class="pp v2"></div><div class="pf"><b>6 págs</b><span>0,4 MB</span></div></div><span class="o1">2</span><span class="o2 ok"><svg class="i s"><use href="#i-check"/></svg></span><div class="acts"><i><svg class="i"><use href="#i-eye"/></svg></i><i><svg class="i"><use href="#i-x"/></svg></i></div></div><div class="nm2">factura_02</div><div class="mt2">Págs 13–18</div></div>
+              <div class="dc"><div class="sheet m3"><div class="pp0"><div class="pp v3"></div><div class="pf"><b>30 págs</b><span>2,8 MB</span></div></div><span class="o1">3</span><span class="o2 ok"><svg class="i s"><use href="#i-check"/></svg></span><div class="acts"><i><svg class="i"><use href="#i-eye"/></svg></i><i><svg class="i"><use href="#i-x"/></svg></i></div></div><div class="nm2">informe_03</div><div class="mt2">Págs 19–48</div></div>
+            </div>
+          </section>
+
+          <div class="cutc"><span class="ln"></span><span class="ch2"><svg class="i s"><use href="#i-cut"/></svg><span><b>acta_04.pdf</b> (22 págs) no cabe: al Lote 1 le quedan 2</span></span><span class="ln"></span></div>
+
+          <section class="lot">
+            <header class="lh">
+              <span class="lnum">2</span>
+              <div class="lt"><b>Lote 2</b><span>Lote_002_p1-50.pdf</span></div>
+              <div class="mxs"><div class="mx"><div class="mv"><b>50</b><span>/ 50 págs</span></div><div class="mtr"><u style="width:100%"></u></div></div><div class="mx"><div class="mv"><b>4,0</b><span>/ 10 MB</span></div><div class="mtr"><u style="width:40%"></u></div></div></div>
+            </header>
+            <div class="gal">
+              <div class="dc"><div class="sheet m3"><div class="pp0"><div class="pp v1"></div><div class="pf"><b>22 págs</b><span>1,9 MB</span></div></div><span class="o1">1</span><span class="o2 ok"><svg class="i s"><use href="#i-check"/></svg></span><div class="acts"><i><svg class="i"><use href="#i-eye"/></svg></i><i><svg class="i"><use href="#i-x"/></svg></i></div></div><div class="nm2">acta_04</div><div class="mt2">Págs 1–22</div></div>
+              <div class="dc"><div class="sheet m3"><div class="pp0"><div class="pp v2"></div><div class="pf"><b>28 págs</b><span>2,1 MB</span></div></div><span class="o1">2</span><span class="o2 ok"><svg class="i s"><use href="#i-check"/></svg></span><div class="acts"><i><svg class="i"><use href="#i-eye"/></svg></i><i><svg class="i"><use href="#i-x"/></svg></i></div></div><div class="nm2">oficio_05</div><div class="mt2">Págs 23–50</div></div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <aside class="sd">
+        <div><h4>Límites por lote</h4>
+          <div class="grp">
+            <div class="rr"><div class="tx"><b>Máximo de páginas</b><span>Un PDF nunca se parte</span></div><div class="stp"><span>−</span><b>50</b><span>+</span></div></div>
+            <div class="rr"><div class="tx"><b>Máximo de peso</b><span>En MB, opcional</span></div><div class="stp"><span>−</span><b>10</b><span>+</span></div></div>
+            <div class="rr"><span class="ti"><svg class="i"><use href="#i-files"/></svg></span><div class="tx"><b>Si un PDF excede el límite</b><span>Va solo en su lote</span></div><svg class="i cv"><use href="#i-down"/></svg></div>
+          </div>
+        </div>
+        <div><h4>Orden</h4>
+          <div class="grp">
+            <div class="rr"><span class="ti"><svg class="i"><use href="#i-list"/></svg></span><div class="tx"><b>Nombre (natural)</b><span>2 va antes que 10</span></div><svg class="i cv"><use href="#i-down"/></svg></div>
+            <div class="rr"><div class="tx"><b>Optimizar relleno</b><span>Reordena para llenar lotes</span></div><span class="sw"></span></div>
+          </div>
+        </div>
+        <div><h4>Salida</h4>
+          <div class="grp">
+            <div class="rr"><div class="tx"><b>Nombre del lote</b><span class="tokn">Lote_{n}_p{a}-{b}</span></div></div>
+            <div class="rr"><div class="tx"><b>Marcadores por documento</b><span>Un marcador por PDF original</span></div><span class="sw on"></span></div>
+            <div class="rr"><div class="tx"><b>Proteger con contraseña</b><span>Los lotes salen cifrados</span></div><span class="sw"></span></div>
+          </div>
+        </div>
+        <div><h4>Originales</h4>
+          <div class="grp"><div class="rr"><span class="ti"><svg class="i"><use href="#i-folder"/></svg></span><div class="tx"><b>Mover a «procesados»</b><span>Nunca se borra nada</span></div><svg class="i cv"><use href="#i-down"/></svg></div></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="act">
+      <div class="h"><svg class="i"><use href="#i-warn"/></svg>3 PDFs requieren atención: se omitirán. <span>26 lotes · 1 247 págs listos.</span></div>
+      <span class="btn out">Reporte previo</span>
+      <span class="go"><svg class="i"><use href="#i-play"/></svg>Unir 26 lotes<kbd>Ctrl ↵</kbd></span>
+    </footer>
+  </div>
+</div>
+</div>

@@ -1,0 +1,68 @@
+<h2>¿Qué color de acento para Vali-PDF-Batcher?</h2>
+<p class="subtitle">Misma estructura que el descompresor (que usa azul #2458e6), pero con identidad propia. Cada tarjeta muestra el tema claro y el oscuro con la vista previa de lotes, que es la pieza nueva.</p>
+
+<style>
+  .mini{display:flex;gap:0;height:210px;font:11px/1.2 system-ui,sans-serif;border-radius:8px;overflow:hidden}
+  .mini .p{flex:1;padding:10px;display:flex;flex-direction:column;gap:7px}
+  .mini .light{--bg:#eceff4;--cd:#fff;--fg:#101828;--mu:#566174;--bd:rgba(16,24,40,.1)}
+  .mini .dark{--bg:#0a0d12;--cd:#12161d;--fg:#e8ebf1;--mu:#9aa5b6;--bd:rgba(255,255,255,.1)}
+  .mini .p{background:var(--bg);color:var(--fg)}
+  .mini .bar{display:flex;align-items:center;gap:6px}
+  .mini .dot{width:14px;height:14px;border-radius:4px;background:var(--a)}
+  .mini .t{font-weight:700;font-size:12px}
+  .mini .box{background:var(--cd);border:1px solid var(--bd);border-radius:8px;padding:7px;flex:1;display:flex;flex-direction:column;gap:6px}
+  .mini .lab{color:var(--mu);font-size:9px}
+  .mini .lots{display:flex;gap:5px;flex:1}
+  .mini .lot{flex:1;border:1px solid var(--bd);border-radius:6px;padding:4px;display:flex;flex-direction:column;gap:3px;background:var(--bg)}
+  .mini .lot b{font-size:9px;color:var(--a)}
+  .mini .d{height:9px;border-radius:2px;background:var(--a);opacity:.85}
+  .mini .d.s{opacity:.45}
+  .mini .btn{align-self:flex-end;background:var(--a);color:#fff;border-radius:6px;padding:5px 9px;font-weight:600;font-size:10px}
+  .mini .chip{background:color-mix(in srgb,var(--a) 14%,transparent);color:var(--a);border-radius:5px;padding:2px 6px;font-size:9px;font-weight:600;align-self:flex-start}
+  .sw{display:flex;gap:6px;margin-top:8px}
+  .sw i{flex:1;height:14px;border-radius:4px}
+</style>
+
+<div class="cards">
+
+  <div class="card" data-choice="indigo" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mini" style="--a:#5b3df5">
+        <div class="p light"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+        <div class="p dark"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>A · Índigo violeta <code>#5b3df5</code></h3><p>Cercano al azul del descompresor, así que se nota que son de la misma familia, pero distinto. Sensación de herramienta de productividad. Riesgo: puede parecer «el mismo azul» a simple vista.</p></div>
+  </div>
+
+  <div class="card" data-choice="teal" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mini" style="--a:#0d8a78">
+        <div class="p light"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+        <div class="p dark"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>B · Verde azulado <code>#0d8a78</code></h3><p>Transmite orden y «proceso completado». Se distingue bien del azul. Riesgo: choca un poco con el verde de éxito, que habría que desplazar a un verde más amarillento.</p></div>
+  </div>
+
+  <div class="card" data-choice="amber" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mini" style="--a:#d4600a">
+        <div class="p light"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+        <div class="p dark"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>C · Naranja papel <code>#d4600a</code></h3><p>Cálido, evoca papel y documentos, y contrasta con los neutros fríos del sistema: el acento destaca mucho. Riesgo: se acerca al color de advertencia, que habría que cambiar a amarillo.</p></div>
+  </div>
+
+  <div class="card" data-choice="crimson" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mini" style="--a:#c8283c">
+        <div class="p light"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+        <div class="p dark"><div class="bar"><span class="dot"></span><span class="t">Nuevo lote</span></div><div class="box"><span class="lab">Máx. 50 págs · 100 PDFs</span><div class="lots"><div class="lot"><b>Lote 1 · 48</b><i class="d"></i><i class="d s"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 2 · 50</b><i class="d"></i><i class="d"></i><i class="d s"></i></div><div class="lot"><b>Lote 3 · 31</b><i class="d s"></i><i class="d"></i></div></div><span class="chip">3 cifrados</span></div><span class="btn">Unir 3 lotes</span></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>D · Carmesí <code>#c8283c</code></h3><p>El rojo clásico de PDF: se reconoce al instante. Riesgo alto: se confunde con errores y acciones destructivas, y obligaría a rediseñar cómo se muestran los fallos.</p></div>
+  </div>
+
+</div>
