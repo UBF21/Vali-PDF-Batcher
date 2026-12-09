@@ -22,7 +22,7 @@ fn scan_docs(dir: &Path, pages: &[u32]) -> Vec<DocInfo> {
         .map(|p| {
             let name = p.rsplit(['/', '\\']).next().unwrap().to_string();
             let idx: usize = name.trim_start_matches("doc").trim_end_matches(".pdf").parse().unwrap();
-            DocInfo { path: p.clone(), name, size: 8, pages: Some(pages[idx - 1]), status: DocStatus::Ok, modified: 0 }
+            DocInfo { path: p.clone(), name, size: 8, pages: Some(pages[idx - 1]), status: DocStatus::Ok, modified: 0, created: 0 }
         })
         .collect();
     sort_docs(&mut docs, OrderKey::Natural, false);

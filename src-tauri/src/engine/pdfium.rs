@@ -4,6 +4,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use std::thread;
+use std::time::Duration;
+
+/// Un PDF que cuelgue a PDFium no debe dejar el análisis esperando para siempre.
+const INSPECT_TIMEOUT: Duration = Duration::from_secs(60);
 
 type Reply = Sender<Result<Inspected, EngineError>>;
 
@@ -17,6 +21,7 @@ struct Job {
 /// La librería se enlaza y se usa íntegramente dentro de ese hilo.
 pub struct PdfiumReader {
     tx: Mutex<Sender<Job>>,
+    timeout: Duration,
 }
 
 fn map_err(e: PdfiumError) -> EngineError {
@@ -65,7 +70,7 @@ impl PdfiumReader {
         ready_rx
             .recv()
             .map_err(|_| "El hilo de PDFium terminó antes de iniciar".to_string())??;
-        Ok(Self { tx: Mutex::new(tx) })
+        Ok(Self { tx: Mutex::new(tx), timeout: INSPECT_TIMEOUT })
     }
 }
 
@@ -78,7 +83,8 @@ impl PdfReader for PdfiumReader {
             .map_err(|_| EngineError::Io("lector bloqueado".into()))?
             .send(job)
             .map_err(|_| EngineError::Io("el hilo de PDFium terminó".into()))?;
-        rx.recv().map_err(|_| EngineError::Io("sin respuesta de PDFium".into()))?
+        rx.recv_timeout(self.timeout)
+            .map_err(|_| EngineError::Io("PDFium no respondió a tiempo".into()))?
     }
 }
 
@@ -93,5 +99,21 @@ mod tests {
         // otra pdfium.dll junto al ejecutable o en el PATH: la app solo usa la que empaqueta.
         let err = PdfiumReader::new(dir.path()).err().expect("no debe cargar una pdfium ajena");
         assert!(err.contains("pdfium.dll"), "{err}");
+    }
+
+    #[test]
+    fn an_unresponsive_pdfium_thread_gives_up_instead_of_hanging() {
+        // Hilo que recibe el trabajo y nunca contesta.
+        let (tx, rx) = channel::<Job>();
+        let held = thread::spawn(move || {
+            let _job = rx.recv();
+            thread::sleep(Duration::from_secs(3));
+        });
+        let reader = PdfiumReader { tx: Mutex::new(tx), timeout: Duration::from_millis(200) };
+        let started = std::time::Instant::now();
+        let err = reader.inspect(Path::new("a.pdf"), None).unwrap_err();
+        assert!(matches!(err, EngineError::Io(_)), "{err:?}");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        drop(held);
     }
 }

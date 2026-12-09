@@ -10,6 +10,7 @@ pub enum OrderKey {
     Natural,
     Name,
     Modified,
+    Created,
     Size,
     Pages,
 }
@@ -57,6 +58,7 @@ pub fn sort_docs(docs: &mut [DocInfo], key: OrderKey, descending: bool) {
             OrderKey::Natural => natural_cmp(&a.name, &b.name),
             OrderKey::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
             OrderKey::Modified => a.modified.cmp(&b.modified),
+            OrderKey::Created => a.created.cmp(&b.created),
             OrderKey::Size => a.size.cmp(&b.size),
             OrderKey::Pages => a.pages.unwrap_or(0).cmp(&b.pages.unwrap_or(0)),
         };
@@ -77,6 +79,7 @@ mod tests {
             pages: Some(pages),
             status: DocStatus::Ok,
             modified,
+            created: 0,
         }
     }
 
@@ -94,6 +97,16 @@ mod tests {
     fn natural_ignores_case_and_leading_zeros() {
         assert_eq!(natural_cmp("A1.pdf", "a1.pdf"), Ordering::Equal);
         assert_eq!(natural_cmp("f007.pdf", "f12.pdf"), Ordering::Less);
+    }
+
+    #[test]
+    fn sorts_by_creation_date_independently_of_modification() {
+        let mk = |name: &str, created: i64, modified: i64| DocInfo { created, ..d(name, 1, 1, modified) };
+        let mut v = vec![mk("a.pdf", 30, 1), mk("b.pdf", 10, 3), mk("c.pdf", 20, 2)];
+        sort_docs(&mut v, OrderKey::Created, false);
+        assert_eq!(names(&v), vec!["b.pdf", "c.pdf", "a.pdf"]);
+        sort_docs(&mut v, OrderKey::Created, true);
+        assert_eq!(names(&v), vec!["a.pdf", "c.pdf", "b.pdf"]);
     }
 
     #[test]

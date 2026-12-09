@@ -12,6 +12,11 @@ pub fn inspect_one(reader: &dyn PdfReader, path: &str, password: Option<&str>) -
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs() as i64);
+    let created = meta
+        .as_ref()
+        .and_then(|m| m.created().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64);
     let (status, pages) = match reader.inspect(p, password) {
         Ok(i) if i.pages == 0 => (DocStatus::ZeroPages, Some(0)),
         Ok(i) => (DocStatus::Ok, Some(i.pages)),
@@ -20,9 +25,10 @@ pub fn inspect_one(reader: &dyn PdfReader, path: &str, password: Option<&str>) -
             if password.is_some() { DocStatus::WrongPassword } else { DocStatus::NeedsPassword },
             None,
         ),
+        Err(EngineError::Io(_)) => (DocStatus::Unreadable, None),
         Err(_) => (DocStatus::Corrupt, None),
     };
-    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified }
+    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified, created }
 }
 
 #[cfg(test)]
@@ -51,6 +57,14 @@ mod tests {
         let p = dir.join(name);
         fs::write(&p, b"%PDF-1.4").unwrap();
         p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn an_unreadable_file_is_not_called_damaged() {
+        let t = tempfile::tempdir().unwrap();
+        // El doble devuelve Io para nombres desconocidos (archivo en uso, sin permiso…).
+        let d = inspect_one(&Fake, &file(t.path(), "bloqueado.pdf"), None);
+        assert_eq!((d.status, d.pages), (DocStatus::Unreadable, None));
     }
 
     #[test]

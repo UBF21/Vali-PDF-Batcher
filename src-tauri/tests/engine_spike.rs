@@ -374,9 +374,9 @@ fn damaged_and_empty_files_are_classified_by_the_real_reader() {
         assert_eq!(d.status, expected, "{name}");
         assert!(d.pages.is_none() || d.pages == Some(0), "{name}: {:?}", d.pages);
     }
-    // Un archivo que no existe tampoco debe tumbar el lector.
+    // Un archivo que no existe tampoco debe tumbar el lector: no se pudo abrir, no está dañado.
     let d = inspect_one(&e.reader, &t.path().join("no-existe.pdf").to_string_lossy(), None);
-    assert_eq!(d.status, DocStatus::Corrupt);
+    assert_eq!(d.status, DocStatus::Unreadable);
 }
 
 #[test]

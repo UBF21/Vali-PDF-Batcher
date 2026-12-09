@@ -7,6 +7,8 @@ pub enum DocStatus {
     NeedsPassword,
     WrongPassword,
     Corrupt,
+    /// No se pudo abrir (en uso, sin permiso…): no es lo mismo que un PDF dañado.
+    Unreadable,
     ZeroPages,
 }
 
@@ -20,6 +22,9 @@ pub struct DocInfo {
     pub status: DocStatus,
     /// Segundos Unix de la última modificación.
     pub modified: i64,
+    /// Fecha de creación (segundos Unix); 0 si el sistema no la da.
+    #[serde(default)]
+    pub created: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

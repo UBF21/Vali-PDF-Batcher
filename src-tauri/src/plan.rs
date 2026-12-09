@@ -97,6 +97,7 @@ mod tests {
             pages: Some(pages),
             status: DocStatus::Ok,
             modified: 0,
+            created: 0,
         }
     }
 
