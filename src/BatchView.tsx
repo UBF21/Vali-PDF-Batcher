@@ -1,0 +1,128 @@
+import { useEffect, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { Info } from "lucide-react";
+import { pickPdfs } from "./api";
+import { PageHeader } from "./PageHeader";
+import { Steps } from "./Steps";
+import { DropZone } from "./DropZone";
+import { PlanChart } from "./PlanChart";
+import { LotList } from "./LotList";
+import { RulesPanel } from "./RulesPanel";
+import { RunPanel } from "./RunPanel";
+import { ResultBanner } from "./ResultBanner";
+import { Button } from "@/components/ui/button";
+import { canStart } from "./lots";
+import type { Batch } from "./hooks";
+import type { Settings } from "./types";
+
+/** Archivos o carpetas soltados sobre la ventana (requiere ventana Tauri). */
+function useDropTarget(onPaths: (p: string[]) => void) {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let un: (() => void) | undefined;
+    getCurrentWebview()
+      .onDragDropEvent((e) => {
+        const t = e.payload.type;
+        if (t === "enter" || t === "over") setOver(true);
+        else if (t === "leave") setOver(false);
+        else if (t === "drop") {
+          setOver(false);
+          onPaths(e.payload.paths);
+        }
+      })
+      .then((f) => (cancelled ? f() : (un = f)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      un?.();
+    };
+  }, [onPaths]);
+  return over;
+}
+
+/** Motivo textual por el que Unir está desactivado, o null si puede iniciar. */
+function blockedReason(batch: Batch, settings: Settings): string | null {
+  const lots = batch.plan?.lots.length ?? 0;
+  if (batch.previewing) return "Analizando…";
+  if (!batch.ready) return "Calculando lotes…";
+  if (lots === 0) return "No hay documentos para unir";
+  if (!settings.destination) return "Elige una carpeta en «Guardar en»";
+  return null;
+}
+
+export function BatchView({ batch, settings, onSettings }: { batch: Batch; settings: Settings; onSettings: (s: Settings) => void }) {
+  const { phase, plan, docs } = batch;
+  const [runKey, setRunKey] = useState(0);
+  const over = useDropTarget(batch.addPaths);
+  const lots = plan?.lots.length ?? 0;
+  const can =
+    canStart({ phase, previewing: batch.previewing, planPending: !batch.ready, lotsCount: lots }) && !!settings.destination;
+  const reason = blockedReason(batch, settings);
+  const analyzing = phase === "idle" && docs.length === 0 && batch.paths.length > 0 && !batch.error;
+
+  const start = () => {
+    if (!can) return;
+    setRunKey((k) => k + 1);
+    batch.start();
+  };
+
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
+      <PageHeader title="Nuevo lote" subtitle="Une tus PDFs en lotes con límite de páginas o de peso">
+        <Steps phase={phase} hasRows={docs.length > 0} />
+      </PageHeader>
+      <div aria-live="polite" className="empty:hidden">
+        {batch.error && (
+          <p className="flex items-start gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{batch.error}</span>
+          </p>
+        )}
+      </div>
+      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} onCancel={batch.cancel} />}
+      {phase === "finished" && batch.finished && (
+        <ResultBanner finished={batch.finished} dest={settings.destination} onNew={batch.reset} />
+      )}
+      {phase === "idle" && docs.length === 0 && <DropZone over={over} onAdd={batch.addPaths} />}
+      {analyzing && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Analizando…
+        </p>
+      )}
+      {phase === "idle" && plan && (
+        <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <PlanChart plan={plan} maxPages={settings.maxPages} />
+            <LotList docs={docs} plan={plan} maxPages={settings.maxPages} onRemove={batch.removePath} />
+          </div>
+          <RulesPanel s={settings} onChange={onSettings} disabled={false} />
+        </div>
+      )}
+      {phase === "idle" && plan && (
+        <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-xs">
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {plan.stats.lots} lotes · {plan.stats.pages} págs
+            {plan.pending.length > 0 && ` · ${plan.pending.length} pendientes`}
+          </span>
+          <div className="flex items-center gap-3">
+            {reason && (
+              <span role="status" className="text-sm text-muted-foreground">
+                {reason}
+              </span>
+            )}
+            <Button type="button" variant="outline" size="lg" onClick={async () => {
+              const f = await pickPdfs();
+              if (f.length > 0) batch.addPaths(f);
+            }}>
+              Añadir PDFs
+            </Button>
+            <Button type="button" size="lg" disabled={!can} onClick={start}>
+              Unir {plan.stats.lots} lotes
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
