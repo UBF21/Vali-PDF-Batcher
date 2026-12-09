@@ -1,0 +1,32 @@
+import { api, pickSavePath } from "./api";
+import { toCsv } from "./format";
+import type { Finished, LotStatus } from "./types";
+
+const STATUS: Record<LotStatus, string> = { sealed: "Sellado", skipped: "Omitido", failed: "Falló" };
+
+export function buildReportRows(f: Finished): string[][] {
+  const header = ["Lote", "Archivo", "Páginas", "Peso (bytes)", "Estado", "Detalle"];
+  return [
+    header,
+    ...f.results.map((r) => [String(r.n), r.file ?? "", String(r.pages), String(r.bytes), STATUS[r.status], r.error ?? ""]),
+  ];
+}
+
+export type BannerState = "error" | "cancelled" | "warnings" | "empty" | "success";
+
+/** Estado visible del resultado. Un error interno nunca se presenta como éxito. */
+export function bannerState(f: Finished): BannerState {
+  if (f.error != null) return "error";
+  if (f.cancelled) return "cancelled";
+  if (f.results.length === 0) return "empty";
+  return f.results.some((r) => r.status === "failed") ? "warnings" : "success";
+}
+
+/** Pide dónde guardar y escribe el reporte. Devuelve false si se canceló. */
+export async function exportReport(f: Finished): Promise<boolean> {
+  const stamp = new Date().toISOString().slice(0, 10);
+  const path = await pickSavePath(`Reporte_${stamp}.csv`);
+  if (!path) return false;
+  await api.exportText(path, toCsv(buildReportRows(f)));
+  return true;
+}

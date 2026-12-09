@@ -1,0 +1,54 @@
+import NumberFlow from "@number-flow/react";
+import { Button } from "@/components/ui/button";
+import { formatPages } from "./format";
+import type { Plan, Progress } from "./types";
+
+export function RunPanel({ progress, plan, onCancel }: { progress: Progress | null; plan: Plan | null; onCancel: () => void }) {
+  const pct = Math.round((progress?.pct ?? 0) * 100);
+  const total = plan?.stats.lots ?? 0;
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-xs" role="status" aria-live="polite">
+      <header className="flex items-start justify-between gap-6">
+        <div>
+          <h2 className="text-base font-semibold">Uniendo los lotes</h2>
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {progress ? `Lote ${progress.lot} de ${progress.lotsTotal}` : "Preparando…"}
+          </p>
+        </div>
+        <NumberFlow value={pct} suffix="%" className="text-5xl font-semibold tabular-nums" aria-label="Progreso total" />
+      </header>
+      <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div
+          className="h-full origin-left bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none"
+          style={{ transform: `scaleX(${pct / 100})` }}
+        />
+      </div>
+      <div className="flex h-14 items-end gap-1" aria-hidden>
+        {plan?.lots.map((l) => (
+          <div
+            key={l.n}
+            className={`h-full flex-1 rounded-t-sm ${progress && l.n <= progress.lotsSealed ? "bg-primary" : "bg-muted"}`}
+          />
+        ))}
+      </div>
+      <dl className="grid grid-cols-3 gap-4 text-sm">
+        <div>
+          <dt className="text-xs text-muted-foreground">PDFs unidos</dt>
+          <dd className="font-semibold tabular-nums"><NumberFlow value={progress?.pdfsDone ?? 0} /></dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Páginas</dt>
+          <dd className="font-semibold tabular-nums">{formatPages(progress?.pagesDone ?? 0)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Lotes sellados</dt>
+          <dd className="font-semibold tabular-nums"><NumberFlow value={progress?.lotsSealed ?? 0} /> / {total}</dd>
+        </div>
+      </dl>
+      <footer className="flex items-center justify-between gap-4 border-t pt-4">
+        <p className="text-sm text-muted-foreground">Cancelar conserva los lotes ya sellados. Tus PDFs originales no se tocan.</p>
+        <Button type="button" variant="outline" size="lg" onClick={onCancel}>Cancelar</Button>
+      </footer>
+    </section>
+  );
+}
