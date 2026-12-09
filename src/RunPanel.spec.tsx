@@ -49,3 +49,20 @@ describe("RunPanel", () => {
     await screen.findByRole("button", { name: "Cancelando…" });
   });
 });
+
+describe("RunPanel · cancelación que no termina", () => {
+  it("si el resultado final no llega, el botón se vuelve a ofrecer con un aviso", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<RunPanel progress={progress} plan={plan} onCancel={() => Promise.resolve(true)} />);
+      await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(await screen.findByRole("button", { name: "Cancelando…" })).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(20_000);
+      const b = (await screen.findByRole("button", { name: "Cancelar" })) as HTMLButtonElement;
+      expect(b.disabled).toBe(false);
+      expect(screen.getByRole("alert").textContent).toMatch(/tarda más de lo normal/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

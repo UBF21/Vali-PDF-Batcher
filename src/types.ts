@@ -1,5 +1,5 @@
-export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "zeroPages";
-export type OrderKey = "natural" | "name" | "modified" | "size" | "pages";
+export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages";
+export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages";
 export type Layout = "flat" | "subfolder";
 export type Conflict = "rename" | "skip" | "overwrite";
 
@@ -10,6 +10,8 @@ export interface DocInfo {
   pages: number | null;
   status: DocStatus;
   modified: number;
+  /** Fecha de creación (segundos Unix); 0 si el sistema no la da. */
+  created?: number;
 }
 export interface PlanConfig {
   maxPages: number | null;

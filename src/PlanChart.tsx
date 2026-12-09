@@ -13,6 +13,14 @@ export function PlanChart({ plan, maxPages }: { plan: Plan; maxPages: number | n
         </span>
       </figcaption>
       <div className="relative flex h-14 items-end gap-1.5">
+        {maxPages !== null && (
+          <div
+            data-testid="limit-line"
+            role="img"
+            aria-label={`Límite: ${maxPages} páginas`}
+            className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-foreground/40"
+          />
+        )}
         {plan.lots.map((l) => {
           const h = Math.min(100, Math.round((l.pages / limit) * 100));
           const low = !l.exceeds && maxPages !== null && l.pages * 100 < 60 * maxPages;
@@ -30,7 +38,7 @@ export function PlanChart({ plan, maxPages }: { plan: Plan; maxPages: number | n
         })}
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        Ámbar: lote con poco contenido. Oscuro: lote que excede el límite.
+        Ámbar: lote con poco contenido. Oscuro: lote que excede el límite. Línea discontinua: el límite.
       </p>
     </figure>
   );

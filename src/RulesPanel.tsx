@@ -8,6 +8,7 @@ const ORDERS: [OrderKey, string][] = [
   ["natural", "Natural (doc2 antes que doc10)"],
   ["name", "Alfabético"],
   ["modified", "Fecha de modificación"],
+  ["created", "Fecha de creación"],
   ["size", "Tamaño"],
   ["pages", "Páginas"],
 ];

@@ -59,3 +59,16 @@ Resueltos, cada uno con prueba (la mayoría vista en rojo antes):
 
 Siguen pendientes: `DocStatus::Unreadable` (#8), emitir `merge-finished` tras liberar `running` (#6), `recv_timeout` en pdfium, «Cancelando…» si `merge-finished` nunca llega, línea de límite en PlanChart, y lo de Plan 3/M2 (`unlock_pdf`, `pause_merge`, duplicado/solo lectura, orden por creación, `{carpeta}`).
 No verificable aquí: antivirus (G5), PDFs reales (`VALI_CORPUS`), instalación real del NSIS, comportamiento visual (arrastrar, diálogos, tema).
+
+### Segunda tanda de cierres
+
+- «No se pudo abrir» (`unreadable`) distinto de «Dañado»: un archivo en uso, sin permiso o inexistente ya no se acusa de dañado.
+- PDFium: la respuesta del hilo tiene plazo de 60 s.
+- «Cancelando…» se rinde a los 20 s y vuelve a ofrecer Cancelar con aviso.
+- La gráfica del plan dibuja la línea del límite.
+- Orden por fecha de creación (`created`).
+- El aviso de vite («script tag while rendering») venía de `next-themes`; se sustituyó por un hook propio (`useSystemTheme`) y se quitó la dependencia.
+- Orden de `merge-finished` (#6): hoy se libera `running` y luego se emite, que es el orden seguro para volver a unir; no se cambia.
+- Comprobado por mutación: romper la caché de análisis, el aviso de fallo o el valor de retorno de cancelar hace fallar `BatchView.spec`; quitar el motivo del lote fallido o los lotes previos hace fallar `ResultBanner.spec`.
+
+Sin hacer (son hitos posteriores del spec, no del M1): duplicados por contenido (§5.11, v1.1/M3), estado «solo lectura», `{carpeta}`, `pause_merge`, evento `analyze-progress`. `unlock_pdf` ya lo cubre `analyze_pdfs` con contraseñas.

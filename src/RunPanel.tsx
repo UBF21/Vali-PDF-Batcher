@@ -5,12 +5,24 @@ import { formatPages } from "./format";
 import { clampPct } from "./report";
 import type { Plan, Progress } from "./types";
 
+const CANCEL_GRACE_MS = 20_000;
+
 export function RunPanel({ progress, plan, onCancel }: { progress: Progress | null; plan: Plan | null; onCancel: () => Promise<boolean> | void }) {
   const pct = Math.round(clampPct(progress?.pct ?? 0) * 100);
   const [cancelling, setCancelling] = useState(false);
+  const [stalled, setStalled] = useState(false);
   useEffect(() => {
     if (progress === null) setCancelling(false);
   }, [progress]);
+  // Si tras cancelar no llega el resultado final, se vuelve a ofrecer el botón en vez de quedar en espera.
+  useEffect(() => {
+    if (!cancelling) return;
+    const t = setTimeout(() => {
+      setCancelling(false);
+      setStalled(true);
+    }, CANCEL_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [cancelling]);
   const total = plan?.stats.lots ?? 0;
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-xs">
@@ -53,12 +65,18 @@ export function RunPanel({ progress, plan, onCancel }: { progress: Progress | nu
       </dl>
       <footer className="flex items-center justify-between gap-4 border-t pt-4">
         <p className="text-sm text-muted-foreground">Cancelar conserva los lotes ya sellados. Tus PDFs originales no se tocan.</p>
+        {stalled && (
+          <p role="alert" className="text-sm font-medium">
+            La cancelación tarda más de lo normal. Puedes volver a intentarlo.
+          </p>
+        )}
         <Button
           type="button"
           variant="outline"
           size="lg"
           disabled={cancelling}
           onClick={async () => {
+            setStalled(false);
             setCancelling(true);
             // Si el backend rechaza la cancelación, el botón se vuelve a ofrecer.
             if ((await onCancel()) === false) setCancelling(false);

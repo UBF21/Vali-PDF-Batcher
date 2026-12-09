@@ -77,3 +77,14 @@ describe("LotList", () => {
     expect(screen.getByText(/Lote 1 ·/).closest("li")!.hasAttribute("tabindex")).toBe(false);
   });
 });
+
+describe("LotList · archivo ilegible", () => {
+  it("un archivo que no se pudo abrir no se llama «Dañado»", () => {
+    const d = [doc("a.pdf"), doc("enuso.pdf", "unreadable")];
+    const p: Plan = { ...plan, pending: [1] };
+    render(<LotList docs={d} plan={p} maxPages={50} onRemove={() => undefined} />);
+    expect(screen.getByText(/No se pudo abrir/)).toBeTruthy();
+    expect(screen.queryByText(/Dañado/)).toBeNull();
+    cleanup();
+  });
+});

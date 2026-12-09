@@ -7,6 +7,7 @@ const PENDING_LABEL: Record<string, string> = {
   needsPassword: "Protegido",
   wrongPassword: "Protegido",
   corrupt: "Dañado",
+  unreadable: "No se pudo abrir",
   zeroPages: "0 páginas",
 };
 
