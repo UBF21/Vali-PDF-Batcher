@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CircleAlert, CircleCheck, FolderOpen, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "./api";
@@ -14,6 +15,15 @@ const TITLE = {
 } as const;
 
 export function ResultBanner({ finished, dest, onNew }: { finished: Finished; dest: string; onNew: () => void }) {
+  const [actionError, setActionError] = useState<string | null>(null);
+  const run = async (task: () => Promise<unknown>, message: string) => {
+    setActionError(null);
+    try {
+      await task();
+    } catch {
+      setActionError(message);
+    }
+  };
   const state = bannerState(finished);
   const sealed = finished.results.filter((r) => r.status === "sealed");
   const failed = finished.results.filter((r) => r.status === "failed");
@@ -41,11 +51,19 @@ export function ResultBanner({ finished, dest, onNew }: { finished: Finished; de
             Antes del fallo se sellaron {sealed.length} {sealed.length === 1 ? "lote" : "lotes"}.
           </p>
         )}
+        <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground empty:hidden">
+          {actionError && (
+            <>
+              <CircleAlert className="size-4 shrink-0" aria-hidden />
+              {actionError}
+            </>
+          )}
+        </p>
       </div>
       {hasResults && (
-        <Button type="button" variant="outline" size="lg" onClick={() => void exportReport(finished)}>Reporte</Button>
+        <Button type="button" variant="outline" size="lg" onClick={() => run(() => exportReport(finished), "No se pudo guardar el reporte.")}>Reporte</Button>
       )}
-      <Button type="button" variant="outline" size="lg" onClick={() => void api.openPath(dest)}>
+      <Button type="button" variant="outline" size="lg" onClick={() => run(() => api.openPath(dest), "No se pudo abrir la carpeta.")}>
         <FolderOpen aria-hidden />Abrir carpeta
       </Button>
       <Button type="button" size="lg" className="px-6 font-semibold" onClick={onNew}>Nuevo lote</Button>

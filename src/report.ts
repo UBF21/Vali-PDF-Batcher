@@ -12,6 +12,9 @@ export function buildReportRows(f: Finished): string[][] {
   ];
 }
 
+/** Limita una fracción de progreso a [0, 1]; lo no finito cuenta como 0. */
+export const clampPct = (p: number): number => (Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : 0);
+
 export type BannerState = "error" | "cancelled" | "warnings" | "empty" | "success";
 
 /** Estado visible del resultado. Un error interno nunca se presenta como éxito. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bannerState, buildReportRows } from "./report";
+import { bannerState, buildReportRows, clampPct } from "./report";
 import type { Finished } from "./types";
 
 const finished: Finished = {
@@ -38,5 +38,15 @@ describe("bannerState", () => {
   });
   it("sin lotes y sin error no es éxito", () => {
     expect(bannerState({ results: [], cancelled: false, error: null })).toBe("empty");
+  });
+});
+
+describe("clampPct", () => {
+  it("limita y sanea", () => {
+    expect(clampPct(Number.NaN)).toBe(0);
+    expect(clampPct(Infinity)).toBe(0);
+    expect(clampPct(-0.2)).toBe(0);
+    expect(clampPct(1.7)).toBe(1);
+    expect(clampPct(0.42)).toBe(0.42);
   });
 });
