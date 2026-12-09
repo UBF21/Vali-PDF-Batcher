@@ -18,14 +18,28 @@ const MAX_WIDTH: usize = 20;
 
 /// Variables cuyo valor es distinto en cada lote de una misma unión. Solo `{n}` lo garantiza:
 /// `{primero}`/`{ultimo}` pueden repetirse si hay PDFs homónimos en carpetas distintas.
+const MAX_NAME: usize = 120;
 const PER_LOT_UNIQUE: [&str; 1] = ["n"];
+
+/// Hash FNV-1a de 32 bits: estable entre ejecuciones, para distinguir nombres cortados.
+fn fnv32(s: &str) -> u32 {
+    s.bytes().fold(0x811c_9dc5, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+}
 
 pub fn sanitize(s: &str) -> String {
     let cleaned: String = s
         .chars()
         .map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c })
         .collect();
-    let mut out: String = cleaned.trim_end_matches(['.', ' ']).chars().take(120).collect();
+    let trimmed = cleaned.trim_end_matches(['.', ' ']);
+    let mut out: String = if trimmed.chars().count() > MAX_NAME {
+        // Al cortar se pierde el final: se añade un hash del nombre completo para que dos nombres
+        // largos que solo difieren ahí no acaben llamándose igual.
+        let head: String = trimmed.chars().take(MAX_NAME - 9).collect();
+        format!("{}~{:08x}", head.trim_end_matches(['.', ' ']), fnv32(trimmed))
+    } else {
+        trimmed.to_string()
+    };
     let stem = out.split('.').next().unwrap_or("").trim_end_matches(' ').to_uppercase();
     if RESERVED.contains(&stem.as_str()) {
         out.insert(0, '_');
@@ -109,6 +123,16 @@ pub fn validate_template(template: &str, overwrite_conflict: bool) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_names_that_differ_only_after_the_cut_stay_distinct() {
+        let base = "x".repeat(130);
+        let (a, b) = (sanitize(&format!("{base}A")), sanitize(&format!("{base}B")));
+        assert_ne!(a, b, "dos nombres largos distintos no deben colapsar en el mismo");
+        assert!(a.chars().count() <= 120 && b.chars().count() <= 120);
+        assert_eq!(a, sanitize(&format!("{base}A")), "es determinista");
+        assert_eq!(sanitize("corto"), "corto", "los nombres cortos no cambian");
+    }
 
     fn vars() -> NameVars {
         NameVars {

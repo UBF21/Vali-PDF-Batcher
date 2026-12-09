@@ -416,3 +416,22 @@ fn a_repairable_damaged_pdf_still_merges_and_pdfium_reads_the_result() {
     assert_eq!(e.merger().merge(&[input(&damaged, 2), input(&ok, 1)], &out).unwrap(), 3);
     assert_eq!(e.reader.inspect(&out, None).unwrap().pages, 3);
 }
+
+// ------------------------------------------------------------------- rutas de más de 260
+
+#[test]
+fn paths_longer_than_260_chars_merge_and_count() {
+    let e = require_engines!();
+    let t = tempfile::tempdir().unwrap();
+    let mut deep = t.path().to_path_buf();
+    for _ in 0..6 {
+        deep.push("carpeta_con_un_nombre_bastante_largo_para_agotar_el_limite");
+    }
+    fs::create_dir_all(&deep).unwrap();
+    let a = write_spec(&deep, "a.pdf", &Spec::new("a", 2));
+    let b = write_spec(&deep, "b.pdf", &Spec::new("b", 1));
+    let out = deep.join("resultado_largo.pdf.part");
+    assert!(out.to_string_lossy().len() > 300, "la ruta de prueba debe superar los 260 caracteres");
+    assert_eq!(e.merger().merge(&[input(&a, 2), input(&b, 1)], &out).unwrap(), 3);
+    assert!(out.exists());
+}

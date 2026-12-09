@@ -7,6 +7,9 @@ use std::io::Read;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+/// Desde este largo Windows puede rechazar la ruta (MAX_PATH = 260, con margen para sufijos).
+const LONG_PATH_FROM: usize = 240;
+
 
 pub fn build_args(inputs: &[MergeInput], output: &Path) -> Vec<String> {
     let mut a: Vec<String> = vec!["--empty".into(), "--pages".into()];
@@ -190,6 +193,45 @@ impl PdfMerger for QpdfMerger {
     }
 
     fn merge_cancellable(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
+        let needs_staging = cfg!(windows)
+            && (output.as_os_str().len() >= LONG_PATH_FROM || inputs.iter().any(|i| i.path.as_os_str().len() >= LONG_PATH_FROM));
+        if !needs_staging {
+            return self.run(inputs, output, cancel);
+        }
+        self.run_staged(inputs, output, cancel)
+    }
+}
+
+impl QpdfMerger {
+    /// qpdf no abre rutas de más de 260 caracteres (ni con `\?\`): los originales se enlazan o copian a
+    /// una carpeta temporal con nombres cortos, se une allí y el resultado se mueve al destino.
+    fn run_staged(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!("vali-stage-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(format!("no se pudo preparar la carpeta temporal: {e}")))?;
+        let result = (|| {
+            let mut staged = Vec::with_capacity(inputs.len());
+            for (n, i) in inputs.iter().enumerate() {
+                let short = dir.join(format!("{n}.pdf"));
+                // Mismo volumen: enlace duro (instantáneo); si no se puede, se copia.
+                fs::hard_link(&i.path, &short)
+                    .or_else(|_| fs::copy(&i.path, &short).map(|_| ()))
+                    .map_err(|e| EngineError::Io(format!("no se pudo preparar un original de ruta larga: {e}")))?;
+                staged.push(MergeInput { path: short, ..i.clone() });
+            }
+            let staged_out = dir.join("salida.pdf");
+            let pages = self.run(&staged, &staged_out, cancel)?;
+            fs::rename(&staged_out, output)
+                .or_else(|_| fs::copy(&staged_out, output).map(|_| ()))
+                .map_err(|e| EngineError::Io(format!("no se pudo guardar el resultado: {e}")))?;
+            Ok(pages)
+        })();
+        let _ = fs::remove_dir_all(&dir);
+        result
+    }
+
+    fn run(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
         if cancel.load(Ordering::SeqCst) {
             return Err(EngineError::Cancelled);
         }
