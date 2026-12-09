@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 pub mod pdfium;
@@ -12,6 +13,10 @@ pub enum EngineError {
     WrongPassword,
     Corrupt(String),
     Io(String),
+    /// El usuario canceló mientras el motor trabajaba; no es un fallo del lote.
+    Cancelled,
+    /// El motor tardó más del tiempo permitido y se detuvo.
+    Timeout(String),
 }
 
 impl fmt::Display for EngineError {
@@ -21,6 +26,8 @@ impl fmt::Display for EngineError {
             Self::WrongPassword => write!(f, "Contraseña incorrecta"),
             Self::Corrupt(m) => write!(f, "PDF dañado: {m}"),
             Self::Io(m) => write!(f, "Error de lectura o escritura: {m}"),
+            Self::Cancelled => write!(f, "Cancelado"),
+            Self::Timeout(m) => write!(f, "El motor tardó demasiado: {m}"),
         }
     }
 }
@@ -93,6 +100,13 @@ impl fmt::Debug for MergeInput {
 pub trait PdfMerger: Send + Sync {
     /// Une los documentos en `output` y devuelve las páginas escritas.
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError>;
+
+    /// Como `merge`, pero un motor que lo soporte se detiene si `cancel` se activa mientras trabaja
+    /// (devuelve `Cancelled`). Por defecto ignora la señal: `merge` ya no se puede interrumpir.
+    fn merge_cancellable(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
+        let _ = cancel;
+        self.merge(inputs, output)
+    }
 }
 
 /// Doble de prueba: no necesita ningún motor real.

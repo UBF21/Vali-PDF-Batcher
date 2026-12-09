@@ -3,9 +3,10 @@ use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub fn build_args(inputs: &[MergeInput], output: &Path) -> Vec<String> {
     let mut a: Vec<String> = vec!["--empty".into(), "--pages".into()];
@@ -125,13 +126,34 @@ impl Drop for ArgsFile {
     }
 }
 
+/// Plazo por lote: un PDF que cuelgue a qpdf no debe dejar la unión «en curso» para siempre (spec §14).
+/// Holgado a propósito: unir cientos de MB de escaneos puede tardar minutos.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
 pub struct QpdfMerger {
     exe: PathBuf,
+    timeout: Duration,
+}
+
+/// Lee un tubo del proceso en un hilo aparte, para que qpdf nunca se bloquee escribiendo mucho texto.
+fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    })
 }
 
 impl QpdfMerger {
     pub fn new(exe: PathBuf) -> Self {
-        Self { exe }
+        Self { exe, timeout: DEFAULT_TIMEOUT }
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     fn command(&self) -> Command {
@@ -164,25 +186,56 @@ impl QpdfMerger {
 
 impl PdfMerger for QpdfMerger {
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
+        self.merge_cancellable(inputs, output, &AtomicBool::new(false))
+    }
+
+    fn merge_cancellable(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(EngineError::Cancelled);
+        }
         // Si falla la preparación, el error no incluye contraseñas (no cita los argumentos).
         let args_file = ArgsFile::for_merge(inputs, output)?;
         let mut cmd = self.command();
-        cmd.args(args_file.command_line());
-        let out = cmd
-            .output()
-            // El error de E/S del sistema no incluye los argumentos, pero se redacta igualmente.
+        cmd.args(args_file.command_line()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // El error de E/S del sistema no incluye los argumentos, pero se redacta igualmente.
+        let mut child = cmd
+            .spawn()
             .map_err(|e| EngineError::Io(redact(&format!("no se pudo ejecutar qpdf: {e}"), inputs)))?;
+        let (stdout, stderr) = (drain(child.stdout.take()), drain(child.stderr.take()));
+
+        let deadline = Instant::now() + self.timeout;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {}
+                Err(e) => {
+                    let _ = child.kill();
+                    return Err(EngineError::Io(redact(&format!("no se pudo vigilar qpdf: {e}"), inputs)));
+                }
+            }
+            let stop = if cancel.load(Ordering::SeqCst) {
+                Some(EngineError::Cancelled)
+            } else if Instant::now() >= deadline {
+                Some(EngineError::Timeout(format!("qpdf superó los {} s y se detuvo", self.timeout.as_secs())))
+            } else {
+                None
+            };
+            if let Some(err) = stop {
+                // Los hilos de lectura no se esperan: un proceso hijo de qpdf podría retener los tubos.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(err);
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        };
+        let (stdout, stderr) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
         // qpdf devuelve 0 = correcto, 3 = correcto con advertencias, 2 = error.
-        match out.status.code() {
+        match status.code() {
             // Se devuelven las páginas del archivo escrito, no las declaradas: así merge.rs detecta un
             // original que cambió o un recuento erróneo enviado por la interfaz.
             Some(0) | Some(3) => self.count_pages(output),
             _ => {
-                let raw = format!(
-                    "{} {}",
-                    String::from_utf8_lossy(&out.stderr),
-                    String::from_utf8_lossy(&out.stdout)
-                );
+                let raw = format!("{} {}", String::from_utf8_lossy(&stderr), String::from_utf8_lossy(&stdout));
                 Err(EngineError::Corrupt(redact(raw.trim(), inputs)))
             }
         }
@@ -244,6 +297,50 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "--empty\ncon espacio ñ.pdf\n--password=a b\"c'#\n");
         drop(file);
         assert!(!path.exists(), "el archivo de argumentos debe borrarse");
+    }
+
+    /// «qpdf» de mentira que tarda unos segundos en terminar, para probar el tiempo límite y cancelar.
+    fn hanging_exe(dir: &Path) -> PathBuf {
+        let p = dir.join("cuelga.cmd");
+        fs::write(&p, "@echo off\r\nping -n 8 127.0.0.1 >nul\r\n").unwrap();
+        p
+    }
+
+    #[test]
+    fn a_hung_qpdf_is_killed_after_the_timeout() {
+        let t = tempfile::tempdir().unwrap();
+        let m = QpdfMerger::new(hanging_exe(t.path())).with_timeout(Duration::from_millis(300));
+        let started = std::time::Instant::now();
+        let err = m.merge(&[input("a.pdf", Some("S3cr3t"))], &t.path().join("o.pdf.part")).unwrap_err();
+        assert!(matches!(err, EngineError::Timeout(_)), "{err:?}");
+        assert!(started.elapsed() < Duration::from_secs(4), "tardó {:?}", started.elapsed());
+        assert!(!err.to_string().contains("S3cr3t"));
+    }
+
+    #[test]
+    fn cancelling_stops_qpdf_in_the_middle_of_a_lot() {
+        use std::sync::atomic::AtomicBool;
+        let t = tempfile::tempdir().unwrap();
+        let m = QpdfMerger::new(hanging_exe(t.path()));
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            flag.store(true, Ordering::SeqCst);
+        });
+        let started = std::time::Instant::now();
+        let err = m.merge_cancellable(&[input("a.pdf", None)], &t.path().join("o.pdf.part"), &cancel).unwrap_err();
+        assert_eq!(err, EngineError::Cancelled);
+        assert!(started.elapsed() < Duration::from_secs(4), "tardó {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_cancel_requested_before_starting_never_launches_qpdf() {
+        use std::sync::atomic::AtomicBool;
+        // El ejecutable no existe: si se intentara lanzar, el error sería de E/S, no «cancelado».
+        let m = QpdfMerger::new(PathBuf::from("no-existe-qpdf.exe"));
+        let err = m.merge_cancellable(&[input("a.pdf", None)], Path::new("o.pdf.part"), &AtomicBool::new(true)).unwrap_err();
+        assert_eq!(err, EngineError::Cancelled);
     }
 
     #[test]

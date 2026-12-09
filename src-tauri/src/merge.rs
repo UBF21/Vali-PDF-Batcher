@@ -1,4 +1,4 @@
-use crate::engine::{MergeInput, PdfMerger};
+use crate::engine::{EngineError, MergeInput, PdfMerger};
 use crate::naming::{self, NameVars};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -112,6 +112,25 @@ fn size_label(bytes: u64) -> String {
     format!("{:.1}MB", bytes as f64 / (1024.0 * 1024.0)).replace('.', ",")
 }
 
+/// Limpia el `.part` (y la carpeta recién creada, si quedó vacía) cuando el lote se abandona sin
+/// llegar a decidir su resultado: pánico del motor o cancelación a mitad de lote.
+struct PartGuard {
+    part: PathBuf,
+    folder: Option<PathBuf>,
+    armed: bool,
+}
+
+impl Drop for PartGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = fs::remove_file(&self.part);
+            if let Some(f) = &self.folder {
+                let _ = fs::remove_dir(f);
+            }
+        }
+    }
+}
+
 fn seal_one(
     job: &LotJob,
     total: u32,
@@ -119,7 +138,8 @@ fn seal_one(
     merger: &dyn PdfMerger,
     now: &chrono::DateTime<chrono::Local>,
     sealed_now: &mut HashSet<PathBuf>,
-) -> LotResult {
+    cancel: &AtomicBool,
+) -> Option<LotResult> {
     let pages: u32 = job.inputs.iter().map(|i| i.pages).sum();
     let est: u64 = job
         .inputs
@@ -140,11 +160,11 @@ fn seal_one(
     let fail = |msg: String| LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Failed, error: Some(msg) };
     // Si un original cambió desde el análisis, el lote no se une: el recuento y el nombre serían falsos.
     if let Some(msg) = job.inputs.iter().find_map(changed_since_analysis) {
-        return fail(msg);
+        return Some(fail(msg));
     }
     let base = match naming::render(&req.template, &vars) {
         Ok(b) => b,
-        Err(e) => return fail(e),
+        Err(e) => return Some(fail(e)),
     };
     let folder = match req.layout {
         Layout::Flat => req.dest.clone(),
@@ -158,7 +178,7 @@ fn seal_one(
         match req.conflict {
             Conflict::Rename => target = unique_path(&target),
             Conflict::Skip => {
-                return LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Skipped, error: None }
+                return Some(LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Skipped, error: None })
             }
             Conflict::Overwrite => {}
         }
@@ -166,24 +186,29 @@ fn seal_one(
     // La carpeta se crea ya decidido el conflicto, y si el lote falla y la creamos nosotros se retira.
     let created_folder = !folder.exists();
     if let Err(e) = fs::create_dir_all(&folder) {
-        return fail(e.to_string());
+        return Some(fail(e.to_string()));
     }
     let part = PathBuf::from(format!("{}.part", target.display()));
-    let written = merger.merge(&job.inputs, &part);
-    // OJO: con QpdfMerger `w` es la suma de las páginas de entrada, no se lee del archivo
-    // generado; esta comparación aún no es una verificación independiente de la salida
-    // (la verificación independiente está prevista para un hito posterior).
+    // Si el motor entra en pánico, el guardián retira el `.part` y la carpeta que creamos.
+    let mut guard = PartGuard { part: part.clone(), folder: created_folder.then(|| folder.clone()), armed: true };
+    let written = merger.merge_cancellable(&job.inputs, &part, cancel);
+    // `w` son las páginas realmente escritas (qpdf las cuenta del archivo generado).
     let outcome = match written {
         Ok(w) if w == pages => fs::rename(&part, &target).map_err(|e| e.to_string()),
         Ok(w) => Err(format!("Se esperaban {pages} páginas y se escribieron {w}.")),
+        Err(EngineError::Cancelled) => {
+            // Cancelado a mitad de lote: no es un fallo ni se informa; no queda nada a medias.
+            return None;
+        }
         Err(e) => Err(e.to_string()),
     };
+    guard.armed = false;
     match outcome {
         Ok(()) => {
             let file = target.file_name().map(|f| f.to_string_lossy().into_owned());
             let bytes = fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
             sealed_now.insert(target);
-            LotResult { n: job.n, file, pages, bytes, status: LotStatus::Sealed, error: None }
+            Some(LotResult { n: job.n, file, pages, bytes, status: LotStatus::Sealed, error: None })
         }
         Err(msg) => {
             let _ = fs::remove_file(&part);
@@ -191,7 +216,7 @@ fn seal_one(
                 // Solo borra si está vacía; no toca nada que no sea nuestro.
                 let _ = fs::remove_dir(&folder);
             }
-            fail(msg)
+            Some(fail(msg))
         }
     }
 }
@@ -202,7 +227,9 @@ pub fn run_merge(
     cancel: &AtomicBool,
     on: &mut dyn FnMut(Progress),
 ) -> Vec<LotResult> {
-    run_merge_at(req, merger, cancel, on, chrono::Local::now())
+    let mut results = Vec::new();
+    run_merge_into(req, merger, cancel, on, chrono::Local::now(), &mut results);
+    results
 }
 
 /// Como `run_merge`, con el reloj inyectado: `{fecha}` y `{hora}` valen lo mismo en todos los lotes.
@@ -213,9 +240,23 @@ pub fn run_merge_at(
     on: &mut dyn FnMut(Progress),
     now: chrono::DateTime<chrono::Local>,
 ) -> Vec<LotResult> {
+    let mut results = Vec::new();
+    run_merge_into(req, merger, cancel, on, now, &mut results);
+    results
+}
+
+/// Deja cada resultado en `results` según se produce: si el motor entra en pánico, quien llama
+/// conserva los lotes que ya estaban sellados en disco.
+pub fn run_merge_into(
+    req: &MergeRequest,
+    merger: &dyn PdfMerger,
+    cancel: &AtomicBool,
+    on: &mut dyn FnMut(Progress),
+    now: chrono::DateTime<chrono::Local>,
+    results: &mut Vec<LotResult>,
+) {
     let total = req.lots.len() as u32;
     let all_pages: u32 = req.lots.iter().flat_map(|l| l.inputs.iter()).map(|i| i.pages).sum();
-    let mut results = Vec::new();
     // Archivos sellados por esta corrida: un lote posterior no los trata como «ya existentes».
     let mut sealed_now: HashSet<PathBuf> = HashSet::new();
     let (mut pdfs_done, mut pages_done, mut sealed) = (0u32, 0u32, 0u32);
@@ -224,7 +265,9 @@ pub fn run_merge_at(
         if cancel.load(Ordering::SeqCst) {
             break;
         }
-        let r = seal_one(job, total, req, merger, &now, &mut sealed_now);
+        let Some(r) = seal_one(job, total, req, merger, &now, &mut sealed_now, cancel) else {
+            break;
+        };
         if r.status == LotStatus::Sealed {
             sealed += 1;
         }
@@ -241,13 +284,12 @@ pub fn run_merge_at(
         });
         results.push(r);
     }
-    results
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{EngineError, FakeMerger};
+    use crate::engine::FakeMerger;
     use tempfile::tempdir;
 
     fn job(n: u32, pages: &[u32]) -> LotJob {
@@ -432,6 +474,25 @@ mod tests {
     fn run_one(t: &Path, job: LotJob, m: &dyn PdfMerger) -> LotResult {
         let r = req(&t.join("out"), vec![job], Layout::Flat, Conflict::Rename);
         run(&r, m, &AtomicBool::new(false)).0.remove(0)
+    }
+
+    #[test]
+    fn a_lot_cancelled_mid_run_leaves_nothing_and_is_not_reported() {
+        struct CancelsMidLot;
+        impl PdfMerger for CancelsMidLot {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                self.merge_cancellable(i, o, &AtomicBool::new(false))
+            }
+            fn merge_cancellable(&self, _i: &[MergeInput], o: &Path, _c: &AtomicBool) -> Result<u32, EngineError> {
+                fs::write(o, b"a medias").unwrap();
+                Err(EngineError::Cancelled)
+            }
+        }
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Subfolder, Conflict::Rename);
+        let (res, _) = run(&r, &CancelsMidLot, &AtomicBool::new(false));
+        assert!(res.is_empty(), "un lote cancelado no se informa ni se cuenta como fallo: {res:?}");
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "no debe quedar ni .part ni carpeta");
     }
 
     #[test]

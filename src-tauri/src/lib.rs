@@ -123,15 +123,19 @@ fn run_guarded(
     cancel: &AtomicBool,
     on: &mut dyn FnMut(merge::Progress),
 ) -> Finished {
-    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| merge::run_merge(request, merger, cancel, on)));
+    // Los resultados se acumulan fuera de `catch_unwind`: un pánico no pierde los lotes ya sellados.
+    let mut results = Vec::new();
+    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        merge::run_merge_into(request, merger, cancel, on, chrono::Local::now(), &mut results)
+    }));
     match outcome {
         // Si se pidió cancelar pero ya estaban todos los lotes, no se cancelló nada.
-        Ok(results) => {
+        Ok(()) => {
             let cancelled = cancel.load(Ordering::SeqCst) && results.len() < request.lots.len();
             Finished { results, cancelled, error: None }
         }
         Err(_) => Finished {
-            results: vec![],
+            results,
             cancelled: false,
             error: Some("La unión se interrumpió por un error interno.".into()),
         },
@@ -398,6 +402,35 @@ mod tests {
         let mut r = valid_request(t.path());
         r.lots[0].inputs[0].path = t.path().to_path_buf();
         assert!(check_request(&r).is_err());
+    }
+
+    #[test]
+    fn a_panic_keeps_the_lots_already_sealed_and_leaves_no_part_file() {
+        struct PanicOnSecond(std::sync::atomic::AtomicU32);
+        impl PdfMerger for PanicOnSecond {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return FakeMerger.merge(i, o);
+                }
+                fs::write(o, b"a medias").unwrap();
+                panic!("fallo simulado del motor");
+            }
+        }
+        let t = tempfile::tempdir().unwrap();
+        let mut r = request(t.path());
+        r.lots.push(LotJob {
+            n: 2,
+            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None }],
+            first: "b".into(),
+            last: "b".into(),
+        });
+        let f = run_guarded(&r, &PanicOnSecond(Default::default()), &AtomicBool::new(false), &mut |_| {});
+        assert!(f.error.is_some());
+        assert_eq!(f.results.len(), 1, "el lote 1 ya estaba sellado en disco y debe informarse");
+        assert_eq!(f.results[0].status, merge::LotStatus::Sealed);
+        let mut names: Vec<String> = fs::read_dir(t.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, vec!["Lote_001_p3.pdf"], "sin .part del lote que entró en pánico");
     }
 
     #[test]
