@@ -1,0 +1,402 @@
+//! E2E del motor sin ventana, con PDFium y qpdf reales: carpeta -> análisis -> plan -> unión -> verificación
+//! independiente (PDFium relee cada lote). Se salta sola si faltan los binarios.
+//! Es la parte automatizable de docs/verificacion-manual-m1.md; lo que exige ver la ventana sigue en esa lista.
+mod common;
+
+use common::*;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+use vali_pdf_batcher_lib::analyze::inspect_one;
+use vali_pdf_batcher_lib::engine::{MergeInput, PdfReader};
+use vali_pdf_batcher_lib::merge::{run_merge, Conflict, Layout, LotJob, LotResult, LotStatus, MergeRequest};
+use vali_pdf_batcher_lib::models::{DocInfo, DocStatus, Plan, PlanConfig};
+use vali_pdf_batcher_lib::order::{sort_docs, OrderKey};
+use vali_pdf_batcher_lib::{plan::plan_lots, scan::expand_paths};
+
+const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5 };
+
+/// Carpeta -> documentos analizados con PDFium y ordenados de forma natural.
+fn analyze(e: &Engines, dir: &Path, passwords: &BTreeMap<&str, &str>) -> Vec<DocInfo> {
+    let mut docs: Vec<DocInfo> = expand_paths(&[dir.to_string_lossy().into_owned()])
+        .iter()
+        .map(|p| {
+            let name = p.rsplit(['/', '\\']).next().unwrap_or(p);
+            inspect_one(&e.reader, p, passwords.get(name).copied())
+        })
+        .collect();
+    sort_docs(&mut docs, OrderKey::Natural, false);
+    docs
+}
+
+fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str, &str>) -> MergeRequest {
+    MergeRequest {
+        lots: plan
+            .lots
+            .iter()
+            .map(|l| LotJob {
+                n: l.n,
+                inputs: l
+                    .docs
+                    .iter()
+                    .map(|i| MergeInput {
+                        path: docs[*i].path.clone().into(),
+                        password: passwords.get(docs[*i].name.as_str()).map(|p| (*p).to_string()),
+                        pages: docs[*i].pages.unwrap_or(0),
+                    })
+                    .collect(),
+                first: docs[l.docs[0]].name.clone(),
+                last: docs[*l.docs.last().unwrap_or(&l.docs[0])].name.clone(),
+            })
+            .collect(),
+        dest: dest.to_path_buf(),
+        template: "Lote_{n:3}_p{paginas}".into(),
+        layout: Layout::Flat,
+        conflict: Conflict::Rename,
+    }
+}
+
+fn run(e: &Engines, req: &MergeRequest) -> Vec<LotResult> {
+    run_merge(req, &e.merger(), &AtomicBool::new(false), &mut |_| {})
+}
+
+fn files_in(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(dir)
+        .map(|it| it.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+fn all_files(dir: &Path) -> BTreeMap<PathBuf, (u64, u64)> {
+    let mut m = BTreeMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                m.insert(p.clone(), fingerprint(&p));
+            }
+        }
+    }
+    m
+}
+
+/// Crea `<label>.pdf` con `pages` páginas; el texto de cada página es «<label> p<n>».
+fn doc(dir: &Path, label: &str, pages: usize) -> PathBuf {
+    write_spec(dir, &format!("{label}.pdf"), &Spec::new(label, pages))
+}
+
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn mixed_folder_end_to_end_with_real_engines() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let d = input.path();
+    for (label, pages) in [("d01", 12), ("d02", 6), ("d03", 30), ("d04", 22), ("d05", 28), ("d06", 31)] {
+        doc(d, label, pages);
+    }
+    fs::create_dir_all(d.join("sub")).unwrap();
+    doc(&d.join("sub"), "e07", 4);
+    // No entran a ningún lote: cifrado sin clave y archivo cortado.
+    let plain = write_pdf(d, "x_plano.pdf", 5);
+    encrypt(&e.qpdf, &plain, &d.join("x_cifrado.pdf"), "clave", "dueño", Enc::Aes256);
+    fs::remove_file(&plain).unwrap();
+    let good = build_pdf(&Spec::new("c", 6));
+    fs::write(d.join("x_cortado.pdf"), &good[..good.len() / 3]).unwrap();
+    // Fuera del alcance: no es PDF.
+    fs::write(d.join("notas.txt"), b"hola").unwrap();
+    let before = all_files(d);
+
+    let docs = analyze(e, d, &BTreeMap::new());
+    assert_eq!(docs.len(), 9, "7 PDFs válidos + cifrado + cortado; notas.txt no cuenta");
+    let status = |n: &str| docs.iter().find(|x| x.name == n).map(|x| x.status);
+    assert_eq!(status("x_cifrado.pdf"), Some(DocStatus::NeedsPassword));
+    assert_eq!(status("x_cortado.pdf"), Some(DocStatus::Corrupt));
+
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    assert_eq!(plan.lots.iter().map(|l| l.pages).collect::<Vec<_>>(), vec![48, 50, 35]);
+    assert_eq!(plan.pending.len(), 2);
+    // Ningún documento partido ni repetido.
+    let mut used: Vec<usize> = plan.lots.iter().flat_map(|l| l.docs.clone()).chain(plan.pending.clone()).collect();
+    used.sort();
+    assert_eq!(used, (0..9).collect::<Vec<_>>());
+
+    let out = output.path().join("Unidos");
+    let results = run(e, &request(&docs, &plan, &out, &BTreeMap::new()));
+    assert_eq!(results.len(), 3);
+    assert!(results.iter().all(|r| r.status == LotStatus::Sealed), "{results:?}");
+    assert_eq!(files_in(&out), vec!["Lote_001_p48.pdf", "Lote_002_p50.pdf", "Lote_003_p35.pdf"]);
+
+    // Verificación independiente: PDFium relee cada lote y el texto de las páginas va en orden.
+    let expected = [(48, "(d01 p1)", "(d03 p30)"), (50, "(d04 p1)", "(d05 p28)"), (35, "(d06 p1)", "(e07 p4)")];
+    for ((name, (pages, first, last)), r) in files_in(&out).iter().zip(expected).zip(&results) {
+        let f = out.join(name);
+        assert_eq!(e.reader.inspect(&f, None).unwrap().pages, pages, "{name}");
+        assert_eq!(r.pages, pages);
+        assert_eq!(r.bytes, fs::metadata(&f).unwrap().len());
+        let text = qdf(&e.qpdf, &f, None);
+        assert!(pos(&text, first) < pos(&text, last), "{name}: orden de páginas");
+    }
+    // Originales intactos y ningún `.part` ni archivo suelto en la carpeta de entrada.
+    assert_eq!(all_files(d), before, "los PDFs originales cambiaron");
+}
+
+#[test]
+fn supplying_the_password_moves_an_encrypted_document_into_the_lots() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let d = input.path();
+    doc(d, "a1", 10);
+    let plain = write_pdf(d, "secreto_plano.pdf", 20);
+    encrypt(&e.qpdf, &plain, &d.join("a2_secreto.pdf"), "ñandú 123", "dueño", Enc::Aes128);
+    fs::remove_file(&plain).unwrap();
+    doc(d, "a3", 15);
+
+    let docs = analyze(e, d, &BTreeMap::new());
+    assert_eq!(plan_lots(&docs, &CFG).unwrap().pending.len(), 1, "sin clave queda pendiente");
+
+    let wrong: BTreeMap<&str, &str> = [("a2_secreto.pdf", "no es")].into();
+    let docs = analyze(e, d, &wrong);
+    assert_eq!(docs.iter().find(|x| x.name == "a2_secreto.pdf").map(|x| x.status), Some(DocStatus::WrongPassword));
+    assert_eq!(plan_lots(&docs, &CFG).unwrap().pending.len(), 1, "con clave mala sigue pendiente");
+
+    let right: BTreeMap<&str, &str> = [("a2_secreto.pdf", "ñandú 123")].into();
+    let docs = analyze(e, d, &right);
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    assert!(plan.pending.is_empty());
+    assert_eq!(plan.lots.iter().map(|l| l.pages).collect::<Vec<_>>(), vec![45]);
+    let results = run(e, &request(&docs, &plan, output.path(), &right));
+    assert_eq!(results[0].status, LotStatus::Sealed, "{results:?}");
+    let f = output.path().join("Lote_001_p45.pdf");
+    assert_eq!(e.reader.inspect(&f, None).unwrap().pages, 45, "el lote se abre sin clave");
+}
+
+#[test]
+fn oversized_document_goes_alone_and_merges_for_real() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let d = input.path();
+    doc(d, "a1", 10);
+    doc(d, "a2", 60);
+    doc(d, "a3", 20);
+    doc(d, "a4", 15);
+    let docs = analyze(e, d, &BTreeMap::new());
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    assert_eq!(plan.lots.iter().map(|l| (l.pages, l.exceeds)).collect::<Vec<_>>(), vec![(10, false), (60, true), (35, false)]);
+    let results = run(e, &request(&docs, &plan, output.path(), &BTreeMap::new()));
+    assert!(results.iter().all(|r| r.status == LotStatus::Sealed));
+    for (name, pages) in [("Lote_001_p10.pdf", 10), ("Lote_002_p60.pdf", 60), ("Lote_003_p35.pdf", 35)] {
+        assert_eq!(e.reader.inspect(&output.path().join(name), None).unwrap().pages, pages);
+    }
+}
+
+#[test]
+fn a_document_with_thousands_of_pages_merges() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    doc(input.path(), "a1_enorme", 3000);
+    doc(input.path(), "a2", 5);
+    let docs = analyze(e, input.path(), &BTreeMap::new());
+    assert_eq!(docs[0].pages, Some(3000));
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    let results = run(e, &request(&docs, &plan, output.path(), &BTreeMap::new()));
+    assert!(results.iter().all(|r| r.status == LotStatus::Sealed), "{results:?}");
+    assert_eq!(e.reader.inspect(&output.path().join("Lote_001_p3000.pdf"), None).unwrap().pages, 3000);
+}
+
+#[test]
+fn cancel_after_the_first_lot_keeps_it_and_leaves_no_part_files() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    for (i, p) in [12, 6, 30, 22, 28, 31].iter().enumerate() {
+        doc(input.path(), &format!("d{}", i + 1), *p);
+    }
+    let before = all_files(input.path());
+    let docs = analyze(e, input.path(), &BTreeMap::new());
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    let out = output.path().join("Unidos");
+    let cancel = AtomicBool::new(false);
+    let results = run_merge(&request(&docs, &plan, &out, &BTreeMap::new()), &e.merger(), &cancel, &mut |p| {
+        if p.lots_sealed >= 1 {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    });
+    assert_eq!(results.len(), 1);
+    assert_eq!(files_in(&out), vec!["Lote_001_p48.pdf"]);
+    assert_eq!(e.reader.inspect(&out.join("Lote_001_p48.pdf"), None).unwrap().pages, 48);
+    assert_eq!(all_files(input.path()), before);
+}
+
+#[test]
+fn a_document_that_disappears_fails_only_its_lot() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    for (i, p) in [30, 20, 30, 20, 30, 20].iter().enumerate() {
+        doc(input.path(), &format!("d{}", i + 1), *p);
+    }
+    let docs = analyze(e, input.path(), &BTreeMap::new());
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    assert_eq!(plan.lots.len(), 3, "30+20 por lote");
+    // Entre el análisis y la unión alguien borra un archivo del 2.º lote.
+    let victim = &docs[plan.lots[1].docs[1]];
+    fs::remove_file(&victim.path).unwrap();
+    let results = run(e, &request(&docs, &plan, output.path(), &BTreeMap::new()));
+    assert_eq!(results.iter().map(|r| r.status).collect::<Vec<_>>(), vec![LotStatus::Sealed, LotStatus::Failed, LotStatus::Sealed]);
+    assert!(results[1].error.as_deref().is_some_and(|m| !m.is_empty()));
+    assert_eq!(files_in(output.path()), vec!["Lote_001_p50.pdf", "Lote_003_p50.pdf"], "sin `.part` y sin lote 2");
+}
+
+#[test]
+fn conflict_policies_work_on_real_files() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    doc(input.path(), "a", 3);
+    doc(input.path(), "b", 4);
+    let docs = analyze(e, input.path(), &BTreeMap::new());
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    let mut req = request(&docs, &plan, output.path(), &BTreeMap::new());
+
+    assert_eq!(run(e, &req)[0].status, LotStatus::Sealed);
+    let first = fingerprint(&output.path().join("Lote_001_p7.pdf"));
+
+    req.conflict = Conflict::Rename;
+    let r = run(e, &req);
+    assert_eq!(r[0].file.as_deref(), Some("Lote_001_p7 (2).pdf"));
+    assert_eq!(fingerprint(&output.path().join("Lote_001_p7.pdf")), first, "el existente no se toca");
+
+    req.conflict = Conflict::Skip;
+    assert_eq!(run(e, &req)[0].status, LotStatus::Skipped);
+    assert_eq!(files_in(output.path()), vec!["Lote_001_p7 (2).pdf", "Lote_001_p7.pdf"]);
+
+    req.conflict = Conflict::Overwrite;
+    assert_eq!(run(e, &req)[0].status, LotStatus::Sealed);
+    assert_eq!(files_in(output.path()), vec!["Lote_001_p7 (2).pdf", "Lote_001_p7.pdf"], "sobrescribe sin crear otro");
+    assert_eq!(e.reader.inspect(&output.path().join("Lote_001_p7.pdf"), None).unwrap().pages, 7);
+}
+
+#[test]
+fn subfolder_layout_and_accented_template_with_real_engines() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    doc(input.path(), "a", 3);
+    doc(input.path(), "b", 4);
+    let docs = analyze(e, input.path(), &BTreeMap::new());
+    let plan = plan_lots(&docs, &CFG).unwrap();
+    let mut req = request(&docs, &plan, &output.path().join("Año ñandú"), &BTreeMap::new());
+    req.layout = Layout::Subfolder;
+    req.template = "Expediente {n:2} - {primero} a {ultimo} ({paginas} págs)".into();
+    let results = run(e, &req);
+    assert_eq!(results[0].status, LotStatus::Sealed, "{results:?}");
+    let name = results[0].file.clone().unwrap();
+    assert_eq!(name, "Expediente 01 - a.pdf a b.pdf (7 págs).pdf");
+    let folder = output.path().join("Año ñandú").join(name.trim_end_matches(".pdf"));
+    assert_eq!(e.reader.inspect(&folder.join(&name), None).unwrap().pages, 7);
+}
+
+// ----------------------------------------------------------------------------------- G4
+
+fn many_docs(dir: &Path, count: usize) -> usize {
+    let mut pages_total = 0;
+    for i in 0..count {
+        let pages = 1 + i % 5;
+        pages_total += pages;
+        doc(dir, &format!("doc{i:04}"), pages);
+    }
+    pages_total
+}
+
+fn timed_batch(count: usize, max_pages: u32) {
+    let Some(e) = common::engines() else {
+        eprintln!("saltada: no hay binarios descargados");
+        return;
+    };
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let total = many_docs(input.path(), count);
+    let cfg = PlanConfig { max_pages: Some(max_pages), max_bytes: None, slack_percent: 5 };
+
+    let t0 = Instant::now();
+    let docs = analyze(e, input.path(), &BTreeMap::new());
+    let t_analyze = t0.elapsed();
+    assert!(docs.iter().all(|d| d.status == DocStatus::Ok));
+    let plan = plan_lots(&docs, &cfg).unwrap();
+
+    let t1 = Instant::now();
+    let results = run(e, &request(&docs, &plan, output.path(), &BTreeMap::new()));
+    let t_merge = t1.elapsed();
+    assert!(results.iter().all(|r| r.status == LotStatus::Sealed), "{results:?}");
+    let merged: u32 = results.iter().map(|r| r.pages).sum();
+    assert_eq!(merged as usize, total);
+    for r in &results {
+        let f = output.path().join(r.file.as_deref().unwrap());
+        assert_eq!(e.reader.inspect(&f, None).unwrap().pages, r.pages);
+    }
+    eprintln!(
+        "G4 · {count} archivos, {total} páginas, {} lotes: análisis {:.2?}, unión {:.2?}",
+        results.len(),
+        t_analyze,
+        t_merge
+    );
+    // Cota holgada (no es una medición): detecta un cuelgue o una regresión de órdenes de magnitud.
+    assert!(t_analyze.as_secs() < 60 && t_merge.as_secs() < 120);
+}
+
+#[test]
+fn g4_hundred_files_are_analyzed_and_merged_in_reasonable_time() {
+    timed_batch(100, 50);
+}
+
+#[test]
+fn g4_five_hundred_files_are_analyzed_and_merged_in_reasonable_time() {
+    timed_batch(500, 200);
+}
+
+/// Escribe 500 PDFs en `target/corpus-g4` para medir la memoria pico de qpdf desde fuera (ver spike G4).
+#[test]
+#[ignore]
+fn write_g4_corpus_for_memory_measurement() {
+    let dir = manifest().join("target").join("corpus-g4");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    eprintln!("{} páginas en {}", many_docs(&dir, 500), dir.display());
+}
+
+// ----------------------------------------------------------------------------------- Corpus de muestra
+
+/// Genera una carpeta con un corpus sintético variado para arrastrarla a la app (`pnpm corpus`).
+/// Es `#[ignore]`: no forma parte de la suite, solo escribe en `target/corpus-sintetico`.
+#[test]
+#[ignore]
+fn write_demo_corpus_for_manual_testing() {
+    let e = require_engines!();
+    let dir = manifest().join("target").join("corpus-sintetico");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("Anexos ñ")).unwrap();
+    for i in 1..=18 {
+        write_spec(&dir, &format!("Informe {i:02}.pdf"), &Spec::new(&format!("Informe {i:02}"), 2 + (i * 7) % 11));
+    }
+    write_spec(&dir, "Con enlaces y formulario.pdf", &Spec::new("Formulario", 4).with_link().with_field("nombre", "Ana").with_outline());
+    write_spec(&dir.join("Anexos ñ"), "Anexo grande.pdf", &Spec::new("Anexo grande", 64));
+    write_spec(&dir.join("Anexos ñ"), "Anexo corto.pdf", &Spec::new("Anexo corto", 1));
+    let plain = write_pdf(&dir, "tmp.pdf", 6);
+    encrypt(&e.qpdf, &plain, &dir.join("Cifrado (clave: vali123).pdf"), "vali123", "dueño", Enc::Aes256);
+    fs::remove_file(&plain).unwrap();
+    let good = build_pdf(&Spec::new("roto", 8));
+    fs::write(dir.join("Dañado.pdf"), &good[..good.len() / 3]).unwrap();
+    fs::write(dir.join("Sin páginas.pdf"), zero_page_pdf()).unwrap();
+    eprintln!("corpus escrito en {}", dir.display());
+}
