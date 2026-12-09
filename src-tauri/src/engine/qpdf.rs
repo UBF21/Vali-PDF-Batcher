@@ -60,6 +60,9 @@ impl PdfMerger for QpdfMerger {
             .map_err(|e| EngineError::Io(redact(&format!("no se pudo ejecutar qpdf: {e}"), inputs)))?;
         // qpdf devuelve 0 = correcto, 3 = correcto con advertencias, 2 = error.
         match out.status.code() {
+            // OJO: el recuento devuelto es la SUMA DE PÁGINAS DE ENTRADA, no se lee del PDF de salida;
+            // la comprobación posterior en merge.rs todavía no verifica la salida de forma
+            // independiente (prevista para un hito posterior).
             Some(0) | Some(3) => Ok(inputs.iter().map(|i| i.pages).sum()),
             _ => {
                 let raw = format!(

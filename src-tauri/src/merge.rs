@@ -92,6 +92,7 @@ fn seal_one(
     total: u32,
     req: &MergeRequest,
     merger: &dyn PdfMerger,
+    now: &chrono::DateTime<chrono::Local>,
 ) -> LotResult {
     let pages: u32 = job.inputs.iter().map(|i| i.pages).sum();
     let est: u64 = job
@@ -100,7 +101,6 @@ fn seal_one(
         .filter_map(|i| fs::metadata(&i.path).ok())
         .map(|m| m.len())
         .sum();
-    let now = chrono::Local::now();
     let vars = NameVars {
         n: job.n,
         total,
@@ -135,6 +135,9 @@ fn seal_one(
     }
     let part = PathBuf::from(format!("{}.part", target.display()));
     let written = merger.merge(&job.inputs, &part);
+    // OJO: con QpdfMerger `w` es la suma de las páginas de entrada, no se lee del archivo
+    // generado; esta comparación aún no es una verificación independiente de la salida
+    // (la verificación independiente está prevista para un hito posterior).
     let outcome = match written {
         Ok(w) if w == pages => fs::rename(&part, &target).map_err(|e| e.to_string()),
         Ok(w) => Err(format!("Se esperaban {pages} páginas y se escribieron {w}.")),
@@ -162,6 +165,17 @@ pub fn run_merge(
     cancel: &AtomicBool,
     on: &mut dyn FnMut(Progress),
 ) -> Vec<LotResult> {
+    run_merge_at(req, merger, cancel, on, chrono::Local::now())
+}
+
+/// Como `run_merge`, con el reloj inyectado: `{fecha}` y `{hora}` valen lo mismo en todos los lotes.
+pub fn run_merge_at(
+    req: &MergeRequest,
+    merger: &dyn PdfMerger,
+    cancel: &AtomicBool,
+    on: &mut dyn FnMut(Progress),
+    now: chrono::DateTime<chrono::Local>,
+) -> Vec<LotResult> {
     let total = req.lots.len() as u32;
     let all_pages: u32 = req.lots.iter().flat_map(|l| l.inputs.iter()).map(|i| i.pages).sum();
     let mut results = Vec::new();
@@ -171,7 +185,7 @@ pub fn run_merge(
         if cancel.load(Ordering::SeqCst) {
             break;
         }
-        let r = seal_one(job, total, req, merger);
+        let r = seal_one(job, total, req, merger, &now);
         if r.status == LotStatus::Sealed {
             sealed += 1;
         }
@@ -335,6 +349,18 @@ mod tests {
         assert_eq!(res.len(), 1);
         assert!(t.path().join("Lote_001_p3.pdf").exists());
         assert!(!t.path().join("Lote_002_p4.pdf").exists());
+    }
+
+    #[test]
+    fn all_lots_of_a_run_share_the_same_timestamp() {
+        use chrono::TimeZone;
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        r.template = "L{n}_{fecha}_{hora}".into();
+        let now = chrono::Local.with_ymd_and_hms(2026, 12, 8, 9, 5, 30).unwrap();
+        let res = run_merge_at(&r, &FakeMerger, &AtomicBool::new(false), &mut |_| {}, now);
+        assert_eq!(res[0].file.as_deref(), Some("L1_2026-12-08_09-05.pdf"));
+        assert_eq!(res[1].file.as_deref(), Some("L2_2026-12-08_09-05.pdf"));
     }
 
     #[test]

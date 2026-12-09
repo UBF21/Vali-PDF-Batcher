@@ -14,6 +14,12 @@ const RESERVED: [&str; 22] = [
     "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
+const MAX_WIDTH: usize = 20;
+
+/// Variables cuyo valor es distinto en cada lote de una misma unión. Solo `{n}` lo garantiza:
+/// `{primero}`/`{ultimo}` pueden repetirse si hay PDFs homónimos en carpetas distintas.
+const PER_LOT_UNIQUE: [&str; 1] = ["n"];
+
 pub fn sanitize(s: &str) -> String {
     let cleaned: String = s
         .chars()
@@ -36,7 +42,11 @@ pub fn render(template: &str, vars: &NameVars) -> Result<String, String> {
         let close = after.find('}').ok_or("Falta cerrar una llave «}» en la plantilla.")?;
         let token = &after[..close];
         let (name, width) = match token.split_once(':') {
-            Some((n, w)) => (n, w.parse::<usize>().map_err(|_| format!("Ancho inválido en {{{token}}}."))?),
+            Some((n, w)) => (
+                n,
+                // Tope de ancho: evita reservar memoria desmedida con una plantilla como {n:4000000000}.
+                w.parse::<usize>().ok().filter(|w| *w <= MAX_WIDTH).ok_or_else(|| format!("Ancho inválido en {{{token}}}."))?,
+            ),
             None => (token, 0),
         };
         let value = match name {
@@ -59,6 +69,41 @@ pub fn render(template: &str, vars: &NameVars) -> Result<String, String> {
         return Err("La plantilla produce un nombre vacío.".into());
     }
     Ok(name)
+}
+
+/// Nombres de variables usadas en la plantilla (sin ancho). Asume una plantilla ya renderizable.
+fn used_variables(template: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else { break };
+        let token = &after[..close];
+        out.push(token.split_once(':').map_or(token, |(n, _)| n));
+        rest = &after[close + 1..];
+    }
+    out
+}
+
+/// Valida la plantilla antes de unir: sintaxis, variables conocidas y nombre no vacío.
+/// Con `overwrite_conflict` exige además una variable distinta en cada lote (`{n}`);
+/// si no, un lote sobrescribiría en silencio al sellado justo antes.
+pub fn validate_template(template: &str, overwrite_conflict: bool) -> Result<(), String> {
+    let sample = NameVars {
+        n: 1,
+        total: 1,
+        pages: 1,
+        size: "1,0MB".into(),
+        date: "2000-01-01".into(),
+        time: "00-00".into(),
+        first: "primero".into(),
+        last: "ultimo".into(),
+    };
+    render(template, &sample)?;
+    if overwrite_conflict && !used_variables(template).iter().any(|v| PER_LOT_UNIQUE.contains(v)) {
+        return Err("Con «Sobrescribir», el nombre del lote debe incluir {n}; si no, cada lote pisaría al anterior.".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -131,5 +176,33 @@ mod tests {
     fn long_names_are_capped_at_120() {
         let long = "x".repeat(300);
         assert_eq!(sanitize(&long).chars().count(), 120);
+    }
+
+    #[test]
+    fn validate_accepts_default_and_rejects_bad_templates() {
+        assert!(validate_template("Lote_{n:3}_p{paginas}", false).is_ok());
+        assert!(validate_template("{nada}", false).unwrap_err().contains("nada"));
+        assert!(validate_template("", false).is_err());
+        assert!(validate_template("   ", false).is_err());
+        assert!(validate_template("Lote_{n", false).is_err());
+    }
+
+    #[test]
+    fn validate_caps_the_width() {
+        assert!(validate_template("{n:4000000000}", false).is_err());
+        assert!(validate_template("{n:20}", false).is_ok());
+    }
+
+    #[test]
+    fn overwrite_requires_a_per_lot_variable() {
+        assert!(validate_template("Union", true).unwrap_err().contains("{n}"));
+        assert!(validate_template("Union_{fecha}_{paginas}", true).is_err());
+        assert!(validate_template("Union_{n}", true).is_ok());
+        assert!(validate_template("Union_{n:3}", true).is_ok());
+    }
+
+    #[test]
+    fn repeated_names_are_fine_without_overwrite() {
+        assert!(validate_template("Union", false).is_ok());
     }
 }

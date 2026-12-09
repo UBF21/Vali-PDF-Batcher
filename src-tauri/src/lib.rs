@@ -24,6 +24,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 struct EngineSet {
     reader: Arc<dyn PdfReader>,
     merger: Arc<dyn PdfMerger>,
+    /// Ruta esperada de qpdf.exe; se comprueba al iniciar una unión real.
+    qpdf: PathBuf,
 }
 
 /// Motores disponibles, o el mensaje (en español) de por qué no lo están.
@@ -123,7 +125,11 @@ fn run_guarded(
 ) -> Finished {
     let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| merge::run_merge(request, merger, cancel, on)));
     match outcome {
-        Ok(results) => Finished { results, cancelled: cancel.load(Ordering::SeqCst), error: None },
+        // Si se pidió cancelar pero ya estaban todos los lotes, no se cancelló nada.
+        Ok(results) => {
+            let cancelled = cancel.load(Ordering::SeqCst) && results.len() < request.lots.len();
+            Finished { results, cancelled, error: None }
+        }
         Err(_) => Finished {
             results: vec![],
             cancelled: false,
@@ -132,9 +138,52 @@ fn run_guarded(
     }
 }
 
+/// La carpeta de destino debe ser una ruta absoluta no vacía.
+fn check_dest(dest: &Path) -> Result<(), String> {
+    if dest.as_os_str().is_empty() {
+        return Err("Elige una carpeta en «Guardar en».".into());
+    }
+    if !dest.is_absolute() {
+        return Err("La carpeta de destino debe ser una ruta completa.".into());
+    }
+    Ok(())
+}
+
+/// qpdf.exe debe existir antes de lanzar la unión; si no, todos los lotes fallarían con un error del sistema.
+fn check_qpdf(exe: &Path) -> Result<(), String> {
+    if exe.is_file() {
+        Ok(())
+    } else {
+        Err("Falta qpdf: consulta docs/spike-motor-pdf.md".into())
+    }
+}
+
+/// El reporte solo se guarda como .csv y en una ruta local.
+fn check_export_path(path: &str) -> Result<(), String> {
+    let p = path.trim();
+    if p.starts_with("\\\\") || p.starts_with("//") {
+        return Err("Solo se puede guardar el reporte en una carpeta local.".into());
+    }
+    let is_csv = Path::new(p).extension().is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    if !is_csv {
+        return Err("El reporte debe guardarse como archivo .csv.".into());
+    }
+    Ok(())
+}
+
+/// Valida la plantilla de nombre del lote (la UI la consulta para habilitar «Unir»).
+#[tauri::command]
+fn check_template(template: String, overwrite: bool) -> Result<(), String> {
+    naming::validate_template(&template, overwrite)
+}
+
 #[tauri::command]
 fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, request: MergeRequest) -> Result<(), String> {
-    let merger = engines.get()?.merger;
+    check_dest(&request.dest)?;
+    naming::validate_template(&request.template, request.conflict == merge::Conflict::Overwrite)?;
+    let set = engines.get()?;
+    check_qpdf(&set.qpdf)?;
+    let merger = set.merger;
     if state.running.swap(true, Ordering::SeqCst) {
         return Err("Ya hay una unión en curso".into());
     }
@@ -163,6 +212,7 @@ fn cancel_merge(state: State<Runner>) {
 /// Guarda texto (CSV) con BOM para que Excel respete los acentos.
 #[tauri::command]
 fn export_text(path: String, content: String) -> Result<(), String> {
+    check_export_path(&path)?;
     fs::write(path, format!("\u{FEFF}{content}")).map_err(|e| e.to_string())
 }
 
@@ -203,7 +253,7 @@ fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
         .map_err(|e| format!("Falta pdfium.dll: consulta docs/spike-motor-pdf.md ({e})"))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let qpdf = exe.parent().ok_or("sin carpeta del ejecutable")?.join("qpdf.exe");
-    Ok(EngineSet { reader: Arc::new(reader), merger: Arc::new(QpdfMerger::new(qpdf)) })
+    Ok(EngineSet { reader: Arc::new(reader), merger: Arc::new(QpdfMerger::new(qpdf.clone())), qpdf })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -222,7 +272,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, plan_lots, start_merge, cancel_merge, export_text,
-            open_path,
+            open_path, check_template,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
@@ -267,6 +317,58 @@ mod tests {
         let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(false), &mut |_| {});
         assert!(f.error.is_none());
         assert_eq!(f.results.len(), 1);
+    }
+
+    #[test]
+    fn cancel_after_the_last_lot_is_not_a_cancellation() {
+        struct CancelOnMerge<'a>(&'a AtomicBool);
+        impl PdfMerger for CancelOnMerge<'_> {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                self.0.store(true, Ordering::SeqCst);
+                FakeMerger.merge(i, o)
+            }
+        }
+        let t = tempfile::tempdir().unwrap();
+        let cancel = AtomicBool::new(false);
+        let f = run_guarded(&request(t.path()), &CancelOnMerge(&cancel), &cancel, &mut |_| {});
+        assert_eq!(f.results.len(), 1);
+        assert!(!f.cancelled);
+    }
+
+    #[test]
+    fn cancel_before_finishing_all_lots_is_a_cancellation() {
+        let t = tempfile::tempdir().unwrap();
+        let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(true), &mut |_| {});
+        assert!(f.results.is_empty());
+        assert!(f.cancelled);
+    }
+
+    #[test]
+    fn dest_must_be_absolute_and_not_empty() {
+        assert!(check_dest(Path::new("")).is_err());
+        assert!(check_dest(Path::new("relativa/carpeta")).is_err());
+        let t = tempfile::tempdir().unwrap();
+        assert!(check_dest(t.path()).is_ok());
+    }
+
+    #[test]
+    fn qpdf_must_exist() {
+        let t = tempfile::tempdir().unwrap();
+        let exe = t.path().join("qpdf.exe");
+        assert!(check_qpdf(&exe).unwrap_err().contains("qpdf"));
+        fs::write(&exe, b"x").unwrap();
+        assert!(check_qpdf(&exe).is_ok());
+    }
+
+    #[test]
+    fn export_path_must_be_a_local_csv() {
+        assert!(check_export_path(r"C:\datos\reporte.csv").is_ok());
+        assert!(check_export_path(r"C:\datos\REPORTE.CSV").is_ok());
+        assert!(check_export_path(r"C:\datos\reporte.txt").is_err());
+        assert!(check_export_path(r"C:\Windows\system.ini").is_err());
+        assert!(check_export_path(r"C:\datos\reporte").is_err());
+        assert!(check_export_path(r"\\servidor\share\r.csv").is_err());
+        assert!(check_export_path("//servidor/share/r.csv").is_err());
     }
 
     #[test]
