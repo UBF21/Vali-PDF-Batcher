@@ -2,6 +2,7 @@ pub mod models;
 pub mod naming;
 pub mod order;
 pub mod plan;
+pub mod scan;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
