@@ -21,7 +21,13 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings): Mer
   return {
     lots: plan.lots.map((lot) => ({
       n: lot.n,
-      inputs: lot.docs.map((i) => ({ path: docs[i].path, password: null, pages: docs[i].pages ?? 0 })),
+      inputs: lot.docs.map((i) => ({
+        path: docs[i].path,
+        password: null,
+        pages: docs[i].pages ?? 0,
+        size: docs[i].size,
+        modified: docs[i].modified,
+      })),
       first: stem(docs[lot.docs[0]].name),
       last: stem(docs[lot.docs[lot.docs.length - 1]].name),
     })),

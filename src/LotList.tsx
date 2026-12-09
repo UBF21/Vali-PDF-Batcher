@@ -1,4 +1,4 @@
-import { FileText, Lock, TriangleAlert } from "lucide-react";
+import { CircleAlert, FileText, FileX, Lock, TriangleAlert } from "lucide-react";
 import { buildRows } from "./lots";
 import { formatBytes, formatPages } from "./format";
 import type { DocInfo, Plan } from "./types";
@@ -39,19 +39,34 @@ export function LotList({
           );
         }
         const d = r.doc;
+        // El ámbar es solo para lo protegido con contraseña; un documento dañado o vacío va en tinta neutra.
+        const protectedDoc = d.status === "needsPassword" || d.status === "wrongPassword";
         return (
-          <li key={`${d.path}${i}`} className="flex items-center gap-3 px-4 py-2 text-sm">
-            {r.kind === "pending" ? (
+          <li
+            key={`${d.path}${i}`}
+            tabIndex={0}
+            aria-keyshortcuts="Delete"
+            className="flex items-center gap-3 px-4 py-1 text-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset"
+            onKeyDown={(e) => {
+              if (e.key === "Delete") {
+                e.preventDefault();
+                onRemove(d.path);
+              }
+            }}
+          >
+            {r.kind !== "pending" ? (
+              <FileText className="size-4 shrink-0 text-faint" aria-hidden />
+            ) : protectedDoc ? (
               <Lock className="size-4 shrink-0 text-warn" aria-hidden />
             ) : (
-              <FileText className="size-4 shrink-0 text-faint" aria-hidden />
+              <FileX className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             )}
             <span className="min-w-0 flex-1 truncate" title={d.path}>
               {d.name}
             </span>
             {r.kind === "pending" ? (
-              <span className="flex items-center gap-1 text-xs text-warn">
-                <TriangleAlert className="size-3.5" aria-hidden />
+              <span className={`flex items-center gap-1 text-xs ${protectedDoc ? "text-warn" : "text-muted-foreground"}`}>
+                {protectedDoc ? <TriangleAlert className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
                 {PENDING_LABEL[d.status] ?? "Pendiente"} · no se unirá
               </span>
             ) : (
@@ -61,7 +76,7 @@ export function LotList({
             )}
             <button
               type="button"
-              className="rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+              className="min-h-10 min-w-10 rounded-md px-2 text-xs text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
               onClick={() => onRemove(d.path)}
               aria-label={`Quitar ${d.name}`}
             >

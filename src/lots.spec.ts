@@ -71,3 +71,13 @@ describe("buildMergeRequest casos límite", () => {
     expect(buildMergeRequest(d, p, s).lots[0].inputs[0].pages).toBe(0);
   });
 });
+
+describe("buildMergeRequest: huella del documento", () => {
+  it("cada entrada lleva el size y el modified del documento analizado", () => {
+    const d = [{ ...doc("a.pdf", 3), size: 1234, modified: 1700000000 }];
+    const p: Plan = { ...plan, lots: [{ n: 1, docs: [0], pages: 3, estBytes: 0, exceeds: false }], pending: [] };
+    const input = buildMergeRequest(d, p, { ...DEFAULT_SETTINGS, destination: "C:/out" }).lots[0].inputs[0];
+    expect(input.size).toBe(1234);
+    expect(input.modified).toBe(1700000000);
+  });
+});

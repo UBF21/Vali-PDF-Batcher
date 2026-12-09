@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onFinished, onProgress } from "./api";
+import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
 import type { DocInfo, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
@@ -49,7 +50,11 @@ export function useBatch(settings: Settings) {
   const [finished, setFinished] = useState<Finished | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [analysisFailed, setAnalysisFailed] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const runningRef = useRef(false);
+  // Documentos ya analizados por ruta: quitar un archivo no obliga a reanalizar los demás.
+  const docCache = useRef(new Map<string, DocInfo>());
   const analyzed = useMemo(() => analysis?.docs ?? [], [analysis]);
   const ordered = planned?.ordered ?? null;
 
@@ -70,18 +75,34 @@ export function useBatch(settings: Settings) {
       setAnalysis(null);
       return;
     }
+    const cache = docCache.current;
+    const fresh = paths.filter((p) => !cache.has(p));
+    const publish = () => setAnalysis({ paths, docs: paths.map((p) => cache.get(p)!) });
+    setAnalysisFailed(false);
+    if (fresh.length === 0) {
+      publish();
+      return;
+    }
     let alive = true;
     setPreviewing(true);
     api
-      .analyzePdfs(paths, {})
-      .then((d) => alive && setAnalysis({ paths, docs: d }))
-      .catch((e) => alive && setError(String(e)))
+      .analyzePdfs(fresh, {})
+      .then((d) => {
+        if (!alive) return;
+        d.forEach((doc) => cache.set(doc.path, doc));
+        publish();
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setAnalysisFailed(true);
+        setError(describeError(e));
+      })
       .finally(() => alive && setPreviewing(false));
     return () => {
       alive = false;
       setPreviewing(false);
     };
-  }, [paths, phase]);
+  }, [paths, phase, retryKey]);
 
   // Recalcula el plan al cambiar documentos, límites u orden (debounce de 150 ms).
   useEffect(() => {
@@ -101,7 +122,7 @@ export function useBatch(settings: Settings) {
           setPlanned({ analysis: source, config, order: settings.order, descending: settings.descending, ordered: o });
           setError(null);
         })
-        .catch((e) => alive && setError(String(e)));
+        .catch((e) => alive && setError(describeError(e)));
     }, 150);
     return () => {
       alive = false;
@@ -121,7 +142,7 @@ export function useBatch(settings: Settings) {
           else unlisteners.push(un);
         })
         .catch((e) => {
-          if (!cancelled) setError(String(e));
+          if (!cancelled) setError(describeError(e));
         });
     track(onProgress((p) => !cancelled && setProgress(p)));
     track(
@@ -150,6 +171,8 @@ export function useBatch(settings: Settings) {
 
   const reset = useCallback(() => {
     setPaths([]);
+    docCache.current.clear();
+    setAnalysisFailed(false);
     runningRef.current = false;
     setAnalysis(null);
     setPlanned(null);
@@ -172,7 +195,7 @@ export function useBatch(settings: Settings) {
         if (phase === "finished") reset();
         setPaths((prev) => Array.from(new Set([...prev, ...pdfs])));
       } catch (e) {
-        setError(String(e));
+        setError(describeError(e));
       }
     },
     [phase, reset],
@@ -191,13 +214,25 @@ export function useBatch(settings: Settings) {
     setPhase("running");
     api.startMerge(buildMergeRequest(o.docs, o.plan, settings)).catch((e) => {
       runningRef.current = false;
-      setError(String(e));
+      setError(describeError(e));
       setPhase("idle");
     });
   }, [settings, ordered, ready, phase, previewing]);
 
-  const cancel = useCallback(() => {
-    api.cancelMerge().catch((e) => setError(String(e)));
+  /** Devuelve false si el backend no aceptó la cancelación, para que la interfaz pueda volver a ofrecerla. */
+  const cancel = useCallback(async () => {
+    try {
+      await api.cancelMerge();
+      return true;
+    } catch (e) {
+      setError(describeError(e));
+      return false;
+    }
+  }, []);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setRetryKey((k) => k + 1);
   }, []);
 
   return {
@@ -209,9 +244,11 @@ export function useBatch(settings: Settings) {
     finished,
     error,
     previewing,
+    analysisFailed,
     ready,
     addPaths,
     removePath,
+    retry,
     clear: reset,
     start,
     cancel,

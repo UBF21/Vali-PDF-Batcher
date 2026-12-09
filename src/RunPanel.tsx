@@ -5,7 +5,7 @@ import { formatPages } from "./format";
 import { clampPct } from "./report";
 import type { Plan, Progress } from "./types";
 
-export function RunPanel({ progress, plan, onCancel }: { progress: Progress | null; plan: Plan | null; onCancel: () => void }) {
+export function RunPanel({ progress, plan, onCancel }: { progress: Progress | null; plan: Plan | null; onCancel: () => Promise<boolean> | void }) {
   const pct = Math.round(clampPct(progress?.pct ?? 0) * 100);
   const [cancelling, setCancelling] = useState(false);
   useEffect(() => {
@@ -58,9 +58,10 @@ export function RunPanel({ progress, plan, onCancel }: { progress: Progress | nu
           variant="outline"
           size="lg"
           disabled={cancelling}
-          onClick={() => {
+          onClick={async () => {
             setCancelling(true);
-            onCancel();
+            // Si el backend rechaza la cancelación, el botón se vuelve a ofrecer.
+            if ((await onCancel()) === false) setCancelling(false);
           }}
         >
           {cancelling ? "Cancelando…" : "Cancelar"}

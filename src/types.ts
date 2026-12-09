@@ -45,6 +45,8 @@ export interface MergeInput {
   path: string;
   password: string | null;
   pages: number;
+  size: number;
+  modified: number;
 }
 export interface LotJob {
   n: number;

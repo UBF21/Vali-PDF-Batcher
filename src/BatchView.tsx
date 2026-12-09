@@ -54,6 +54,7 @@ function useDropTarget(onPaths: (p: string[]) => void) {
 function blockedReason(batch: Batch, settings: Settings, templateError: string | null): string | null {
   const lots = batch.plan?.lots.length ?? 0;
   if (batch.previewing) return "Analizando…";
+  if (batch.analysisFailed) return "No se pudieron analizar los archivos";
   if (!batch.ready) return "Calculando lotes…";
   if (lots === 0) return "No hay documentos para unir";
   if (!settings.destination) return "Elige una carpeta en «Guardar en»";
@@ -89,10 +90,22 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
       </PageHeader>
       <div aria-live="polite" className="empty:hidden">
         {batch.error && !(phase === "finished" && batch.finished?.error === batch.error) && (
-          <p className="flex items-start gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>{batch.error}</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
+            <p className="flex min-w-0 flex-1 items-start gap-2">
+              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="break-words">{batch.error}</span>
+            </p>
+            {batch.analysisFailed && (
+              <>
+                <Button type="button" variant="outline" onClick={batch.retry}>
+                  Reintentar
+                </Button>
+                <Button type="button" variant="outline" onClick={batch.clear}>
+                  Quitar todo
+                </Button>
+              </>
+            )}
+          </div>
         )}
       </div>
       {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} onCancel={batch.cancel} />}

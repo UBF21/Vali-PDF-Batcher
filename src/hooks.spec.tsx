@@ -1,0 +1,290 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, onFinished, onProgress } from "./api";
+import { useBatch } from "./hooks";
+import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Progress, type Settings } from "./types";
+
+vi.mock("./api", () => ({
+  api: {
+    expandPaths: vi.fn(),
+    analyzePdfs: vi.fn(),
+    planLots: vi.fn(),
+    startMerge: vi.fn(),
+    cancelMerge: vi.fn(),
+    checkTemplate: vi.fn(),
+  },
+  onProgress: vi.fn(),
+  onFinished: vi.fn(),
+}));
+
+const mocked = vi.mocked(api);
+const settings: Settings = { ...DEFAULT_SETTINGS, destination: "C:/out" };
+
+const doc = (name: string): DocInfo => ({ path: `C:/in/${name}`, name, size: 100, pages: 10, status: "ok", modified: 1700000000 });
+const orderedOf = (docs: DocInfo[]): OrderedPlan => ({
+  docs,
+  plan: {
+    lots: [{ n: 1, docs: docs.map((_, i) => i), pages: docs.length * 10, estBytes: 100, exceeds: false }],
+    pending: [],
+    stats: { lots: 1, pages: docs.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+  },
+});
+const progress: Progress = { phase: "merge", lot: 1, lotsTotal: 1, pdfsDone: 1, pagesDone: 10, lotsSealed: 0, pct: 0.4 };
+const finished: Finished = { results: [], cancelled: false, error: null };
+
+let emitProgress: (p: Progress) => void;
+let emitFinished: (f: Finished) => void;
+const unlistenProgress = vi.fn();
+const unlistenFinished = vi.fn();
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocked.expandPaths.mockImplementation(async (p) => p.filter((x) => x.endsWith(".pdf")));
+  mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => doc(p.split("/").pop()!)));
+  mocked.planLots.mockImplementation(async (docs) => orderedOf(docs));
+  mocked.startMerge.mockResolvedValue(undefined);
+  mocked.cancelMerge.mockResolvedValue(undefined);
+  vi.mocked(onProgress).mockImplementation(async (cb) => {
+    emitProgress = cb;
+    return unlistenProgress;
+  });
+  vi.mocked(onFinished).mockImplementation(async (cb) => {
+    emitFinished = cb;
+    return unlistenFinished;
+  });
+});
+afterEach(cleanup);
+
+const setup = (s: Settings = settings) => renderHook((props: { s: Settings }) => useBatch(props.s), { initialProps: { s } });
+async function loaded(paths = ["C:/in/a.pdf"]) {
+  const h = setup();
+  await act(() => h.result.current.addPaths(paths));
+  await waitFor(() => expect(h.result.current.ready).toBe(true));
+  return h;
+}
+
+describe("useBatch: analizar", () => {
+  it("al soltar rutas las expande, las analiza y calcula el plan", async () => {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/nota.txt"]);
+    expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/in/a.pdf", "C:/in/nota.txt"]);
+    expect(mocked.analyzePdfs).toHaveBeenCalledWith(["C:/in/a.pdf"], {});
+    expect(h.result.current.paths).toEqual(["C:/in/a.pdf"]);
+    expect(h.result.current.plan?.lots).toHaveLength(1);
+  });
+  it("sin PDFs en lo soltado avisa y no analiza", async () => {
+    const h = setup();
+    await act(() => h.result.current.addPaths(["C:/in/nota.txt"]));
+    expect(h.result.current.error).toMatch(/No se encontraron archivos PDF/);
+    expect(mocked.analyzePdfs).not.toHaveBeenCalled();
+  });
+  it("un error de expandPaths se muestra en español y sin prefijo", async () => {
+    mocked.expandPaths.mockRejectedValue(new Error("Error: invalid value: integer `-1`, expected u32"));
+    const h = setup();
+    await act(() => h.result.current.addPaths(["C:/in"]));
+    expect(h.result.current.error).toBe("Un dato tiene un valor no válido.");
+  });
+});
+
+describe("useBatch: plan obsoleto", () => {
+  it("ready es falso mientras el plan no coincide con los límites actuales", async () => {
+    const h = await loaded();
+    let release!: (o: OrderedPlan) => void;
+    mocked.planLots.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    h.rerender({ s: { ...settings, maxPages: 20 } });
+    expect(h.result.current.ready).toBe(false);
+    await waitFor(() => expect(mocked.planLots).toHaveBeenCalledTimes(2));
+    expect(h.result.current.ready).toBe(false);
+    await act(async () => release(orderedOf([doc("a.pdf")])));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+  });
+  it("ready es falso mientras se analiza un documento nuevo", async () => {
+    const h = await loaded();
+    let release!: (d: DocInfo[]) => void;
+    mocked.analyzePdfs.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    await act(() => h.result.current.addPaths(["C:/in/b.pdf"]));
+    expect(h.result.current.ready).toBe(false);
+    expect(h.result.current.previewing).toBe(true);
+    await act(async () => release([doc("b.pdf")]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(h.result.current.docs.map((d) => d.name)).toEqual(["a.pdf", "b.pdf"]);
+  });
+  it("cambiar el orden también deja el plan obsoleto hasta recalcularlo", async () => {
+    const h = await loaded();
+    h.rerender({ s: { ...settings, descending: true } });
+    expect(h.result.current.ready).toBe(false);
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(mocked.planLots).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "natural", true);
+  });
+  it("un plan que llega tarde de una configuración anterior se descarta", async () => {
+    const h = await loaded();
+    let release!: (o: OrderedPlan) => void;
+    mocked.planLots.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    h.rerender({ s: { ...settings, maxPages: 20 } });
+    await waitFor(() => expect(mocked.planLots).toHaveBeenCalledTimes(2));
+    h.rerender({ s: { ...settings, maxPages: 30 } });
+    await act(async () => release(orderedOf([doc("a.pdf")])));
+    expect(h.result.current.ready).toBe(false);
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+  });
+});
+
+describe("useBatch: iniciar y terminar", () => {
+  it("el doble inicio solo envía una petición, con size y modified de cada documento", async () => {
+    const h = await loaded();
+    act(() => {
+      h.result.current.start();
+      h.result.current.start();
+    });
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
+    expect(mocked.startMerge.mock.calls[0][0].lots[0].inputs[0]).toMatchObject({ path: "C:/in/a.pdf", size: 100, modified: 1700000000 });
+    expect(h.result.current.phase).toBe("running");
+  });
+  it("no inicia sin carpeta de destino", async () => {
+    const h = setup({ ...settings, destination: "" });
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+  });
+  it("el progreso se refleja y merge-finished lleva a la fase terminada", async () => {
+    const h = await loaded();
+    act(() => h.result.current.start());
+    act(() => emitProgress(progress));
+    expect(h.result.current.progress).toEqual(progress);
+    act(() => emitFinished({ ...finished, error: "Se perdió el disco." }));
+    expect(h.result.current.phase).toBe("finished");
+    expect(h.result.current.finished?.error).toBe("Se perdió el disco.");
+    expect(h.result.current.error).toBe("Se perdió el disco.");
+  });
+  it("tras terminar, reset vuelve a reposo con la lista vacía", async () => {
+    const h = await loaded();
+    act(() => h.result.current.start());
+    act(() => emitFinished(finished));
+    act(() => h.result.current.reset());
+    expect(h.result.current.phase).toBe("idle");
+    expect(h.result.current.paths).toEqual([]);
+  });
+  it("si startMerge falla muestra el motivo, vuelve a reposo y permite reintentar", async () => {
+    mocked.startMerge.mockRejectedValueOnce("Error: missing field `dest`");
+    const h = await loaded();
+    act(() => h.result.current.start());
+    await waitFor(() => expect(h.result.current.phase).toBe("idle"));
+    expect(h.result.current.error).toBe("Falta un dato obligatorio («dest»).");
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    expect(mocked.startMerge).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useBatch: cancelar", () => {
+  it("llama a cancel_merge y devuelve true", async () => {
+    const h = await loaded();
+    let ok: boolean | undefined;
+    await act(async () => void (ok = await h.result.current.cancel()));
+    expect(mocked.cancelMerge).toHaveBeenCalledTimes(1);
+    expect(ok).toBe(true);
+  });
+  it("si cancel_merge falla devuelve false y muestra el error", async () => {
+    mocked.cancelMerge.mockRejectedValue(new Error("Error: no hay unión en curso"));
+    const h = await loaded();
+    let ok: boolean | undefined;
+    await act(async () => void (ok = await h.result.current.cancel()));
+    expect(ok).toBe(false);
+    expect(h.result.current.error).toBe("no hay unión en curso");
+  });
+});
+
+describe("useBatch: eventos", () => {
+  it("se des-suscribe de ambos eventos al desmontar", async () => {
+    const h = setup();
+    await act(async () => undefined);
+    h.unmount();
+    expect(unlistenProgress).toHaveBeenCalledTimes(1);
+    expect(unlistenFinished).toHaveBeenCalledTimes(1);
+  });
+  it("si se desmonta antes de que listen resuelva, da de baja en cuanto resuelve", async () => {
+    let resolveP!: (u: () => void) => void;
+    let resolveF!: (u: () => void) => void;
+    vi.mocked(onProgress).mockImplementation(() => new Promise((r) => (resolveP = r)));
+    vi.mocked(onFinished).mockImplementation(() => new Promise((r) => (resolveF = r)));
+    const h = setup();
+    h.unmount();
+    expect(unlistenProgress).not.toHaveBeenCalled();
+    await act(async () => {
+      resolveP(unlistenProgress);
+      resolveF(unlistenFinished);
+    });
+    expect(unlistenProgress).toHaveBeenCalledTimes(1);
+    expect(unlistenFinished).toHaveBeenCalledTimes(1);
+  });
+  it("tras desmontar los eventos tardíos no rompen nada", async () => {
+    const h = setup();
+    await act(async () => undefined);
+    const cb = emitProgress;
+    h.unmount();
+    expect(() => cb(progress)).not.toThrow();
+  });
+  it("si listen falla muestra el motivo", async () => {
+    vi.mocked(onProgress).mockRejectedValue(new Error("Error: Command plugin:event|listen not found"));
+    const h = setup();
+    await waitFor(() => expect(h.result.current.error).toMatch(/aplicación de escritorio/));
+  });
+});
+
+describe("useBatch: fallo del análisis", () => {
+  it("muestra el motivo real, no queda en «calculando» y permite reintentar", async () => {
+    mocked.analyzePdfs.mockRejectedValueOnce(new Error("Error: No se pudo abrir C:/in/a.pdf"));
+    const h = setup();
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.analysisFailed).toBe(true));
+    expect(h.result.current.error).toBe("No se pudo abrir C:/in/a.pdf");
+    expect(h.result.current.previewing).toBe(false);
+    act(() => h.result.current.retry());
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(h.result.current.analysisFailed).toBe(false);
+    expect(h.result.current.error).toBeNull();
+  });
+  it("tras un fallo se puede quitar todo para empezar de nuevo", async () => {
+    mocked.analyzePdfs.mockRejectedValueOnce("boom");
+    const h = setup();
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.analysisFailed).toBe(true));
+    act(() => h.result.current.clear());
+    expect(h.result.current.analysisFailed).toBe(false);
+    expect(h.result.current.error).toBeNull();
+    expect(h.result.current.paths).toEqual([]);
+  });
+  it("un fallo al añadir más archivos con un plan previo lo marca como fallo de análisis", async () => {
+    const h = await loaded();
+    mocked.analyzePdfs.mockRejectedValueOnce(new Error("disco lleno"));
+    await act(() => h.result.current.addPaths(["C:/in/b.pdf"]));
+    await waitFor(() => expect(h.result.current.analysisFailed).toBe(true));
+    expect(h.result.current.ready).toBe(false);
+  });
+});
+
+describe("useBatch: quitar sin reanalizar", () => {
+  it("quitar una ruta no llama a analyzePdfs y mantiene los demás documentos", async () => {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    mocked.analyzePdfs.mockClear();
+    act(() => h.result.current.removePath("C:/in/a.pdf"));
+    await waitFor(() => expect(h.result.current.docs.map((d) => d.name)).toEqual(["b.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(mocked.analyzePdfs).not.toHaveBeenCalled();
+  });
+  it("al añadir solo se analizan las rutas nuevas", async () => {
+    const h = await loaded(["C:/in/a.pdf"]);
+    mocked.analyzePdfs.mockClear();
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf", "C:/in/b.pdf"]));
+    await waitFor(() => expect(h.result.current.docs).toHaveLength(2));
+    expect(mocked.analyzePdfs).toHaveBeenCalledTimes(1);
+    expect(mocked.analyzePdfs).toHaveBeenCalledWith(["C:/in/b.pdf"], {});
+  });
+  it("quitar el último documento deja la lista vacía", async () => {
+    const h = await loaded();
+    act(() => h.result.current.removePath("C:/in/a.pdf"));
+    await waitFor(() => expect(h.result.current.docs).toEqual([]));
+    expect(h.result.current.plan).toBeNull();
+  });
+});
