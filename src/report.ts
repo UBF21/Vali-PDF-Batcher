@@ -17,12 +17,21 @@ export const clampPct = (p: number): number => (Number.isFinite(p) ? Math.min(1,
 
 export type BannerState = "error" | "cancelled" | "warnings" | "empty" | "success";
 
-/** Estado visible del resultado. Un error interno nunca se presenta como éxito. */
+/** Estado visible del resultado. Un error interno, o que fallen todos los lotes, nunca se presenta como éxito. */
 export function bannerState(f: Finished): BannerState {
   if (f.error != null) return "error";
   if (f.cancelled) return "cancelled";
   if (f.results.length === 0) return "empty";
-  return f.results.some((r) => r.status === "failed") ? "warnings" : "success";
+  const failed = f.results.some((r) => r.status === "failed");
+  if (failed && !f.results.some((r) => r.status === "sealed")) return "error";
+  return failed ? "warnings" : "success";
+}
+
+/** Motivo del primer lote fallido (el mensaje del motor ya viene sin contraseñas), o null si ninguno falló. */
+export function firstFailure(f: Finished): string | null {
+  const r = f.results.find((x) => x.status === "failed");
+  if (!r) return null;
+  return `Lote ${r.n}: ${r.error?.trim() || "sin detalle"}`;
 }
 
 /** Pide dónde guardar y escribe el reporte. Devuelve false si se canceló. */

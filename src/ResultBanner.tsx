@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, FolderOpen, TriangleAlert } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { api } from "./api";
 import { formatPages } from "./format";
-import { bannerState, exportReport } from "./report";
+import { bannerState, exportReport, firstFailure } from "./report";
 import type { Finished } from "./types";
 
 const TITLE = {
@@ -30,13 +30,15 @@ export function ResultBanner({ finished, dest, onNew }: { finished: Finished; de
   const pages = sealed.reduce((a, r) => a + r.pages, 0);
   const Icon = state === "success" ? CircleCheck : state === "warnings" ? TriangleAlert : CircleAlert;
   const tone = state === "success" ? "text-success" : state === "warnings" ? "text-warning" : "text-muted-foreground";
+  // Con un error interno el texto de arriba ya es el motivo; si no, se muestra el del primer lote fallido.
+  const reason = finished.error != null ? null : firstFailure(finished);
   const hasResults = finished.results.length > 0;
   return (
     <section className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-xs" role="status">
       <Icon className={`size-6 shrink-0 ${tone}`} aria-hidden />
       <div className="min-w-0 flex-1">
         <h2 className="text-base font-semibold">{TITLE[state]}</h2>
-        {state === "error" ? (
+        {state === "error" && finished.error != null ? (
           <p className="text-sm text-muted-foreground break-words">{finished.error}</p>
         ) : (
           state !== "empty" && (
@@ -45,6 +47,12 @@ export function ResultBanner({ finished, dest, onNew }: { finished: Finished; de
               {failed.length > 0 && ` · ${failed.length} ${failed.length === 1 ? "falló" : "fallaron"}`}
             </p>
           )
+        )}
+        {reason && (
+          <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{reason}</span>
+          </p>
         )}
         {state === "error" && sealed.length > 0 && (
           <p className="text-sm text-muted-foreground tabular-nums">

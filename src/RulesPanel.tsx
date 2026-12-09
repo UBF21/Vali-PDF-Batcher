@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { limitsFromText } from "./settings";
+import { Info } from "lucide-react";
 import type { Conflict, Layout, OrderKey, Settings } from "./types";
 import { pickFolder } from "./api";
 
@@ -13,7 +16,17 @@ const LABEL = "grid gap-1 text-xs font-medium text-muted-foreground";
 
 export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (n: Settings) => void; disabled: boolean }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...s, [k]: v });
-  const num = (v: string) => (v.trim() === "" ? null : Math.max(1, Math.floor(Number(v)) || 1));
+  // Borradores de texto: permiten vaciar un campo para reescribirlo sin aplicar un estado sin límites.
+  const [pagesText, setPagesText] = useState(s.maxPages?.toString() ?? "");
+  const [mbText, setMbText] = useState(s.maxBytes ? String(Math.round(s.maxBytes / 1048576)) : "");
+  const noLimit = limitsFromText(pagesText, mbText) === null;
+  const editLimits = (pages: string, mb: string) => {
+    setPagesText(pages);
+    setMbText(mb);
+    const limits = limitsFromText(pages, mb);
+    // Sin ningún límite no se cambia nada: App conserva los últimos límites válidos.
+    if (limits) onChange({ ...s, ...limits });
+  };
   const field =
     "h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-50";
   return (
@@ -25,9 +38,9 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
           className={`${field} tabular-nums`}
           inputMode="numeric"
           disabled={disabled}
-          value={s.maxPages ?? ""}
+          value={pagesText}
           placeholder="Sin límite"
-          onChange={(e) => set("maxPages", num(e.target.value))}
+          onChange={(e) => editLimits(e.target.value, mbText)}
         />
       </label>
       <label className={LABEL}>
@@ -36,14 +49,17 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
           className={`${field} tabular-nums`}
           inputMode="numeric"
           disabled={disabled}
-          value={s.maxBytes ? Math.round(s.maxBytes / 1048576) : ""}
+          value={mbText}
           placeholder="Sin límite"
-          onChange={(e) => {
-            const n = num(e.target.value);
-            set("maxBytes", n === null ? null : n * 1048576);
-          }}
+          onChange={(e) => editLimits(pagesText, e.target.value)}
         />
       </label>
+      {noLimit && (
+        <p role="status" className="flex items-start gap-2 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Indica al menos un límite. Mientras tanto se usan los últimos valores válidos.
+        </p>
+      )}
       <label className={LABEL}>
         Orden
         <select className={field} disabled={disabled} value={s.order} onChange={(e) => set("order", e.target.value as OrderKey)}>

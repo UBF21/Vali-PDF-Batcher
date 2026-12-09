@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { BatchView } from "./BatchView";
 import { useBatch } from "./hooks";
+import { sanitizeSettings, applySettingsEdit } from "./settings";
 import { DEFAULT_SETTINGS, type Settings } from "./types";
 
 export default function App() {
@@ -10,11 +11,13 @@ export default function App() {
   useEffect(() => {
     api
       .loadStore<Settings>("settings")
-      .then((s) => s && setSettings({ ...DEFAULT_SETTINGS, ...s }))
+      .then((s) => setSettings(sanitizeSettings(s)))
       .catch(() => undefined)
       .finally(() => setReady(true));
   }, []);
-  const update = (s: Settings) => {
+  // Nunca se aplica ni se guarda una edición que deje sin ningún límite.
+  const update = (edit: Settings) => {
+    const s = applySettingsEdit(settings, edit);
     setSettings(s);
     api.saveStore("settings", s).catch(() => undefined);
   };

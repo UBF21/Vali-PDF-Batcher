@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { applySettingsEdit, hasLimit, limitsFromText, sanitizeSettings } from "./settings";
+import { DEFAULT_SETTINGS, type Settings } from "./types";
+
+const base: Settings = { ...DEFAULT_SETTINGS, maxPages: 30, maxBytes: null };
+
+describe("hasLimit", () => {
+  it("basta con uno de los dos", () => {
+    expect(hasLimit({ maxPages: 1, maxBytes: null })).toBe(true);
+    expect(hasLimit({ maxPages: null, maxBytes: 1 })).toBe(true);
+    expect(hasLimit({ maxPages: null, maxBytes: null })).toBe(false);
+  });
+});
+
+describe("sanitizeSettings", () => {
+  it("sin ajustes guardados usa los de fábrica", () => {
+    expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
+  });
+  it("completa campos que faltan", () => {
+    expect(sanitizeSettings({ maxPages: 10 })).toEqual({ ...DEFAULT_SETTINGS, maxPages: 10 });
+  });
+  it("sin ningún límite restaura los límites de fábrica y conserva el resto", () => {
+    const r = sanitizeSettings({ maxPages: null, maxBytes: null, template: "X_{n}" });
+    expect(r.maxPages).toBe(DEFAULT_SETTINGS.maxPages);
+    expect(r.maxBytes).toBe(DEFAULT_SETTINGS.maxBytes);
+    expect(r.template).toBe("X_{n}");
+  });
+  it("respeta un solo límite de peso", () => {
+    expect(sanitizeSettings({ maxPages: null, maxBytes: 5_242_880 })).toMatchObject({ maxPages: null, maxBytes: 5_242_880 });
+  });
+});
+
+describe("applySettingsEdit", () => {
+  it("acepta ediciones válidas", () => {
+    const next = { ...base, maxPages: 40 };
+    expect(applySettingsEdit(base, next)).toBe(next);
+  });
+  it("vaciar el único límite conserva el anterior y aplica el resto de la edición", () => {
+    const r = applySettingsEdit(base, { ...base, maxPages: null, template: "Y_{n}" });
+    expect(r.maxPages).toBe(30);
+    expect(r.template).toBe("Y_{n}");
+  });
+  it("puede cambiar de un límite a otro", () => {
+    const next = { ...base, maxPages: null, maxBytes: 1_048_576 };
+    expect(applySettingsEdit(base, next)).toBe(next);
+  });
+  it("si el anterior tampoco era válido, vuelve a los de fábrica", () => {
+    const bad = { ...base, maxPages: null, maxBytes: null };
+    const r = applySettingsEdit(bad, bad);
+    expect(hasLimit(r)).toBe(true);
+    expect(r.maxPages).toBe(DEFAULT_SETTINGS.maxPages);
+  });
+});
+
+describe("limitsFromText", () => {
+  it("ambos vacíos no es un cambio válido", () => {
+    expect(limitsFromText("", "  ")).toBeNull();
+  });
+  it("convierte MB a bytes y vacío a null", () => {
+    expect(limitsFromText("", "5")).toEqual({ maxPages: null, maxBytes: 5_242_880 });
+    expect(limitsFromText("40", "")).toEqual({ maxPages: 40, maxBytes: null });
+  });
+  it("sanea valores no numéricos o menores que 1", () => {
+    expect(limitsFromText("abc", "")).toEqual({ maxPages: 1, maxBytes: null });
+    expect(limitsFromText("0", "")).toEqual({ maxPages: 1, maxBytes: null });
+  });
+});

@@ -13,7 +13,7 @@ import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
 import { canStart } from "./lots";
 import { lotsLabel, startLabel } from "./labels";
-import type { Batch } from "./hooks";
+import { useTemplateCheck, type Batch } from "./hooks";
 import type { Settings } from "./types";
 
 /** Archivos o carpetas soltados sobre la ventana (requiere ventana Tauri). */
@@ -51,12 +51,13 @@ function useDropTarget(onPaths: (p: string[]) => void) {
 }
 
 /** Motivo textual por el que Unir está desactivado, o null si puede iniciar. */
-function blockedReason(batch: Batch, settings: Settings): string | null {
+function blockedReason(batch: Batch, settings: Settings, templateError: string | null): string | null {
   const lots = batch.plan?.lots.length ?? 0;
   if (batch.previewing) return "Analizando…";
   if (!batch.ready) return "Calculando lotes…";
   if (lots === 0) return "No hay documentos para unir";
   if (!settings.destination) return "Elige una carpeta en «Guardar en»";
+  if (templateError) return `Nombre del lote: ${templateError}`;
   return null;
 }
 
@@ -65,9 +66,14 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
   const [runKey, setRunKey] = useState(0);
   const over = useDropTarget(batch.addPaths);
   const lots = plan?.lots.length ?? 0;
+  const templateError = useTemplateCheck(settings.template, settings.conflict === "overwrite");
   const can =
-    canStart({ phase, previewing: batch.previewing, planPending: !batch.ready, lotsCount: lots }) && !!settings.destination;
-  const reason = blockedReason(batch, settings);
+    canStart({ phase, previewing: batch.previewing, planPending: !batch.ready, lotsCount: lots }) &&
+    !!settings.destination &&
+    !templateError;
+  const reason = blockedReason(batch, settings, templateError);
+  // Las reglas siempre se pueden corregir, aunque no haya plan (p. ej. por límites inválidos).
+  const showRules = phase === "idle" && (batch.paths.length > 0 || !!batch.error);
   const analyzing = phase === "idle" && docs.length === 0 && batch.paths.length > 0 && !batch.error;
 
   const start = () => {
@@ -99,11 +105,15 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
           Analizando…
         </p>
       )}
-      {phase === "idle" && plan && (
+      {showRules && (
         <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
           <div className="flex min-w-0 flex-col gap-4">
-            <PlanChart plan={plan} maxPages={settings.maxPages} />
-            <LotList docs={docs} plan={plan} maxPages={settings.maxPages} onRemove={batch.removePath} />
+            {plan && (
+              <>
+                <PlanChart plan={plan} maxPages={settings.maxPages} />
+                <LotList docs={docs} plan={plan} maxPages={settings.maxPages} onRemove={batch.removePath} />
+              </>
+            )}
           </div>
           <RulesPanel s={settings} onChange={onSettings} disabled={false} />
         </div>

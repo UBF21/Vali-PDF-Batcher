@@ -10,6 +10,7 @@ export const api = {
   planLots: (docs: DocInfo[], config: PlanConfig, order: OrderKey, descending: boolean) =>
     invoke<OrderedPlan>("plan_lots", { docs, config, order, descending }),
   startMerge: (request: MergeRequest) => invoke<void>("start_merge", { request }),
+  checkTemplate: (template: string, overwrite: boolean) => invoke<void>("check_template", { template, overwrite }),
   cancelMerge: () => invoke<void>("cancel_merge"),
   exportText: (path: string, content: string) => invoke<void>("export_text", { path, content }),
   openPath: (path: string) => invoke<void>("open_path", { path }),

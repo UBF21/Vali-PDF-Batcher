@@ -4,6 +4,28 @@ import { api, onFinished, onProgress } from "./api";
 import { buildMergeRequest, canStart } from "./lots";
 import type { DocInfo, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
+/** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
+export function useTemplateCheck(template: string, overwrite: boolean): string | null {
+  const key = `${overwrite ? "1" : "0"}|${template}`;
+  const [result, setResult] = useState<{ key: string; error: string | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const timer = setTimeout(() => {
+      api
+        .checkTemplate(template, overwrite)
+        .then(() => alive && setResult({ key, error: null }))
+        // Fuera de la ventana Tauri no hay backend: no se bloquea nada.
+        .catch((e) => alive && setResult({ key, error: typeof e === "string" ? e : null }));
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [key, template, overwrite]);
+  // Un resultado de una plantilla anterior no cuenta: mientras se valida no se bloquea ni se muestra nada.
+  return result?.key === key ? result.error : null;
+}
+
 export type Phase = "idle" | "running" | "finished";
 interface Analysis {
   paths: string[];

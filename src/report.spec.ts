@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bannerState, buildReportRows, clampPct } from "./report";
+import { bannerState, buildReportRows, clampPct, firstFailure } from "./report";
 import type { Finished } from "./types";
 
 const finished: Finished = {
@@ -36,8 +36,31 @@ describe("bannerState", () => {
   it("todo sellado es éxito", () => {
     expect(bannerState({ ...finished, results: [finished.results[0]] })).toBe("success");
   });
+  it("si fallan todos los lotes es error, no aviso", () => {
+    expect(bannerState({ ...finished, results: [finished.results[1]] })).toBe("error");
+  });
+  it("fallidos y omitidos sin ninguno sellado es error", () => {
+    const skipped = { n: 3, file: null, pages: 1, bytes: 0, status: "skipped" as const, error: null };
+    expect(bannerState({ ...finished, results: [skipped, finished.results[1]] })).toBe("error");
+  });
+  it("cancelado conserva su prioridad aunque todo lo hecho haya fallado", () => {
+    expect(bannerState({ results: [finished.results[1]], cancelled: true, error: null })).toBe("cancelled");
+  });
   it("sin lotes y sin error no es éxito", () => {
     expect(bannerState({ results: [], cancelled: false, error: null })).toBe("empty");
+  });
+});
+
+describe("firstFailure", () => {
+  it("devuelve el motivo del primer lote fallido", () => {
+    expect(firstFailure(finished)).toBe("Lote 2: PDF dañado");
+  });
+  it("es null si nada falló", () => {
+    expect(firstFailure({ ...finished, results: [finished.results[0]] })).toBeNull();
+  });
+  it("no deja un motivo vacío", () => {
+    const r = { ...finished.results[1], error: null };
+    expect(firstFailure({ ...finished, results: [r] })).toBe("Lote 2: sin detalle");
   });
 });
 
