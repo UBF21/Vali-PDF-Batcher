@@ -1,0 +1,104 @@
+export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "zeroPages";
+export type OrderKey = "natural" | "name" | "modified" | "size" | "pages";
+export type Layout = "flat" | "subfolder";
+export type Conflict = "rename" | "skip" | "overwrite";
+
+export interface DocInfo {
+  path: string;
+  name: string;
+  size: number;
+  pages: number | null;
+  status: DocStatus;
+  modified: number;
+}
+export interface PlanConfig {
+  maxPages: number | null;
+  maxBytes: number | null;
+  slackPercent: number;
+}
+export interface Lot {
+  n: number;
+  docs: number[];
+  pages: number;
+  estBytes: number;
+  exceeds: boolean;
+}
+export interface PlanStats {
+  lots: number;
+  pages: number;
+  fill: number;
+  estBytes: number;
+  low: number;
+  exceeds: number;
+}
+export interface Plan {
+  lots: Lot[];
+  pending: number[];
+  stats: PlanStats;
+}
+export interface OrderedPlan {
+  docs: DocInfo[];
+  plan: Plan;
+}
+export interface MergeInput {
+  path: string;
+  password: string | null;
+  pages: number;
+}
+export interface LotJob {
+  n: number;
+  inputs: MergeInput[];
+  first: string;
+  last: string;
+}
+export interface MergeRequest {
+  lots: LotJob[];
+  dest: string;
+  template: string;
+  layout: Layout;
+  conflict: Conflict;
+}
+export interface Progress {
+  phase: string;
+  lot: number;
+  lotsTotal: number;
+  pdfsDone: number;
+  pagesDone: number;
+  lotsSealed: number;
+  pct: number;
+}
+export type LotStatus = "sealed" | "skipped" | "failed";
+export interface LotResult {
+  n: number;
+  file: string | null;
+  pages: number;
+  bytes: number;
+  status: LotStatus;
+  error: string | null;
+}
+export interface Finished {
+  results: LotResult[];
+  cancelled: boolean;
+}
+export interface Settings {
+  maxPages: number | null;
+  maxBytes: number | null;
+  slackPercent: number;
+  order: OrderKey;
+  descending: boolean;
+  layout: Layout;
+  conflict: Conflict;
+  template: string;
+  destination: string;
+}
+export const DEFAULT_SETTINGS: Settings = {
+  maxPages: 50,
+  maxBytes: null,
+  slackPercent: 5,
+  order: "natural",
+  descending: false,
+  layout: "flat",
+  conflict: "rename",
+  template: "Lote_{n:3}_p{paginas}",
+  destination: "",
+};
