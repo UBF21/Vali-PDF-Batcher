@@ -45,8 +45,16 @@ impl QpdfMerger {
 
 impl PdfMerger for QpdfMerger {
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
-        let out = Command::new(&self.exe)
-            .args(build_args(inputs, output))
+        let mut cmd = Command::new(&self.exe);
+        cmd.args(build_args(inputs, output));
+        // qpdf es un exe de consola: sin esta marca, cada unión abriría una ventana en builds
+        // con windows_subsystem = "windows". 0x0800_0000 = CREATE_NO_WINDOW.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd
             .output()
             // El error de E/S del sistema no incluye los argumentos, pero se redacta igualmente.
             .map_err(|e| EngineError::Io(redact(&format!("no se pudo ejecutar qpdf: {e}"), inputs)))?;
@@ -91,6 +99,7 @@ mod tests {
         let text = "qpdf: b.pdf: invalid argument --password=s3cr3t-largo; clave s3cr3t sola";
         let r = redact(text, &inputs);
         assert!(!r.contains("s3cr3t"), "quedó rastro: {r}");
+        assert!(!r.contains("largo"), "quedó rastro de la contraseña larga: {r}");
         assert!(r.contains("b.pdf"));
     }
 

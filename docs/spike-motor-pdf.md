@@ -38,6 +38,12 @@ Después ejecutar `cargo check` y la prueba real:
 VALI_CORPUS="C:/ruta/corpus" cargo test --manifest-path src-tauri/Cargo.toml --test engine_real -- --ignored --nocapture
 ```
 
+Notas de revisión (todas **por verificar**; son afirmaciones del revisor que no se pudieron probar sin los binarios):
+
+- (a) **por verificar**: las DLL de runtime de qpdf que van junto a `qpdf.exe` también deben empaquetarse (no basta `externalBin`); si no, el sidecar instalado puede no arrancar.
+- (b) **por verificar**: en Tauri 2, `"resources": ["resources/pdfium.dll"]` puede conservar la ruta relativa bajo `$RESOURCE`. Usar la forma de mapa `{"resources/pdfium.dll": "pdfium.dll"}` o pasar `resource_dir.join("resources")` a `PdfiumReader::new`; comprobarlo tras el primer `tauri build`.
+- (c) **por verificar**: `build_args` pone todas las rutas en una sola línea de comandos (límite de Windows ~32 767 caracteres). Un lote tiene como máximo P documentos, así que el riesgo es bajo con P=50, pero el spike debe probar `@argsfile` para listas largas y para mantener las contraseñas fuera de la línea de comandos.
+
 Nota: PDFium da `PasswordError` tanto para "necesita contraseña" como para "incorrecta". `analyze` (Task 9) debe abrir primero sin contraseña: `PasswordError` => `NeedsPassword`; con contraseña dada y `PasswordError` => `WrongPassword` (se valida en G3).
 
 ## Contraseñas: línea de comandos frente a `--password-file`
