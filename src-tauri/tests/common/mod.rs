@@ -156,11 +156,11 @@ pub fn build_pdf(spec: &Spec) -> Vec<u8> {
         ),
         (3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into()),
     ];
-    for i in 0..n {
-        let annots = if extra_page_entries[i].is_empty() {
+    for (i, entries) in extra_page_entries.iter().enumerate() {
+        let annots = if entries.is_empty() {
             String::new()
         } else {
-            format!(" /Annots [{}]", extra_page_entries[i].join(" "))
+            format!(" /Annots [{}]", entries.join(" "))
         };
         all.push((
             page_id(i),

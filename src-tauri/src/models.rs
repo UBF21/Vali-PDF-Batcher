@@ -31,6 +31,10 @@ pub struct PlanConfig {
     pub slack_percent: u8,
 }
 
+/// Un millón de páginas por lote y 1 PiB: muy por encima de cualquier uso real y lejos de desbordar.
+pub const MAX_PAGES_LIMIT: u32 = 1_000_000;
+pub const MAX_BYTES_LIMIT: u64 = 1 << 50;
+
 impl PlanConfig {
     pub fn validate(&self) -> Result<(), String> {
         if self.max_pages.is_none() && self.max_bytes.is_none() {
@@ -38,6 +42,13 @@ impl PlanConfig {
         }
         if self.max_pages == Some(0) || self.max_bytes == Some(0) {
             return Err("Los límites deben ser mayores que cero.".into());
+        }
+        // Topes que evitan desbordar las sumas del plan (u32 de páginas, u64 de bytes ×100).
+        if self.max_pages.is_some_and(|p| p > MAX_PAGES_LIMIT) {
+            return Err(format!("El límite de páginas no puede superar {MAX_PAGES_LIMIT}."));
+        }
+        if self.max_bytes.is_some_and(|b| b > MAX_BYTES_LIMIT) {
+            return Err("El límite de peso es demasiado grande.".into());
         }
         if self.slack_percent > 50 {
             return Err("La holgura de peso no puede superar el 50 %.".into());

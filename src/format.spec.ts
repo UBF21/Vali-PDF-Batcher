@@ -13,6 +13,23 @@ describe("toCsv", () => {
   it("conserva separadores y saltos de línea dentro de una celda", () => {
     expect(toCsv([["a;b\nc"]])).toBe('"a;b\nc"');
   });
+
+  it.each(["=HYPERLINK(\"http://x\")", "+1+1", "-2+3", "@SUMA(A1)", "\tcmd", "\r=1"])(
+    "neutraliza la celda que Excel evaluaría como fórmula: %j",
+    (cell) => {
+      const out = toCsv([[cell]]);
+      expect(out.startsWith("\"'")).toBe(true);
+      expect(out).toContain(cell.replace(/"/g, '""'));
+    },
+  );
+
+  it("no altera celdas normales ni números", () => {
+    expect(toCsv([["informe-03.pdf", "12", "Sellado", ""]])).toBe('"informe-03.pdf";"12";"Sellado";""');
+  });
+
+  it("neutraliza solo el principio de la celda, no un signo en medio", () => {
+    expect(toCsv([["a=b", "x-y", "mail@dominio"]])).toBe('"a=b";"x-y";"mail@dominio"');
+  });
 });
 
 describe("formatBytes", () => {

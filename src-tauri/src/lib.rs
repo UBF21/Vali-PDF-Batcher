@@ -146,6 +146,31 @@ fn check_dest(dest: &Path) -> Result<(), String> {
     if !dest.is_absolute() {
         return Err("La carpeta de destino debe ser una ruta completa.".into());
     }
+    // Recursos de red y rutas de dispositivo (`\\srv\x`, `//srv/x`, `\\.\`, `\\?\UNC\`) quedan fuera:
+    // solo carpetas locales (spec §14). `\\?\C:\...` es una ruta local con prefijo verbatim.
+    let text = dest.to_string_lossy();
+    let verbatim_local = text.strip_prefix(r"\\?\").is_some_and(|rest| !rest.to_ascii_uppercase().starts_with("UNC\\"));
+    if (text.starts_with("\\\\") || text.starts_with("//")) && !verbatim_local {
+        return Err("Solo se puede guardar en una carpeta local.".into());
+    }
+    Ok(())
+}
+
+/// Valida la petición completa antes de lanzar el hilo: el frontend no es de fiar para rutas ni recuentos.
+fn check_request(req: &MergeRequest) -> Result<(), String> {
+    check_dest(&req.dest)?;
+    if req.lots.is_empty() || req.lots.iter().any(|l| l.inputs.is_empty()) {
+        return Err("No hay lotes que unir.".into());
+    }
+    for input in req.lots.iter().flat_map(|l| l.inputs.iter()) {
+        // Una ruta relativa que empiece por «-» o «@» qpdf la leería como opción o archivo de argumentos.
+        if !input.path.is_absolute() {
+            return Err("Los documentos deben indicarse con su ruta completa.".into());
+        }
+        if !input.path.is_file() {
+            return Err(format!("El documento ya no está: {}", input.path.display()));
+        }
+    }
     Ok(())
 }
 
@@ -179,7 +204,7 @@ fn check_template(template: String, overwrite: bool) -> Result<(), String> {
 
 #[tauri::command]
 fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, request: MergeRequest) -> Result<(), String> {
-    check_dest(&request.dest)?;
+    check_request(&request)?;
     naming::validate_template(&request.template, request.conflict == merge::Conflict::Overwrite)?;
     let set = engines.get()?;
     check_qpdf(&set.qpdf)?;
@@ -240,7 +265,9 @@ fn check_open_path(path: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     let dir = check_open_path(&path)?;
-    std::process::Command::new("explorer").arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+    // Ruta absoluta: «explorer» a secas se buscaría primero en la carpeta de la app.
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    std::process::Command::new(Path::new(&root).join("explorer.exe")).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
@@ -262,6 +289,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Runner::default())
         .setup(|app| {
+            // Contraseñas en claro de una ejecución anterior que murió a mitad de una unión.
+            engine::qpdf::ArgsFile::remove_orphans(&std::env::temp_dir(), std::time::Duration::from_secs(3600));
             // Si faltan los motores la app arranca igual; los comandos devuelven el error.
             let engines = build_engines(app.handle());
             if let Err(e) = &engines {
@@ -309,6 +338,66 @@ mod tests {
         assert!(f.results.is_empty());
         assert!(!f.cancelled);
         assert!(f.error.is_some());
+    }
+
+    fn existing_pdf(dir: &Path, name: &str) -> PathBuf {
+        let p = dir.join(name);
+        fs::write(&p, b"%PDF-1.4").unwrap();
+        p
+    }
+
+    fn valid_request(t: &Path) -> MergeRequest {
+        let mut r = request(&t.join("salida"));
+        r.lots[0].inputs[0].path = existing_pdf(t, "a.pdf");
+        r
+    }
+
+    #[test]
+    fn check_request_accepts_a_valid_request() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(check_request(&valid_request(t.path())), Ok(()));
+    }
+
+    #[test]
+    fn check_request_rejects_network_and_device_destinations() {
+        let t = tempfile::tempdir().unwrap();
+        for bad in [r"\\srv\comparte\x", "//srv/comparte/x", r"\\.\C:\x", r"\\?\UNC\srv\comparte\x"] {
+            let mut r = valid_request(t.path());
+            r.dest = PathBuf::from(bad);
+            assert!(check_request(&r).is_err(), "debería rechazar {bad}");
+        }
+        // Una ruta local con prefijo verbatim sí es local.
+        let mut r = valid_request(t.path());
+        r.dest = PathBuf::from(format!(r"\\?\{}", t.path().join("salida").display()));
+        assert_eq!(check_request(&r), Ok(()));
+    }
+
+    #[test]
+    fn check_request_rejects_a_request_without_lots() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.lots.clear();
+        assert!(check_request(&r).is_err());
+        let mut r = valid_request(t.path());
+        r.lots[0].inputs.clear();
+        assert!(check_request(&r).is_err());
+    }
+
+    #[test]
+    fn check_request_requires_absolute_existing_inputs() {
+        let t = tempfile::tempdir().unwrap();
+        // Relativa (y, de empezar por «-», qpdf la leería como opción).
+        let mut r = valid_request(t.path());
+        r.lots[0].inputs[0].path = PathBuf::from("-x.pdf");
+        assert!(check_request(&r).is_err());
+        // Absoluta pero inexistente.
+        let mut r = valid_request(t.path());
+        r.lots[0].inputs[0].path = t.path().join("no-esta.pdf");
+        assert!(check_request(&r).is_err());
+        // Una carpeta no es un PDF.
+        let mut r = valid_request(t.path());
+        r.lots[0].inputs[0].path = t.path().to_path_buf();
+        assert!(check_request(&r).is_err());
     }
 
     #[test]

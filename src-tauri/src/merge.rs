@@ -1,6 +1,7 @@
 use crate::engine::{MergeInput, PdfMerger};
 use crate::naming::{self, NameVars};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -93,6 +94,7 @@ fn seal_one(
     req: &MergeRequest,
     merger: &dyn PdfMerger,
     now: &chrono::DateTime<chrono::Local>,
+    sealed_now: &mut HashSet<PathBuf>,
 ) -> LotResult {
     let pages: u32 = job.inputs.iter().map(|i| i.pages).sum();
     let est: u64 = job
@@ -120,11 +122,11 @@ fn seal_one(
         Layout::Flat => req.dest.clone(),
         Layout::Subfolder => req.dest.join(&base),
     };
-    if let Err(e) = fs::create_dir_all(&folder) {
-        return fail(e.to_string());
-    }
     let mut target = folder.join(format!("{base}.pdf"));
-    if target.exists() {
+    if sealed_now.contains(&target) {
+        // Lo escribió esta misma corrida (p. ej. plantilla sin {n}): nunca se omite ni se pisa.
+        target = unique_path(&target);
+    } else if target.exists() {
         match req.conflict {
             Conflict::Rename => target = unique_path(&target),
             Conflict::Skip => {
@@ -132,6 +134,11 @@ fn seal_one(
             }
             Conflict::Overwrite => {}
         }
+    }
+    // La carpeta se crea ya decidido el conflicto, y si el lote falla y la creamos nosotros se retira.
+    let created_folder = !folder.exists();
+    if let Err(e) = fs::create_dir_all(&folder) {
+        return fail(e.to_string());
     }
     let part = PathBuf::from(format!("{}.part", target.display()));
     let written = merger.merge(&job.inputs, &part);
@@ -144,16 +151,18 @@ fn seal_one(
         Err(e) => Err(e.to_string()),
     };
     match outcome {
-        Ok(()) => LotResult {
-            n: job.n,
-            file: target.file_name().map(|f| f.to_string_lossy().into_owned()),
-            pages,
-            bytes: fs::metadata(&target).map(|m| m.len()).unwrap_or(0),
-            status: LotStatus::Sealed,
-            error: None,
-        },
+        Ok(()) => {
+            let file = target.file_name().map(|f| f.to_string_lossy().into_owned());
+            let bytes = fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+            sealed_now.insert(target);
+            LotResult { n: job.n, file, pages, bytes, status: LotStatus::Sealed, error: None }
+        }
         Err(msg) => {
             let _ = fs::remove_file(&part);
+            if created_folder {
+                // Solo borra si está vacía; no toca nada que no sea nuestro.
+                let _ = fs::remove_dir(&folder);
+            }
             fail(msg)
         }
     }
@@ -179,13 +188,15 @@ pub fn run_merge_at(
     let total = req.lots.len() as u32;
     let all_pages: u32 = req.lots.iter().flat_map(|l| l.inputs.iter()).map(|i| i.pages).sum();
     let mut results = Vec::new();
+    // Archivos sellados por esta corrida: un lote posterior no los trata como «ya existentes».
+    let mut sealed_now: HashSet<PathBuf> = HashSet::new();
     let (mut pdfs_done, mut pages_done, mut sealed) = (0u32, 0u32, 0u32);
 
     for job in &req.lots {
         if cancel.load(Ordering::SeqCst) {
             break;
         }
-        let r = seal_one(job, total, req, merger, &now);
+        let r = seal_one(job, total, req, merger, &now, &mut sealed_now);
         if r.status == LotStatus::Sealed {
             sealed += 1;
         }
@@ -361,6 +372,42 @@ mod tests {
         let res = run_merge_at(&r, &FakeMerger, &AtomicBool::new(false), &mut |_| {}, now);
         assert_eq!(res[0].file.as_deref(), Some("L1_2026-12-08_09-05.pdf"));
         assert_eq!(res[1].file.as_deref(), Some("L2_2026-12-08_09-05.pdf"));
+    }
+
+    #[test]
+    fn skip_only_skips_files_that_existed_before_the_run() {
+        // Sin {n} en la plantilla los lotes 2.. caen en el mismo nombre que el 1.º, recién escrito
+        // por esta corrida: no son «ya existentes», deben conservarse con sufijo.
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3]), job(2, &[4]), job(3, &[5])], Layout::Flat, Conflict::Skip);
+        r.template = "Union".into();
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(res.iter().all(|l| l.status == LotStatus::Sealed), "{res:?}");
+        let mut names: Vec<String> = fs::read_dir(t.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, vec!["Union (2).pdf", "Union (3).pdf", "Union.pdf"]);
+    }
+
+    #[test]
+    fn overwrite_never_replaces_a_lot_sealed_by_the_same_run() {
+        let t = tempdir().unwrap();
+        fs::write(t.path().join("Union.pdf"), b"viejo").unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Overwrite);
+        r.template = "Union".into();
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(res.iter().all(|l| l.status == LotStatus::Sealed), "{res:?}");
+        // El preexistente se sobrescribe una vez (lote 1); el lote 2 no pisa al 1.
+        assert_eq!(fs::read_to_string(t.path().join("Union.pdf")).unwrap(), "%PDF-1.7 fake 3");
+        assert_eq!(fs::read_to_string(t.path().join("Union (2).pdf")).unwrap(), "%PDF-1.7 fake 4");
+    }
+
+    #[test]
+    fn a_failed_or_skipped_lot_leaves_no_empty_subfolder() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Subfolder, Conflict::Rename);
+        let (res, _) = run(&r, &Failing, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "quedó una carpeta vacía");
     }
 
     #[test]

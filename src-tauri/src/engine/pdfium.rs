@@ -38,7 +38,9 @@ impl PdfiumReader {
         thread::Builder::new()
             .name("pdfium".into())
             .spawn(move || {
-                let bindings = match Pdfium::bind_to_library(lib).or_else(|_| Pdfium::bind_to_system_library()) {
+                // Solo la pdfium.dll que empaqueta la app: sin alternativa a una del sistema o del PATH,
+                // que cargaría una DLL ajena sin avisar.
+                let bindings = match Pdfium::bind_to_library(lib) {
                     Ok(b) => b,
                     Err(e) => {
                         let _ = ready_tx.send(Err(format!("No se pudo cargar pdfium.dll: {e:?}")));
@@ -87,8 +89,9 @@ mod tests {
     #[test]
     fn new_fails_cleanly_when_the_library_is_missing() {
         let dir = tempfile::tempdir().unwrap();
-        // Sin pdfium.dll en el directorio (ni en el sistema) debe devolver Err, no entrar en pánico.
-        // Si la máquina tuviera una pdfium del sistema, el constructor tendría éxito; ambos son válidos.
-        let _ = PdfiumReader::new(dir.path());
+        // Sin pdfium.dll en el directorio indicado debe devolver Err (no entrar en pánico) aunque haya
+        // otra pdfium.dll junto al ejecutable o en el PATH: la app solo usa la que empaqueta.
+        let err = PdfiumReader::new(dir.path()).err().expect("no debe cargar una pdfium ajena");
+        assert!(err.contains("pdfium.dll"), "{err}");
     }
 }

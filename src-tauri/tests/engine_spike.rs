@@ -318,6 +318,40 @@ fn passwords_are_not_visible_in_the_process_command_line() {
     assert!(fs::read_to_string(file.path()).unwrap().contains("--password=S3cr3t"));
 }
 
+// ----------------------------------------------------------------------------------- Verificación
+
+#[test]
+fn merge_reports_the_pages_really_written_not_the_declared_ones() {
+    let e = require_engines!();
+    let t = tempfile::tempdir().unwrap();
+    let a = write_pdf(t.path(), "a.pdf", 2);
+    let b = write_pdf(t.path(), "b.pdf", 1);
+    let out = t.path().join("out.pdf");
+    // La interfaz declara 99 páginas para `a`, pero tiene 2: el motor debe contar el archivo escrito.
+    assert_eq!(e.merger().merge(&[input(&a, 99), input(&b, 1)], &out).unwrap(), 3);
+}
+
+#[test]
+fn a_lot_with_wrong_declared_pages_fails_instead_of_being_sealed_with_false_numbers() {
+    use std::sync::atomic::AtomicBool;
+    use vali_pdf_batcher_lib::merge::{run_merge, Conflict, Layout, LotJob, LotStatus, MergeRequest};
+    let e = require_engines!();
+    let t = tempfile::tempdir().unwrap();
+    let a = write_pdf(t.path(), "a.pdf", 2);
+    let dest = t.path().join("salida");
+    let req = MergeRequest {
+        lots: vec![LotJob { n: 1, inputs: vec![input(&a, 7)], first: "a.pdf".into(), last: "a.pdf".into() }],
+        dest: dest.clone(),
+        template: "Lote_{n:3}_p{paginas}".into(),
+        layout: Layout::Flat,
+        conflict: Conflict::Rename,
+    };
+    let res = run_merge(&req, &e.merger(), &AtomicBool::new(false), &mut |_| {});
+    assert_eq!(res[0].status, LotStatus::Failed, "{res:?}");
+    assert!(res[0].error.as_deref().is_some_and(|m| m.contains('7') && m.contains('2')), "{res:?}");
+    assert!(fs::read_dir(&dest).map(|d| d.count()).unwrap_or(0) == 0, "no debe quedar ningún archivo (ni .part)");
+}
+
 // ----------------------------------------------------------------------------------- Errores
 
 #[test]

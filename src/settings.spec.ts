@@ -60,8 +60,21 @@ describe("limitsFromText", () => {
     expect(limitsFromText("", "5")).toEqual({ maxPages: null, maxBytes: 5_242_880 });
     expect(limitsFromText("40", "")).toEqual({ maxPages: 40, maxBytes: null });
   });
-  it("sanea valores no numéricos o menores que 1", () => {
-    expect(limitsFromText("abc", "")).toEqual({ maxPages: 1, maxBytes: null });
+  it("un valor menor que 1 sube a 1 y los decimales de páginas se truncan", () => {
     expect(limitsFromText("0", "")).toEqual({ maxPages: 1, maxBytes: null });
+    expect(limitsFromText("12,7", "")).toEqual({ maxPages: 12, maxBytes: null });
+  });
+  it("un texto que no es un número rechaza la edición en vez de aplicar 1", () => {
+    expect(limitsFromText("abc", "")).toBeNull();
+    expect(limitsFromText("40", "mucho")).toBeNull();
+    expect(limitsFromText("1e999", "")).toBeNull();
+  });
+  it("acepta coma o punto decimal en los MB", () => {
+    expect(limitsFromText("", "2,5")).toEqual({ maxPages: null, maxBytes: 2_621_440 });
+    expect(limitsFromText("", "2.5")).toEqual({ maxPages: null, maxBytes: 2_621_440 });
+  });
+  it("limita los valores enormes a lo que acepta el motor", () => {
+    expect(limitsFromText("99999999", "")).toEqual({ maxPages: 1_000_000, maxBytes: null });
+    expect(limitsFromText("", "99999999999")?.maxBytes).toBe(1_000_000 * 1048576);
   });
 });

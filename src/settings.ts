@@ -16,13 +16,33 @@ export function applySettingsEdit(prev: Settings, next: Settings): Settings {
   return { ...next, maxPages: keep.maxPages, maxBytes: keep.maxBytes };
 }
 
-/** Entero >= 1 a partir del texto de un campo; vacío significa «sin límite». */
-export const parseLimit = (v: string): number | null => (v.trim() === "" ? null : Math.max(1, Math.floor(Number(v)) || 1));
+/** Topes que acepta el motor (src-tauri/src/models.rs: MAX_PAGES_LIMIT); MB equivalentes a MAX_BYTES_LIMIT, con margen. */
+export const MAX_PAGES = 1_000_000;
+export const MAX_MB = 1_000_000;
 
-/** Límites a partir de los textos de los campos (páginas y MB); null si ambos están vacíos. */
+/** Vacío = «sin límite» (null); texto que no es un número = undefined (edición inválida). */
+function parseNumber(v: string): number | null | undefined {
+  const t = v.trim().replace(",", ".");
+  if (t === "") return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** Entero >= 1 (y <= `max`) a partir del texto de un campo; vacío = sin límite; inválido = undefined. */
+export function parseLimit(v: string, max = MAX_PAGES): number | null | undefined {
+  const n = parseNumber(v);
+  return n == null ? n : Math.min(max, Math.max(1, Math.floor(n)));
+}
+
+/**
+ * Límites a partir de los textos de los campos (páginas y MB, con coma o punto decimal).
+ * null si ambos están vacíos o si alguno no es un número: la edición se rechaza, no se aplica 1 en silencio.
+ */
 export function limitsFromText(pages: string, mb: string): Pick<Settings, "maxPages" | "maxBytes"> | null {
   const maxPages = parseLimit(pages);
-  const m = parseLimit(mb);
+  const n = parseNumber(mb);
+  if (maxPages === undefined || n === undefined) return null;
+  const m = n === null ? null : Math.min(MAX_MB, Math.max(1, n));
   if (maxPages === null && m === null) return null;
-  return { maxPages, maxBytes: m === null ? null : m * 1048576 };
+  return { maxPages, maxBytes: m === null ? null : Math.round(m * 1048576) };
 }

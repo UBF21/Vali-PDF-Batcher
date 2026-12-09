@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub fn build_args(inputs: &[MergeInput], output: &Path) -> Vec<String> {
     let mut a: Vec<String> = vec!["--empty".into(), "--pages".into()];
@@ -77,6 +77,28 @@ impl ArgsFile {
         Ok(file)
     }
 
+    /// Borra los `vali-qpdf-*.args` que quedaron de una ejecución que murió sin correr `Drop` (corte de
+    /// luz, proceso terminado): contienen contraseñas en claro. Solo los más antiguos que `min_age`, para
+    /// no tocar los de otra instancia que esté uniendo ahora. Devuelve cuántos borró.
+    pub fn remove_orphans(dir: &Path, min_age: Duration) -> usize {
+        let Ok(entries) = fs::read_dir(dir) else { return 0 };
+        let now = SystemTime::now();
+        entries
+            .flatten()
+            .filter(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with("vali-qpdf-") && name.ends_with(".args")
+            })
+            .filter(|e| {
+                e.metadata()
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age >= min_age))
+            })
+            .filter(|e| fs::remove_file(e.path()).is_ok())
+            .count()
+    }
+
     pub fn for_merge(inputs: &[MergeInput], output: &Path) -> Result<Self, EngineError> {
         Self::create(&build_args(inputs, output))
     }
@@ -105,31 +127,50 @@ impl QpdfMerger {
     pub fn new(exe: PathBuf) -> Self {
         Self { exe }
     }
-}
 
-impl PdfMerger for QpdfMerger {
-    fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
-        // Si falla la preparación, el error no incluye contraseñas (no cita los argumentos).
-        let args_file = ArgsFile::for_merge(inputs, output)?;
+    fn command(&self) -> Command {
         let mut cmd = Command::new(&self.exe);
-        cmd.args(args_file.command_line());
-        // qpdf es un exe de consola: sin esta marca, cada unión abriría una ventana en builds
+        // qpdf es un exe de consola: sin esta marca, cada ejecución abriría una ventana en builds
         // con windows_subsystem = "windows". 0x0800_0000 = CREATE_NO_WINDOW.
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
+        cmd
+    }
+
+    /// Páginas que tiene de verdad el archivo escrito (la salida no va cifrada, no hace falta clave).
+    fn count_pages(&self, output: &Path) -> Result<u32, EngineError> {
+        let out = self
+            .command()
+            .arg("--show-npages")
+            .arg(output)
+            .output()
+            .map_err(|e| EngineError::Io(format!("no se pudo comprobar el resultado con qpdf: {e}")))?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        match (out.status.code(), text.trim().parse::<u32>()) {
+            (Some(0 | 3), Ok(n)) => Ok(n),
+            _ => Err(EngineError::Corrupt("el resultado no se pudo leer para comprobar sus páginas".into())),
+        }
+    }
+}
+
+impl PdfMerger for QpdfMerger {
+    fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
+        // Si falla la preparación, el error no incluye contraseñas (no cita los argumentos).
+        let args_file = ArgsFile::for_merge(inputs, output)?;
+        let mut cmd = self.command();
+        cmd.args(args_file.command_line());
         let out = cmd
             .output()
             // El error de E/S del sistema no incluye los argumentos, pero se redacta igualmente.
             .map_err(|e| EngineError::Io(redact(&format!("no se pudo ejecutar qpdf: {e}"), inputs)))?;
         // qpdf devuelve 0 = correcto, 3 = correcto con advertencias, 2 = error.
         match out.status.code() {
-            // OJO: el recuento devuelto es la SUMA DE PÁGINAS DE ENTRADA, no se lee del PDF de salida;
-            // la comprobación posterior en merge.rs todavía no verifica la salida de forma
-            // independiente (prevista para un hito posterior).
-            Some(0) | Some(3) => Ok(inputs.iter().map(|i| i.pages).sum()),
+            // Se devuelven las páginas del archivo escrito, no las declaradas: así merge.rs detecta un
+            // original que cambió o un recuento erróneo enviado por la interfaz.
+            Some(0) | Some(3) => self.count_pages(output),
             _ => {
                 let raw = format!(
                     "{} {}",
@@ -197,6 +238,26 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "--empty\ncon espacio ñ.pdf\n--password=a b\"c'#\n");
         drop(file);
         assert!(!path.exists(), "el archivo de argumentos debe borrarse");
+    }
+
+    #[test]
+    fn remove_orphans_deletes_only_old_args_files_of_ours() {
+        use std::time::Duration;
+        let dir = tempfile::tempdir().unwrap();
+        let old = SystemTime::now() - Duration::from_secs(7200);
+        let make = |name: &str, mtime: SystemTime| {
+            let p = dir.path().join(name);
+            fs::write(&p, "--password=x\n").unwrap();
+            fs::File::options().write(true).open(&p).unwrap().set_modified(mtime).unwrap();
+            p
+        };
+        let orphan = make("vali-qpdf-1-2-3.args", old);
+        let recent = make("vali-qpdf-4-5-6.args", SystemTime::now()); // de otra instancia en curso
+        let foreign = make("otro.args", old); // no es nuestro
+        let foreign_pdf = make("vali-qpdf-1-2-3.pdf", old);
+        assert_eq!(ArgsFile::remove_orphans(dir.path(), Duration::from_secs(3600)), 1);
+        assert!(!orphan.exists());
+        assert!(recent.exists() && foreign.exists() && foreign_pdf.exists());
     }
 
     #[test]

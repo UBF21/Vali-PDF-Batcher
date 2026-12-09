@@ -34,10 +34,15 @@ export function firstFailure(f: Finished): string | null {
   return `Lote ${r.n}: ${r.error?.trim() || "sin detalle"}`;
 }
 
+const two = (n: number): string => String(n).padStart(2, "0");
+
+/** `Reporte_{fecha}_{hora}.csv` con la hora local (spec §8.1); en UTC saldría el día siguiente por la noche. */
+export const reportFileName = (d: Date): string =>
+  `Reporte_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}-${two(d.getMinutes())}.csv`;
+
 /** Pide dónde guardar y escribe el reporte. Devuelve false si se canceló. */
 export async function exportReport(f: Finished): Promise<boolean> {
-  const stamp = new Date().toISOString().slice(0, 10);
-  const path = await pickSavePath(`Reporte_${stamp}.csv`);
+  const path = await pickSavePath(reportFileName(new Date()));
   if (!path) return false;
   await api.exportText(path, toCsv(buildReportRows(f)));
   return true;

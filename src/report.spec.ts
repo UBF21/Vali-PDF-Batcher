@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { bannerState, buildReportRows, clampPct, firstFailure } from "./report";
+import { bannerState, buildReportRows, clampPct, firstFailure, reportFileName } from "./report";
 import type { Finished } from "./types";
+
+describe("reportFileName", () => {
+  it("usa la fecha y hora LOCALES (spec §8.1), no las UTC", () => {
+    // 23:30 hora local: en UTC-5 ya es el día siguiente, y no debe verse en el nombre.
+    expect(reportFileName(new Date(2026, 11, 8, 23, 30))).toBe("Reporte_2026-12-08_23-30.csv");
+  });
+  it("rellena con ceros", () => {
+    expect(reportFileName(new Date(2026, 0, 5, 7, 4))).toBe("Reporte_2026-01-05_07-04.csv");
+  });
+});
 
 const finished: Finished = {
   cancelled: false,

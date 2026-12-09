@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
@@ -10,7 +10,19 @@ pub fn is_pdf(path: &Path) -> bool {
     buf[..n].windows(5).any(|w| w == b"%PDF-")
 }
 
-fn walk(dir: &Path, out: &mut BTreeSet<String>) {
+/// Clave para detectar el mismo archivo: en Windows las rutas no distinguen mayúsculas y aceptan `/` y `\`.
+fn dedup_key(path: &str) -> String {
+    if cfg!(windows) {
+        path.replace('/', "\\").to_lowercase()
+    } else {
+        path.to_string()
+    }
+}
+
+/// Clave normalizada -> ruta tal como se recibió (gana la primera vez que aparece).
+type Found = BTreeMap<String, String>;
+
+fn walk(dir: &Path, out: &mut Found) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for e in entries.flatten() {
         let p = e.path();
@@ -18,7 +30,8 @@ fn walk(dir: &Path, out: &mut BTreeSet<String>) {
         match e.file_type() {
             Ok(t) if t.is_dir() => walk(&p, out),
             Ok(t) if t.is_file() && is_pdf(&p) => {
-                out.insert(p.to_string_lossy().into_owned());
+                let s = p.to_string_lossy().into_owned();
+                out.entry(dedup_key(&s)).or_insert(s);
             }
             _ => {}
         }
@@ -26,16 +39,16 @@ fn walk(dir: &Path, out: &mut BTreeSet<String>) {
 }
 
 pub fn expand_paths(paths: &[String]) -> Vec<String> {
-    let mut out = BTreeSet::new();
+    let mut out = Found::new();
     for raw in paths {
         let p = Path::new(raw);
         if p.is_dir() {
             walk(p, &mut out);
         } else if p.is_file() && is_pdf(p) {
-            out.insert(raw.clone());
+            out.entry(dedup_key(raw)).or_insert_with(|| raw.clone());
         }
     }
-    out.into_iter().collect()
+    out.into_values().collect()
 }
 
 #[cfg(test)]
@@ -76,6 +89,17 @@ mod tests {
         assert_eq!(got.len(), 2);
         assert!(got.contains(&a));
         assert!(got.iter().any(|p| p.ends_with("b.pdf")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_same_file_with_another_case_or_separator_is_not_listed_twice() {
+        let t = tempdir().unwrap();
+        let a = write(t.path(), "Informe.PDF", b"%PDF-1.4");
+        let upper = a.to_uppercase();
+        let slashes = a.replace('\\', "/");
+        let got = expand_paths(&[a.clone(), upper, slashes]);
+        assert_eq!(got, vec![a], "el mismo archivo se añadió varias veces");
     }
 
     #[test]

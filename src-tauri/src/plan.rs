@@ -170,6 +170,19 @@ mod tests {
     }
 
     #[test]
+    fn absurd_limits_are_rejected_instead_of_overflowing() {
+        // Con u32::MAX, `acc.pages + pages` y `pages * 100` desbordan (pánico en debug, envuelve en release).
+        let docs = [doc(4_000_000_000, 1), doc(500_000_000, 1)];
+        let huge_pages = PlanConfig { max_pages: Some(u32::MAX), max_bytes: None, slack_percent: 5 };
+        assert!(plan_lots(&docs, &huge_pages).is_err());
+        let huge_bytes = PlanConfig { max_pages: None, max_bytes: Some(u64::MAX), slack_percent: 5 };
+        assert!(plan_lots(&docs, &huge_bytes).is_err());
+        // Límites grandes pero razonables siguen funcionando.
+        let big = PlanConfig { max_pages: Some(1_000_000), max_bytes: Some(1 << 40), slack_percent: 5 };
+        assert!(plan_lots(&[doc(10, 1)], &big).is_ok());
+    }
+
+    #[test]
     fn stats_report_fill_and_low_lots() {
         let docs: Vec<_> = [50, 20].iter().map(|p| doc(*p, 1)).collect();
         let s = plan_lots(&docs, &cfg(50)).unwrap().stats;

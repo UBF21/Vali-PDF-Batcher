@@ -1,0 +1,45 @@
+# Auditoría 2026-12-09 (M0/M1)
+
+Tres revisiones independientes de solo lectura (backend contra el spec, frontend contra el spec, seguridad) sobre la rama `feat/nucleo-m0-m1`. Cada hallazgo se contrastó con el código antes de actuar; los que se arreglaron lo hicieron con una prueba que **falló primero** (salvo donde se indica).
+
+## Arreglado
+
+| Hallazgo | Qué pasaba | Prueba |
+|---|---|---|
+| Verificación de páginas tautológica (backend #1) | `QpdfMerger` devolvía la suma de páginas declaradas: un PDF de 2 páginas se selló como `Lote_001_p7.pdf` con `pages: 7` en el reporte. | `engine_spike::merge_reports_the_pages_really_written…`, `a_lot_with_wrong_declared_pages_fails…` |
+| `Skip`/`Overwrite` entre lotes de la misma corrida (backend #2, #3) | Con una plantilla sin `{n}` (o nombres truncados que colisionan) el lote 2 se omitía (`Skip`) o pisaba al lote 1 (`Overwrite`). | `merge::skip_only_skips_files_that_existed_before_the_run`, `overwrite_never_replaces_a_lot_sealed_by_the_same_run` |
+| Carpeta vacía tras un lote fallido en subcarpetas (#13) | `create_dir_all` antes de resolver el conflicto. | `merge::a_failed_or_skipped_lot_leaves_no_empty_subfolder` |
+| Desbordes con límites enormes (#14) | `max_pages = u32::MAX` desbordaba en `plan.rs:56` (pánico en debug, envuelve en release). | `plan::absurd_limits_are_rejected_instead_of_overflowing` |
+| Duplicados por mayúsculas o `/` (#7) | El mismo PDF con otra capitalización o separador se unía dos veces. | `scan::the_same_file_with_another_case_or_separator…` |
+| Inyección de fórmulas en el CSV (seguridad M1) | Una celda que empieza por `= + - @` se evalúa en Excel aunque vaya entre comillas. | `format.spec.ts` (6 casos + 2 de no regresión) |
+| `pdfium.dll` ajena (seguridad M3) | Si faltaba la empaquetada, se cargaba una `pdfium.dll` del sistema o del PATH. | `pdfium::new_fails_cleanly…` (rojo comprobado dejando una DLL junto al ejecutable de pruebas) |
+| Destino UNC, lotes vacíos, orígenes relativos o inexistentes (seguridad M4, B1; backend #11) | `start_merge` solo exigía destino absoluto. | `lib::check_request_*` (4 pruebas) |
+| `@args` huérfanos con contraseñas (seguridad M2) | Si el proceso moría, el archivo quedaba en `%TEMP%`. | `qpdf::remove_orphans_deletes_only_old_args_files_of_ours` (se llama al arrancar) |
+| `explorer` sin ruta (seguridad B2) | Se buscaba primero en la carpeta de la app. | sin prueba (lanza un proceso); revisado en el código |
+| Límites mal escritos se aplicaban como 1 (frontend M1) | `parseLimit("abc")` y `"2,5"` daban 1; había una prueba que lo daba por bueno. | `settings.spec.ts` (4 casos) |
+| Nombre del reporte en UTC (frontend B1) | Por la noche en Lima salía la fecha del día siguiente; faltaba la hora (spec §8.1). | `report.spec.ts::reportFileName` |
+
+## Descartado tras contrastar
+
+- «qpdf recorta los espacios finales de la contraseña en el archivo `@`» (seguridad B4): **falso**, probado con qpdf 12.4.3 (una contraseña `" sp "` abre; recortada falla). Ya hay una prueba con espacios iniciales y finales.
+- «Pdfium sin timeout» (B5) y el `unsafe` de pdfium-render: riesgo inherente aceptado; no hay `unsafe` propio.
+
+## Pendiente (no arreglado)
+
+Con decisión tuya necesaria:
+
+- **Holgura de peso y «excede»** (backend #15): `plan.rs` marca «excede» con el límite *con holgura* (un documento de 9,6 MB con W = 10 MB y 5 % sale «excede»); el spec §4.1 dice `peso > W`. Es una interpretación, no la cambié.
+- **Contraste de `--faint`** (frontend M3): ≈ 3,2:1 en claro y ≈ 3,8:1 en oscuro como texto de 14 px; WCAG AA pide 4,5:1. Es un token de diseño, hay que elegir el color.
+
+Sin hacer (trabajo mayor, sin urgencia en M1):
+
+- **Tiempo límite de qpdf y cancelación a mitad de lote** (#4): hoy `cancel` solo se mira entre lotes y un PDF que cuelgue a qpdf deja la unión «en curso».
+- **Un pánico pierde los lotes ya sellados** (#5) y la **carrera entre `merge-finished` y un nuevo `start`** sin id de corrida (#6).
+- **Revalidar tamaño y fecha de los originales antes de unir** (spec §13); ahora al menos se comprueba que existan y que las páginas escritas coincidan.
+- **Errores de E/S se muestran como «dañado»** (#8), **rutas > 260 caracteres / hash en nombres largos** (#10), **zeroize de contraseñas** (#9, §6.5), **`unlock_pdf` y estados `duplicado`/`solo lectura`**, **ordenar por fecha de creación**, **`{carpeta}`**, evento `analyze-progress` (#12).
+- Frontend: salida del estado de error del análisis (A1; se recupera soltando otro archivo), cancelar que falla deja el botón en «Cancelando…» (A2), errores de `invoke` mostrados crudos (M2), re-análisis completo al quitar un archivo (M4), botón «Quitar» de 24 px y sin teclado (M5), «Dañado» en ámbar y línea del límite en la gráfica (B3, B5). No hay Testing Library, así que `useBatch`, `BatchView` y `RunPanel` siguen sin pruebas de componente.
+- TOCTOU y enlaces simbólicos en el destino (seguridad B3, requiere escritura previa en la carpeta elegida), dependencia `shadcn` en `dependencies` (B7).
+
+## Lo que esta auditoría no cubre
+
+No se abrió la aplicación en una ventana. G5 (antivirus) y la prueba con PDFs reales siguen pendientes (ver `docs/spike-motor-pdf.md` y `docs/verificacion-manual-m1.md`).
