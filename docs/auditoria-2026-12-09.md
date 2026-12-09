@@ -43,3 +43,19 @@ Sin hacer (trabajo mayor, sin urgencia en M1):
 ## Lo que esta auditoría no cubre
 
 No se abrió la aplicación en una ventana. G5 (antivirus) y la prueba con PDFs reales siguen pendientes (ver `docs/spike-motor-pdf.md` y `docs/verificacion-manual-m1.md`).
+
+## Actualización posterior (cierre de pendientes)
+
+Resueltos, cada uno con prueba (la mayoría vista en rojo antes):
+
+- «Excede» configurable (`exceedsIgnoresSlack`) y holgura editable; `--faint` con contraste ≥ 4,5:1.
+- Plazo de qpdf (30 min, configurable) y cancelación a mitad de lote: mata el proceso, sin `.part` ni carpeta vacía.
+- Un pánico del motor conserva los lotes ya sellados y retira el `.part` en curso.
+- Revalidación de tamaño y fecha de los originales antes de unir (spec §13).
+- Rutas de más de 260 caracteres: qpdf no abre ni `\?\`; se preparan enlaces/copias cortas en una carpeta temporal.
+- Nombres cortados a 120 caracteres llevan un hash para no colisionar.
+- Contraseñas: tipo `Secret` con `zeroize`, y búfer del archivo de argumentos borrado.
+- Frontend: pruebas de `useBatch`, `BatchView`, `RunPanel`, `ResultBanner`, `LotList`; salida del error de análisis (Reintentar / Quitar todo); cancelar fallido se recupera; errores de IPC en español; solo se analizan rutas nuevas; «Quitar» de 40 px con Supr; «Dañado» en tinta neutra.
+
+Siguen pendientes: `DocStatus::Unreadable` (#8), emitir `merge-finished` tras liberar `running` (#6), `recv_timeout` en pdfium, «Cancelando…» si `merge-finished` nunca llega, línea de límite en PlanChart, y lo de Plan 3/M2 (`unlock_pdf`, `pause_merge`, duplicado/solo lectura, orden por creación, `{carpeta}`).
+No verificable aquí: antivirus (G5), PDFs reales (`VALI_CORPUS`), instalación real del NSIS, comportamiento visual (arrastrar, diálogos, tema).
