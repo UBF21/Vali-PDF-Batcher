@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMergeRequest, buildRows } from "./lots";
+import { buildMergeRequest, buildRows, canStart } from "./lots";
 import { DEFAULT_SETTINGS, type DocInfo, type Plan } from "./types";
 
 const doc = (name: string, pages: number | null, status: DocInfo["status"] = "ok"): DocInfo => ({
@@ -37,5 +37,37 @@ describe("buildMergeRequest", () => {
     expect(req.lots[0].last).toBe("b");
     expect(req.dest).toBe("C:/out");
     expect(req.template).toBe("Lote_{n:3}_p{paginas}");
+  });
+});
+
+describe("canStart", () => {
+  const ok = { phase: "idle" as const, previewing: false, planPending: false, lotsCount: 2 };
+  it("solo permite iniciar con plan vigente", () => {
+    expect(canStart(ok)).toBe(true);
+    expect(canStart({ ...ok, phase: "running" })).toBe(false);
+    expect(canStart({ ...ok, phase: "finished" })).toBe(false);
+    expect(canStart({ ...ok, previewing: true })).toBe(false);
+    expect(canStart({ ...ok, planPending: true })).toBe(false);
+    expect(canStart({ ...ok, lotsCount: 0 })).toBe(false);
+  });
+});
+
+describe("buildMergeRequest casos límite", () => {
+  const s = { ...DEFAULT_SETTINGS, destination: "C:/out" };
+  it("plan vacío no genera lotes", () => {
+    const empty: Plan = { ...plan, lots: [], pending: [] };
+    expect(buildMergeRequest(docs, empty, s).lots).toEqual([]);
+    expect(buildRows(docs, empty)).toEqual([]);
+  });
+  it("incluye lotes que exceden y excluye pendientes", () => {
+    const p: Plan = { ...plan, lots: [{ ...plan.lots[0], exceeds: true }, plan.lots[1]] };
+    const req = buildMergeRequest(docs, p, s);
+    expect(req.lots.map((l) => l.n)).toEqual([1, 2]);
+    expect(req.lots.flatMap((l) => l.inputs.map((i) => i.path))).not.toContain("C:/in/x.pdf");
+  });
+  it("pages null cuenta como 0", () => {
+    const d = [doc("n.pdf", null)];
+    const p: Plan = { ...plan, lots: [{ n: 1, docs: [0], pages: 0, estBytes: 0, exceeds: false }], pending: [] };
+    expect(buildMergeRequest(d, p, s).lots[0].inputs[0].pages).toBe(0);
   });
 });

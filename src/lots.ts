@@ -31,3 +31,12 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings): Mer
     conflict: s.conflict,
   };
 }
+
+export function canStart(s: {
+  phase: "idle" | "running" | "finished";
+  previewing: boolean;
+  planPending: boolean;
+  lotsCount: number;
+}): boolean {
+  return s.phase === "idle" && !s.previewing && !s.planPending && s.lotsCount > 0;
+}

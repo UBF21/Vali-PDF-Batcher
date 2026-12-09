@@ -1,23 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onFinished, onProgress } from "./api";
-import { buildMergeRequest } from "./lots";
+import { buildMergeRequest, canStart } from "./lots";
 import type { DocInfo, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
 export type Phase = "idle" | "running" | "finished";
+interface Analysis {
+  paths: string[];
+  docs: DocInfo[];
+}
+interface Planned {
+  analysis: Analysis;
+  config: PlanConfig;
+  order: Settings["order"];
+  descending: boolean;
+  ordered: OrderedPlan;
+}
 export type Batch = ReturnType<typeof useBatch>;
 
 export function useBatch(settings: Settings) {
   const [paths, setPaths] = useState<string[]>([]);
-  const [analyzed, setAnalyzed] = useState<DocInfo[]>([]);
-  const [ordered, setOrdered] = useState<OrderedPlan | null>(null);
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [planned, setPlanned] = useState<Planned | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState<Progress | null>(null);
   const [finished, setFinished] = useState<Finished | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
-  const orderedRef = useRef(ordered);
-  orderedRef.current = ordered;
+  const runningRef = useRef(false);
+  const analyzed = useMemo(() => analysis?.docs ?? [], [analysis]);
+  const ordered = planned?.ordered ?? null;
 
   const config: PlanConfig = useMemo(
     () => ({ maxPages: settings.maxPages, maxBytes: settings.maxBytes, slackPercent: settings.slackPercent }),
@@ -28,18 +40,19 @@ export function useBatch(settings: Settings) {
   useEffect(() => {
     if (phase !== "idle") return;
     if (paths.length === 0) {
-      setAnalyzed([]);
+      setAnalysis(null);
       return;
     }
     let alive = true;
     setPreviewing(true);
     api
       .analyzePdfs(paths, {})
-      .then((d) => alive && setAnalyzed(d))
+      .then((d) => alive && setAnalysis({ paths, docs: d }))
       .catch((e) => alive && setError(String(e)))
       .finally(() => alive && setPreviewing(false));
     return () => {
       alive = false;
+      setPreviewing(false);
     };
   }, [paths, phase]);
 
@@ -47,16 +60,18 @@ export function useBatch(settings: Settings) {
   useEffect(() => {
     if (phase !== "idle") return;
     if (analyzed.length === 0) {
-      setOrdered(null);
+      setPlanned(null);
       return;
     }
+    const source = analysis;
+    if (!source) return;
     let alive = true;
     const timer = setTimeout(() => {
       api
         .planLots(analyzed, config, settings.order, settings.descending)
         .then((o) => {
           if (!alive) return;
-          setOrdered(o);
+          setPlanned({ analysis: source, config, order: settings.order, descending: settings.descending, ordered: o });
           setError(null);
         })
         .catch((e) => alive && setError(String(e)));
@@ -65,7 +80,7 @@ export function useBatch(settings: Settings) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [analyzed, config, settings.order, settings.descending, phase]);
+  }, [analysis, analyzed, config, settings.order, settings.descending, phase]);
 
   // Suscripción a eventos; si el componente se desmonta antes de que la promesa
   // resuelva, se cancela la escucha en cuanto llegue la función de baja.
@@ -85,6 +100,7 @@ export function useBatch(settings: Settings) {
     track(
       onFinished((f) => {
         if (cancelled) return;
+        runningRef.current = false;
         setFinished(f);
         if (f.error) setError(f.error);
         setPhase("finished");
@@ -96,10 +112,20 @@ export function useBatch(settings: Settings) {
     };
   }, []);
 
+  const ready =
+    !!planned &&
+    analysis !== null &&
+    analysis.paths === paths &&
+    planned.analysis === analysis &&
+    planned.config === config &&
+    planned.order === settings.order &&
+    planned.descending === settings.descending;
+
   const reset = useCallback(() => {
     setPaths([]);
-    setAnalyzed([]);
-    setOrdered(null);
+    runningRef.current = false;
+    setAnalysis(null);
+    setPlanned(null);
     setProgress(null);
     setFinished(null);
     setPhase("idle");
@@ -127,17 +153,20 @@ export function useBatch(settings: Settings) {
   const removePath = useCallback((path: string) => setPaths((p) => p.filter((x) => x !== path)), []);
 
   const start = useCallback(() => {
-    const o = orderedRef.current;
-    if (!o || o.plan.lots.length === 0 || !settings.destination) return;
+    if (runningRef.current || !ordered || !settings.destination) return;
+    if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
+    const o = ordered;
+    runningRef.current = true;
     setError(null);
     setProgress(null);
     setFinished(null);
     setPhase("running");
     api.startMerge(buildMergeRequest(o.docs, o.plan, settings)).catch((e) => {
+      runningRef.current = false;
       setError(String(e));
       setPhase("idle");
     });
-  }, [settings]);
+  }, [settings, ordered, ready, phase, previewing]);
 
   const cancel = useCallback(() => {
     api.cancelMerge().catch((e) => setError(String(e)));
@@ -152,6 +181,7 @@ export function useBatch(settings: Settings) {
     finished,
     error,
     previewing,
+    ready,
     addPaths,
     removePath,
     clear: reset,
