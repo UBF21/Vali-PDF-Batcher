@@ -43,8 +43,11 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str
                     .iter()
                     .map(|i| MergeInput {
                         path: docs[*i].path.clone().into(),
-                        password: passwords.get(docs[*i].name.as_str()).map(|p| (*p).to_string()),
+                        password: passwords.get(docs[*i].name.as_str()).map(|p| (*p).into()),
                         pages: docs[*i].pages.unwrap_or(0),
+                        // Como la interfaz: lo que vio el análisis, para revalidar antes de unir.
+                        size: Some(docs[*i].size),
+                        modified: Some(docs[*i].modified),
                     })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),

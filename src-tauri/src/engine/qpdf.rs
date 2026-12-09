@@ -1,4 +1,5 @@
-use super::{EngineError, MergeInput, PdfMerger};
+use super::{EngineError, MergeInput, PdfMerger, Secret};
+use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -11,7 +12,7 @@ pub fn build_args(inputs: &[MergeInput], output: &Path) -> Vec<String> {
     for i in inputs {
         a.push(i.path.to_string_lossy().into_owned());
         if let Some(pw) = &i.password {
-            a.push(format!("--password={pw}"));
+            a.push(format!("--password={}", pw.expose()));
         }
         a.push("1-z".into());
     }
@@ -27,7 +28,7 @@ pub fn redact(text: &str, inputs: &[MergeInput]) -> String {
     // Primero las más largas, para que una contraseña que contenga a otra no quede a medias.
     let mut passwords: Vec<&str> = inputs
         .iter()
-        .filter_map(|i| i.password.as_deref())
+        .filter_map(|i| i.password.as_ref().map(Secret::expose))
         .filter(|p| !p.is_empty())
         .collect();
     passwords.sort_by_key(|p| std::cmp::Reverse(p.len()));
@@ -72,8 +73,10 @@ impl ArgsFile {
             .map_err(|e| EngineError::Io(format!("no se pudo crear el archivo de argumentos: {e}")))?;
         // Desde aquí el archivo existe: si la escritura falla, `Drop` lo borra.
         let file = Self { path };
-        f.write_all(text.as_bytes())
-            .map_err(|e| EngineError::Io(format!("no se pudo escribir el archivo de argumentos: {e}")))?;
+        let written = f.write_all(text.as_bytes());
+        // El texto lleva las contraseñas: se borra de memoria en cuanto está escrito (o ha fallado).
+        text.zeroize();
+        written.map_err(|e| EngineError::Io(format!("no se pudo escribir el archivo de argumentos: {e}")))?;
         Ok(file)
     }
 
@@ -100,7 +103,10 @@ impl ArgsFile {
     }
 
     pub fn for_merge(inputs: &[MergeInput], output: &Path) -> Result<Self, EngineError> {
-        Self::create(&build_args(inputs, output))
+        let mut args = build_args(inputs, output);
+        let file = Self::create(&args);
+        args.iter_mut().for_each(Zeroize::zeroize);
+        file
     }
 
     pub fn path(&self) -> &Path {
@@ -188,7 +194,7 @@ mod tests {
     use super::*;
 
     fn input(p: &str, pw: Option<&str>) -> MergeInput {
-        MergeInput { path: p.into(), password: pw.map(String::from), pages: 1 }
+        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None }
     }
 
     #[test]

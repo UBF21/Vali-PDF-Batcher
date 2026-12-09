@@ -84,6 +84,30 @@ pub fn unique_path(p: &Path) -> PathBuf {
         .expect("rango infinito")
 }
 
+/// Mensaje si el archivo ya no está o su tamaño o fecha difieren de los que vio el análisis (spec §13).
+/// Sin tamaño ni fecha esperados no se comprueba nada.
+fn changed_since_analysis(input: &MergeInput) -> Option<String> {
+    if input.size.is_none() && input.modified.is_none() {
+        return None;
+    }
+    let name = input.path.file_name().map_or_else(|| input.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let Ok(meta) = fs::metadata(&input.path) else {
+        return Some(format!("«{name}» ya no está o no se puede leer."));
+    };
+    if input.size.is_some_and(|s| s != meta.len()) {
+        return Some(format!("«{name}» cambió de tamaño desde el análisis. Vuelve a añadirlo."));
+    }
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64);
+    if input.modified.is_some_and(|m| m != modified) {
+        return Some(format!("«{name}» cambió desde el análisis (se modificó). Vuelve a añadirlo."));
+    }
+    None
+}
+
 fn size_label(bytes: u64) -> String {
     format!("{:.1}MB", bytes as f64 / (1024.0 * 1024.0)).replace('.', ",")
 }
@@ -114,6 +138,10 @@ fn seal_one(
         last: job.last.clone(),
     };
     let fail = |msg: String| LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Failed, error: Some(msg) };
+    // Si un original cambió desde el análisis, el lote no se une: el recuento y el nombre serían falsos.
+    if let Some(msg) = job.inputs.iter().find_map(changed_since_analysis) {
+        return fail(msg);
+    }
     let base = match naming::render(&req.template, &vars) {
         Ok(b) => b,
         Err(e) => return fail(e),
@@ -228,7 +256,7 @@ mod tests {
             inputs: pages
                 .iter()
                 .enumerate()
-                .map(|(i, p)| MergeInput { path: format!("d{n}_{i}.pdf").into(), password: None, pages: *p })
+                .map(|(i, p)| MergeInput { path: format!("d{n}_{i}.pdf").into(), password: None, pages: *p, size: None, modified: None })
                 .collect(),
             first: format!("d{n}_0"),
             last: format!("d{n}_end"),
@@ -372,6 +400,89 @@ mod tests {
         let res = run_merge_at(&r, &FakeMerger, &AtomicBool::new(false), &mut |_| {}, now);
         assert_eq!(res[0].file.as_deref(), Some("L1_2026-12-08_09-05.pdf"));
         assert_eq!(res[1].file.as_deref(), Some("L2_2026-12-08_09-05.pdf"));
+    }
+
+    /// Merger que cuenta cuántas veces se invoca.
+    struct Counting(std::sync::atomic::AtomicU32);
+    impl PdfMerger for Counting {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            FakeMerger.merge(i, o)
+        }
+    }
+
+    fn mtime(p: &Path) -> i64 {
+        fs::metadata(p).unwrap().modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+    }
+
+    /// Lote de un documento real, con el tamaño y la fecha que vio el análisis.
+    fn analyzed_job(dir: &Path, content: &[u8]) -> (LotJob, PathBuf) {
+        let p = dir.join("a.pdf");
+        fs::write(&p, content).unwrap();
+        let input = MergeInput {
+            path: p.clone(),
+            password: None,
+            pages: 3,
+            size: Some(fs::metadata(&p).unwrap().len()),
+            modified: Some(mtime(&p)),
+        };
+        (LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into() }, p)
+    }
+
+    fn run_one(t: &Path, job: LotJob, m: &dyn PdfMerger) -> LotResult {
+        let r = req(&t.join("out"), vec![job], Layout::Flat, Conflict::Rename);
+        run(&r, m, &AtomicBool::new(false)).0.remove(0)
+    }
+
+    #[test]
+    fn an_unchanged_document_merges() {
+        let t = tempdir().unwrap();
+        let (job, _) = analyzed_job(t.path(), b"%PDF-1.4 original");
+        let m = Counting(Default::default());
+        assert_eq!(run_one(t.path(), job, &m).status, LotStatus::Sealed);
+        assert_eq!(m.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_document_that_changed_size_fails_the_lot_before_merging() {
+        let t = tempdir().unwrap();
+        let (job, p) = analyzed_job(t.path(), b"%PDF-1.4 original");
+        fs::write(&p, b"%PDF-1.4 otro contenido mas largo").unwrap();
+        let m = Counting(Default::default());
+        let r = run_one(t.path(), job, &m);
+        assert_eq!(r.status, LotStatus::Failed);
+        assert!(r.error.as_deref().is_some_and(|e| e.contains("a.pdf") && e.contains("cambió")), "{r:?}");
+        assert_eq!(m.0.load(Ordering::SeqCst), 0, "no debe llegar a unir");
+        assert!(!t.path().join("out").exists() || fs::read_dir(t.path().join("out")).unwrap().count() == 0);
+    }
+
+    #[test]
+    fn a_document_modified_with_the_same_size_fails_the_lot() {
+        let t = tempdir().unwrap();
+        let (job, p) = analyzed_job(t.path(), b"%PDF-1.4 original");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        fs::File::options().write(true).open(&p).unwrap().set_modified(later).unwrap();
+        let r = run_one(t.path(), job, &Counting(Default::default()));
+        assert_eq!(r.status, LotStatus::Failed, "{r:?}");
+        assert!(r.error.as_deref().is_some_and(|e| e.contains("a.pdf")), "{r:?}");
+    }
+
+    #[test]
+    fn a_document_that_disappeared_fails_the_lot_with_its_name() {
+        let t = tempdir().unwrap();
+        let (job, p) = analyzed_job(t.path(), b"%PDF-1.4 original");
+        fs::remove_file(&p).unwrap();
+        let r = run_one(t.path(), job, &Counting(Default::default()));
+        assert_eq!(r.status, LotStatus::Failed);
+        assert!(r.error.as_deref().is_some_and(|e| e.contains("a.pdf")), "{r:?}");
+    }
+
+    #[test]
+    fn documents_without_expected_metadata_are_not_checked() {
+        // Compatibilidad: una petición que no trae tamaño ni fecha no se revalida (y no existe el archivo).
+        let t = tempdir().unwrap();
+        let r = run_one(t.path(), job(1, &[3]), &Counting(Default::default()));
+        assert_eq!(r.status, LotStatus::Sealed);
     }
 
     #[test]

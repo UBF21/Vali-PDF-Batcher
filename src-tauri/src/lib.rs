@@ -7,7 +7,7 @@ pub mod order;
 pub mod plan;
 pub mod scan;
 
-use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader};
+use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader, Secret};
 use merge::{LotResult, MergeRequest};
 use models::{DocInfo, Plan, PlanConfig};
 use order::OrderKey;
@@ -84,11 +84,11 @@ async fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
 async fn analyze_pdfs(
     engines: State<'_, Engines>,
     paths: Vec<String>,
-    passwords: HashMap<String, String>,
+    passwords: HashMap<String, Secret>,
 ) -> Result<Vec<DocInfo>, String> {
     let reader = engines.get()?.reader;
     tauri::async_runtime::spawn_blocking(move || {
-        paths.iter().map(|p| analyze::inspect_one(reader.as_ref(), p, passwords.get(p).map(String::as_str))).collect()
+        paths.iter().map(|p| analyze::inspect_one(reader.as_ref(), p, passwords.get(p).map(Secret::expose))).collect()
     })
     .await
     .map_err(|e| e.to_string())
@@ -321,7 +321,7 @@ mod tests {
     }
 
     fn request(dest: &Path) -> MergeRequest {
-        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3 };
+        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None };
         MergeRequest {
             lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into() }],
             dest: dest.to_path_buf(),

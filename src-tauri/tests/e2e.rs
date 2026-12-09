@@ -39,7 +39,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path) -> MergeRequest {
                 inputs: l
                     .docs
                     .iter()
-                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap() })
+                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap(), size: None, modified: None })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap()].name.clone(),

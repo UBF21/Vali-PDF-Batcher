@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 pub mod pdfium;
 pub mod qpdf;
@@ -35,12 +36,48 @@ pub trait PdfReader: Send + Sync {
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError>;
 }
 
+/// Contraseña de un PDF: no se imprime nunca y se borra de memoria al soltarla (spec §6.5).
+/// Por el IPC viaja como una cadena normal.
+#[derive(Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for Secret {
+    fn from(s: &str) -> Self {
+        Self(s.to_string())
+    }
+}
+
+impl From<String> for Secret {
+    fn from(s: String) -> Self {
+        Self(s)
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Secret(<redacted>)")
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeInput {
     pub path: PathBuf,
-    pub password: Option<String>,
+    pub password: Option<Secret>,
     pub pages: u32,
+    /// Tamaño y fecha (segundos Unix) del archivo cuando se analizó: si cambian antes de unir, el lote
+    /// falla en vez de unir un documento distinto del que se vio (spec §13). `None` = no se comprueba.
+    #[serde(default)]
+    pub size: Option<u64>,
+    #[serde(default)]
+    pub modified: Option<i64>,
 }
 
 impl fmt::Debug for MergeInput {
@@ -78,16 +115,38 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("o.pdf.part");
         let inputs = vec![
-            MergeInput { path: "a.pdf".into(), password: None, pages: 3 },
-            MergeInput { path: "b.pdf".into(), password: None, pages: 4 },
+            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None },
+            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None },
         ];
         assert_eq!(FakeMerger.merge(&inputs, &out).unwrap(), 7);
         assert!(crate::scan::is_pdf(&out));
     }
 
     #[test]
+    fn secret_never_prints_and_is_wiped_on_demand() {
+        use zeroize::Zeroize;
+        let mut s = Secret::from("s3cr3t");
+        assert_eq!(format!("{s:?}"), "Secret(<redacted>)");
+        assert!(!format!("{s:?}").contains("s3cr3t"));
+        assert_eq!(s.expose(), "s3cr3t");
+        s.zeroize();
+        assert_eq!(s.expose(), "", "zeroize debe borrar el contenido");
+    }
+
+    #[test]
+    fn secret_serializes_as_a_plain_string_for_the_ipc() {
+        let input: MergeInput = serde_json::from_str(r#"{"path":"a.pdf","password":"clave","pages":2}"#).unwrap();
+        assert_eq!(input.password.as_ref().map(Secret::expose), Some("clave"));
+        assert_eq!((input.size, input.modified), (None, None), "los campos nuevos son opcionales");
+        let json = serde_json::to_string(&input).unwrap();
+        assert!(json.contains(r#""password":"clave""#));
+        let with_meta: MergeInput = serde_json::from_str(r#"{"path":"a.pdf","password":null,"pages":2,"size":10,"modified":5}"#).unwrap();
+        assert_eq!((with_meta.size, with_meta.modified), (Some(10), Some(5)));
+    }
+
+    #[test]
     fn merge_input_debug_redacts_password() {
-        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1 };
+        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None };
         let d = format!("{:?}", input);
         assert!(!d.contains("s3cr3t"));
         assert!(d.contains("<redacted>"));

@@ -1,4 +1,4 @@
-use super::{EngineError, Inspected, PdfReader};
+use super::{EngineError, Inspected, PdfReader, Secret};
 use pdfium_render::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
@@ -9,7 +9,7 @@ type Reply = Sender<Result<Inspected, EngineError>>;
 
 struct Job {
     path: PathBuf,
-    password: Option<String>,
+    password: Option<Secret>,
     reply: Reply,
 }
 
@@ -51,7 +51,7 @@ impl PdfiumReader {
                 let _ = ready_tx.send(Ok(()));
                 for job in rx {
                     let result = pdfium
-                        .load_pdf_from_file(&job.path, job.password.as_deref())
+                        .load_pdf_from_file(&job.path, job.password.as_ref().map(Secret::expose))
                         .map_err(map_err)
                         .and_then(|doc| {
                             u32::try_from(doc.pages().len())
@@ -72,7 +72,7 @@ impl PdfiumReader {
 impl PdfReader for PdfiumReader {
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
         let (reply, rx) = channel();
-        let job = Job { path: path.to_path_buf(), password: password.map(String::from), reply };
+        let job = Job { path: path.to_path_buf(), password: password.map(Secret::from), reply };
         self.tx
             .lock()
             .map_err(|_| EngineError::Io("lector bloqueado".into()))?
