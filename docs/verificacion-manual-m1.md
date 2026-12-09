@@ -25,10 +25,12 @@ Estado: **pendiente del usuario**. La parte automatizada (`pnpm e2e:engine`, con
 
 - [ ] Arrastrar una carpeta con unos 20 PDFs reales: aparece la lista agrupada con chips de corte, la gráfica y el panel de reglas.
 - [ ] Cambiar el límite de 50 a 30: el plan se recalcula en menos de 1 s y ningún documento aparece partido.
+- [ ] Un PDF mayor que el límite (excede) va solo en su lote, marcado como "excede", y se une igualmente; sus vecinos no se mezclan con él.
 - [ ] Un PDF cifrado aparece en pendientes con candado y no entra a los lotes.
 - [ ] Elegir "Guardar en..." y pulsar "Unir N lotes": hay progreso con contador y los PDFs resultantes abren en un visor con el número de páginas esperado.
 - [ ] Aparece el banner de resultado al terminar.
 - [ ] Cancelar a mitad: los lotes ya sellados permanecen y no quedan archivos `.part`.
+- [ ] Tras una ejecución (completa y cancelada), los PDFs originales siguen intactos: mismos archivos, tamaño y fecha.
 - [ ] El CSV del reporte exportado lista por lote archivo, páginas y estado.
 - [ ] Alternar tema claro/oscuro del sistema y activar "Reducir movimiento" de Windows: el contador cambia sin animar.
 
