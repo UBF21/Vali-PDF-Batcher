@@ -147,6 +147,7 @@ async function launch() {
   browser = await chromium.connectOverCDP(cdp);
   page = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith(APP_URL)), "la ventana de la app");
   page.setDefaultTimeout(15000);
+  await installDialogStub();
   // La app guarda sus ajustes iniciales al arrancar: se espera a que se asiente antes de sembrar.
   await sleep(1500);
 }
@@ -252,3 +253,35 @@ export function copyReal(n) {
     return target;
   });
 }
+
+/** Módulo que sustituye a `@tauri-apps/plugin-dialog`: responde lo que haya en `window.__dialogAnswers`. */
+const DIALOG_STUB = `
+const answer = (key, options) => {
+  (window.__dialogCalls ??= []).push({ cmd: key, args: { options } });
+  return Promise.resolve((window.__dialogAnswers ?? {})[key] ?? null);
+};
+export const open = (options) => answer("open", options);
+export const save = (options) => answer("save", options);
+export const message = () => Promise.resolve();
+export const ask = () => Promise.resolve(true);
+export const confirm = () => Promise.resolve(true);
+`;
+
+/** Intercepta la carga del módulo de diálogos (solo con Vite: el binario de producción lo lleva empaquetado). */
+async function installDialogStub() {
+  await page.route(/plugin-dialog/, (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: DIALOG_STUB }));
+}
+
+/**
+ * Sustituye los diálogos nativos de Windows (elegir archivos/carpeta, guardar como) por una respuesta fija,
+ * dejando el resto del puente Tauri y el backend reales. `answers`: { open?: valor, save?: valor }; por ejemplo
+ * `{ open: ["C:\ruta\a.pdf"] }` (varios archivos) o `{ open: "C:\carpeta" }`. Las llamadas se leen con `dialogCalls()`.
+ */
+export async function stubDialogs(answers) {
+  await page.evaluate((a) => {
+    window.__dialogAnswers = a;
+    window.__dialogCalls = [];
+  }, answers);
+}
+
+export const dialogCalls = () => page.evaluate(() => window.__dialogCalls ?? []);
