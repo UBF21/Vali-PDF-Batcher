@@ -83,8 +83,6 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
     !!settings.destination &&
     !templateError;
   const reason = blockedReason(batch, settings, templateError);
-  // Las reglas siempre se pueden corregir, aunque no haya plan (p. ej. por límites inválidos).
-  const showRules = phase === "idle" && (batch.paths.length > 0 || !!batch.error);
   const analyzing = phase === "idle" && docs.length === 0 && batch.paths.length > 0 && !batch.error;
 
   // Documentos que irán a algún lote y tienen restricciones de permisos.
@@ -99,10 +97,13 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
   };
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
       <PageHeader title="Nuevo lote" subtitle="Une tus PDFs en lotes con límite de páginas o de peso" leading={menuButton}>
         <Steps phase={phase} hasRows={docs.length > 0} />
       </PageHeader>
+      {/* Misma cuadrícula en todas las fases (vacío, lista, uniendo, resultado): el ancho no salta entre pantallas. */}
+      <div data-testid="batch-layout" className="grid gap-6 lg:grid-cols-[1fr_280px]">
+      <div className="flex min-w-0 flex-col gap-4">
       <div aria-live="polite" className="empty:hidden">
         {batch.error && !(phase === "finished" && batch.finished?.error === batch.error) && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
@@ -154,10 +155,7 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
           </p>
         )
       )}
-      {showRules && (
-        <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {plan && (
+      {phase === "idle" && plan && (
               <>
                 <PlanChart plan={plan} maxPages={settings.maxPages} />
                 {readOnlyCount > 0 && (
@@ -195,11 +193,10 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
                   onTryPassword={batch.tryPassword}
                 />
               </>
-            )}
-          </div>
-          <RulesPanel s={settings} onChange={onSettings} disabled={false} />
-        </div>
       )}
+      </div>
+      <RulesPanel s={settings} onChange={onSettings} disabled={phase === "running"} />
+      </div>
       {phase === "idle" && plan && (
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-xs">
           <span className="text-sm text-muted-foreground tabular-nums">

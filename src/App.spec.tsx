@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -90,7 +90,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Siguiente" }));
     await user.click(screen.getByRole("button", { name: "Siguiente" }));
     await user.click(screen.getByRole("button", { name: /Elegir carpeta/ }));
-    await screen.findByText("C:/elegida");
+    await within(screen.getByRole("dialog")).findByText("C:/elegida");
     await user.click(screen.getByRole("button", { name: "Probar con un ejemplo" }));
     await waitFor(() => expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/t/a.pdf"]));
     const last = mocked.saveStore.mock.calls.at(-1)?.[1] as Settings;
