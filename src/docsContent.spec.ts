@@ -73,8 +73,8 @@ describe("DOCS", () => {
     for (const must of ["Reporte", "Una fila por documento", "pagina_inicio_en_lote", "destino_original", "Añadir marcadores por documento", "primera página", "nombre del archivo"]) {
       expect(text, must).toContain(must);
     }
-    // Limitación real: los marcadores que ya traía cada PDF no se conservan.
-    expect(text).toMatch(/no se conservan/i);
+    // Los marcadores que ya traía cada PDF se conservan anidados (lote B2).
+    expect(text).toMatch(/anidados/i);
   });
 
   it("las columnas del CSV que cita la ayuda existen en report.ts", () => {
@@ -121,5 +121,23 @@ describe("tema de pendientes y acciones de lista", () => {
   });
   it("ya no dice que «Quitar todo» solo aparece si falla el análisis", () => {
     expect(all()).not.toMatch(/«Quitar todo» aparece si falla el análisis/);
+  });
+});
+
+describe("tema «Reporte y marcadores» (lote B2)", () => {
+  const text = () => allText(topicById("reporte")!).join(" ");
+  it("documenta los reportes automáticos, las columnas del spec, los opcionales y lo que no se conserva", () => {
+    for (const s of [
+      "Reporte_", "Pendientes_", "Resumen_", "sha256", "documento · ruta · causa · detalle", "excede el límite", "Verificar duplicados",
+      "metadatos", "ValiLote", "ValiFecha", "hoja índice", "anidados", "Guardar también un resumen",
+    ]) {
+      expect(text(), s).toContain(s);
+    }
+  });
+  it("lista las columnas del reporte en el orden del spec", () => {
+    expect(text()).toContain("lote, archivo_salida, orden_en_lote, orden_original, documento, ruta_original, paginas, pagina_inicio_en_lote, pagina_fin_en_lote, peso_bytes, sha256, estado, nota y destino_original");
+  });
+  it("ya no dice que los marcadores de origen se pierden", () => {
+    expect(text()).not.toContain("no se conservan en el lote");
   });
 });

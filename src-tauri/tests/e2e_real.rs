@@ -62,6 +62,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str
         originals: Default::default(),
         originals_dir: String::new(),
         bookmarks: false,
+        extras: Default::default(),
     }
 }
 

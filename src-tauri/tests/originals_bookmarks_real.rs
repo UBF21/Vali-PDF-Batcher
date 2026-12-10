@@ -31,6 +31,7 @@ fn request(dest: &Path, lots: Vec<LotJob>, bookmarks: bool, originals: Originals
         originals,
         originals_dir: String::new(),
         bookmarks,
+        extras: Default::default(),
     }
 }
 
@@ -95,8 +96,9 @@ fn without_the_option_the_lot_has_no_outline() {
 }
 
 #[test]
-fn source_outlines_are_not_kept_only_the_per_document_ones_exist() {
-    // Limitación conocida (spec D5 / spike G2): qpdf --pages descarta los marcadores de origen.
+fn source_outlines_are_kept_nested_under_the_document_bookmark() {
+    // Antes (lote B) qpdf --pages los descartaba (spec D5 / spike G2); desde el lote B2 se leen de cada origen y se
+    // anidan bajo el marcador del documento. El detalle del anidado está en tests/lote_b2_real.rs.
     let e = require_engines!();
     let t = tempfile::tempdir().unwrap();
     let a = write_spec(t.path(), "a.pdf", &Spec::new("a", 3).with_outline());
@@ -104,7 +106,12 @@ fn source_outlines_are_not_kept_only_the_per_document_ones_exist() {
     let req = request(&t.path().join("out"), vec![lot(1, vec![input(&a, 3, None), input(&b, 1, None)])], true, OriginalsMode::Keep);
     let res = merge(e, &req);
     let out = PathBuf::from(res[0].output.clone().unwrap());
-    assert_eq!(qpdf_outline(e, &out), expected(&[("a", 1), ("b", 4)]));
+    assert_eq!(res[0].warning, None, "{res:?}");
+    assert_eq!(qpdf_outline(e, &out), expected(&[("a", 1), ("b", 4)]), "el primer nivel sigue siendo un marcador por documento");
+    let (_, text) = run_qpdf(&e.qpdf, &["--json=2", "--json-key=outlines", &out.to_string_lossy()]);
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let kids: Vec<String> = v["outlines"][0]["kids"].as_array().unwrap().iter().map(|k| k["title"].as_str().unwrap().to_string()).collect();
+    assert_eq!(kids, ["a marcador 1", "a marcador 2", "a marcador 3"]);
 }
 
 #[test]

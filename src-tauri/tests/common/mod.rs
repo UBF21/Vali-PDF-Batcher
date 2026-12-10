@@ -77,11 +77,13 @@ pub struct Spec {
     pub field: Option<(String, String)>,
     /// Un marcador por página (el árbol de outlines de origen).
     pub outline: bool,
+    /// Con `outline`: cada marcador de página lleva además un hijo («hijo N») con destino `/XYZ`.
+    pub nested: bool,
 }
 
 impl Spec {
     pub fn new(label: &str, pages: usize) -> Self {
-        Self { label: label.into(), pages, link: false, field: None, outline: false }
+        Self { label: label.into(), pages, link: false, field: None, outline: false, nested: false }
     }
     pub fn with_link(mut self) -> Self {
         self.link = true;
@@ -93,6 +95,11 @@ impl Spec {
     }
     pub fn with_outline(mut self) -> Self {
         self.outline = true;
+        self
+    }
+    pub fn with_nested_outline(mut self) -> Self {
+        self.outline = true;
+        self.nested = true;
         self
     }
 }
@@ -132,15 +139,24 @@ pub fn build_pdf(spec: &Spec) -> Vec<u8> {
     if spec.outline {
         let root = next;
         let first = next + 1;
-        objs.push((root, format!("<< /Type /Outlines /First {first} 0 R /Last {} 0 R /Count {n} >>", first + n - 1)));
+        let kids = if spec.nested { n } else { 0 };
+        let count = n + kids;
+        objs.push((root, format!("<< /Type /Outlines /First {first} 0 R /Last {} 0 R /Count {count} >>", first + n - 1)));
         for i in 0..n {
             let id = first + i;
             let prev = if i > 0 { format!(" /Prev {} 0 R", id - 1) } else { String::new() };
             let nxt = if i + 1 < n { format!(" /Next {} 0 R", id + 1) } else { String::new() };
+            let child = if spec.nested { format!(" /First {} 0 R /Last {} 0 R /Count 1", first + n + i, first + n + i) } else { String::new() };
             objs.push((
                 id,
-                format!("<< /Title ({} marcador {}) /Parent {root} 0 R /Dest [{} 0 R /Fit]{prev}{nxt} >>", spec.label, i + 1, page_id(i)),
+                format!("<< /Title ({} marcador {}) /Parent {root} 0 R /Dest [{} 0 R /Fit]{prev}{nxt}{child} >>", spec.label, i + 1, page_id(i)),
             ));
+            if spec.nested {
+                objs.push((
+                    first + n + i,
+                    format!("<< /Title ({} hijo {}) /Parent {id} 0 R /Dest [{} 0 R /XYZ 10 190 null] >>", spec.label, i + 1, page_id(i)),
+                ));
+            }
         }
         catalog_extra.push_str(&format!(" /Outlines {root} 0 R"));
     }

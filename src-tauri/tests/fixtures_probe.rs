@@ -66,6 +66,7 @@ fn probe_fixture_folder() {
         originals: Default::default(),
         originals_dir: String::new(),
         bookmarks: false,
+        extras: Default::default(),
     };
     let results = run_merge(&req, &e.merger(), &AtomicBool::new(false), &mut |_| {});
     println!("{results:#?}");

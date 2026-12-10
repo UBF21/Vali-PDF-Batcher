@@ -211,3 +211,40 @@ describe("ResultBanner: originales y marcadores", () => {
     expect(vi.mocked(api.exportText).mock.calls[0][1]).toContain("C:/out/Procesados/a.pdf");
   });
 });
+
+describe("ResultBanner: reportes automáticos (spec §8.1)", () => {
+  const file = (kind: "report" | "pending" | "summary", name: string) => ({ kind, path: `C:/out/${name}` });
+  const withReports = (reports: Finished["reports"]) => show(fin({ results: [lot(1, "sealed")], reports }));
+
+  it("dice dónde quedó el reporte", () => {
+    withReports({ dir: "C:/out", files: [file("report", "Reporte_2026-12-08_09-05.csv")], errors: [] });
+    expect(screen.getByText("Reporte guardado en C:/out: Reporte_2026-12-08_09-05.csv")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
+  });
+  it("lista todos los archivos escritos: reporte, pendientes y resumen", () => {
+    withReports({
+      dir: "C:/out",
+      files: [file("report", "Reporte_x.csv"), file("pending", "Pendientes_x.csv"), file("summary", "Resumen_x.csv")],
+      errors: [],
+    });
+    expect(screen.getByText("Reportes guardados en C:/out: Reporte_x.csv, Pendientes_x.csv, Resumen_x.csv")).toBeTruthy();
+  });
+  it("un reporte que no se pudo escribir es un aviso, no un fallo de la unión", () => {
+    withReports({ dir: "C:/out", files: [], errors: ["No se pudo crear Reporte_x.csv: Acceso denegado."] });
+    expect(screen.getByRole("heading", { name: "Unión terminada con avisos" })).toBeTruthy();
+    expect(screen.getByText("Reporte automático: No se pudo crear Reporte_x.csv: Acceso denegado.")).toBeTruthy();
+    expect(screen.queryByText(/Reportes? guardados? en/)).toBeNull();
+    expect(screen.getByText(/1 lote sellado/)).toBeTruthy();
+    // El botón «Reporte» sigue ofreciendo guardarlo a mano.
+    expect(screen.getByRole("button", { name: "Reporte" })).toBeTruthy();
+  });
+  it("con algunos archivos escritos y otros no, muestra los dos", () => {
+    withReports({ dir: "C:/out", files: [file("summary", "Resumen_x.csv")], errors: ["No se pudo crear Reporte_x.csv: Acceso denegado."] });
+    expect(screen.getByText("Reporte guardado en C:/out: Resumen_x.csv")).toBeTruthy();
+    expect(screen.getByText(/Reporte automático: No se pudo crear/)).toBeTruthy();
+  });
+  it("sin información de reportes (p. ej. ningún lote sellado) no dice nada", () => {
+    show(fin({ results: [lot(1, "sealed")] }));
+    expect(screen.queryByText(/guardados? en/)).toBeNull();
+  });
+});

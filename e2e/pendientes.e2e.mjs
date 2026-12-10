@@ -117,7 +117,7 @@ describe("resultado honesto con pendientes fuera (spec §6.2, §7)", { skip }, (
     const csvPath = path.join(WORK, `reporte-${seq}.csv`);
     await stubDialogs({ save: csvPath });
     await page.getByRole("button", { name: "Reporte" }).click();
-    await waitFor(() => fs.existsSync(csvPath), "el CSV del reporte");
+    await waitFor(() => fs.existsSync(csvPath) && fs.statSync(csvPath).size > 0, "el CSV del reporte, ya escrito");
     const csv = fs.readFileSync(csvPath, "utf8");
     assert.ok(csv.includes(LOCKED) && csv.includes(BROKEN), "los dos pendientes están en el reporte");
     assert.match(csv, /Pendiente/);

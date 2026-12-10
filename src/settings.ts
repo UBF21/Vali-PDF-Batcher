@@ -14,6 +14,10 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     originals: ORIGINALS_MODES.includes(merged.originals) ? merged.originals : DEFAULT_SETTINGS.originals,
     originalsDir: typeof merged.originalsDir === "string" ? merged.originalsDir : DEFAULT_SETTINGS.originalsDir,
     bookmarks: typeof merged.bookmarks === "boolean" ? merged.bookmarks : DEFAULT_SETTINGS.bookmarks,
+    // Lo opcional solo se activa con un booleano verdadero: cualquier otro valor guardado queda apagado.
+    summary: merged.summary === true,
+    lotMetadata: merged.lotMetadata === true,
+    indexSheet: merged.indexSheet === true,
   };
   return hasLimit(s) ? s : { ...s, maxPages: DEFAULT_SETTINGS.maxPages, maxBytes: DEFAULT_SETTINGS.maxBytes };
 }

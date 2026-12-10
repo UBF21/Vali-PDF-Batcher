@@ -214,6 +214,36 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
         />
         <span>Añadir marcadores por documento: un marcador por cada documento de origen, en su primera página del lote.</span>
       </label>
+      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-[var(--brand-text)]"
+          disabled={disabled}
+          checked={s.indexSheet}
+          onChange={(e) => set("indexSheet", e.target.checked)}
+        />
+        <span>Añadir hoja índice al inicio de cada lote: una primera página con cada documento y su página de inicio. No cuenta para el límite de páginas.</span>
+      </label>
+      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-[var(--brand-text)]"
+          disabled={disabled}
+          checked={s.lotMetadata}
+          onChange={(e) => set("lotMetadata", e.target.checked)}
+        />
+        <span>Añadir nombre del lote y fecha como metadatos del PDF (claves ValiLote y ValiFecha).</span>
+      </label>
+      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-[var(--brand-text)]"
+          disabled={disabled}
+          checked={s.summary}
+          onChange={(e) => set("summary", e.target.checked)}
+        />
+        <span>Guardar también un resumen de la corrida: un CSV con los totales, el tiempo y las reglas aplicadas.</span>
+      </label>
     </aside>
   );
 }

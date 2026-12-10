@@ -74,6 +74,28 @@ export interface MergeRequest {
   originalsDir: string;
   /** Un marcador por documento de origen dentro de cada lote (spec §5.7). */
   bookmarks: boolean;
+  /** Reportes automáticos, metadatos y reglas aplicadas (spec §5.7, §8). */
+  extras: RunExtras;
+}
+/** Un pendiente que quedó fuera del plan, para `Pendientes_…csv` (sin contraseñas). */
+export interface LeftOutRef {
+  path: string;
+  name: string;
+  status: DocStatus;
+}
+export interface RunExtras {
+  /** «Verificar duplicados» activo: el reporte lleva la huella sha256 de cada documento. */
+  hashes: boolean;
+  /** Escribir también `Resumen_…csv`. */
+  summary: boolean;
+  /** Añadir el nombre del lote y la fecha como metadatos del PDF unido. */
+  metadata: boolean;
+  /** Primera página de cada lote con el índice de documentos (spec §5.7). */
+  indexSheet: boolean;
+  leftOut: LeftOutRef[];
+  /** Lotes cuyo único documento excede el límite. */
+  exceeds: number[];
+  rules: { maxPages: number | null; maxBytes: number | null; slackPercent: number; order: OrderKey; descending: boolean };
 }
 export interface AnalyzeProgress {
   done: number;
@@ -103,6 +125,8 @@ export interface LotDoc {
   startPage: number;
   endPage: number;
   size: number | null;
+  /** Huella SHA-256 (hex) del contenido; solo si «Verificar duplicados» estaba activo. */
+  sha256?: string | null;
   original?: OriginalOutcome | null;
 }
 export interface LotResult {
@@ -114,6 +138,10 @@ export interface LotResult {
   error: string | null;
   /** Aviso de un lote sellado que quedó sin algo accesorio (p. ej. sin marcadores). */
   warning?: string | null;
+  /** El único documento del lote excede el límite. */
+  exceeds?: boolean;
+  /** Páginas de la hoja índice antepuesta al lote (0 o ausente = sin hoja); `pages` ya las cuenta. */
+  indexPages?: number;
   docs?: LotDoc[];
 }
 export interface Finished {
@@ -122,6 +150,15 @@ export interface Finished {
   error: string | null;
   /** Qué se hizo con los originales y dónde; ausente si se dejaron o no hubo nada que hacer. */
   originals?: { mode: OriginalsMode; dir: string } | null;
+  /** Reportes CSV que el motor escribió en el destino; ausente si ningún lote se selló. */
+  reports?: AutoReports | null;
+}
+export type ReportKind = "report" | "pending" | "summary";
+export interface AutoReports {
+  dir: string;
+  files: { kind: ReportKind; path: string }[];
+  /** Avisos de lo que no se pudo escribir (la unión no falla por eso). */
+  errors: string[];
 }
 export interface Settings {
   maxPages: number | null;
@@ -138,6 +175,12 @@ export interface Settings {
   originals: OriginalsMode;
   originalsDir: string;
   bookmarks: boolean;
+  /** Guardar también `Resumen_…csv` con los totales y las reglas de la corrida. */
+  summary: boolean;
+  /** Añadir el nombre del lote y la fecha como metadatos del PDF unido. */
+  lotMetadata: boolean;
+  /** Hoja índice al inicio de cada lote. */
+  indexSheet: boolean;
   /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
   onboarded: boolean;
 }
@@ -156,6 +199,9 @@ export const DEFAULT_SETTINGS: Settings = {
   originals: "keep",
   originalsDir: "",
   bookmarks: true,
+  summary: false,
+  lotMetadata: false,
+  indexSheet: false,
   onboarded: false,
 };
 

@@ -56,3 +56,26 @@ describe("RulesPanel · originales (interacción)", () => {
     expect((screen.getByRole("checkbox", { name: /Añadir marcadores/ }) as HTMLInputElement).disabled).toBe(true);
   });
 });
+
+describe("RulesPanel · resumen, metadatos y hoja índice (lote B2)", () => {
+  const boxes = [
+    ["Guardar también un resumen de la corrida", "summary"],
+    ["Añadir nombre del lote y fecha como metadatos del PDF", "lotMetadata"],
+    ["Añadir hoja índice al inicio de cada lote", "indexSheet"],
+  ] as const;
+  it.each(boxes)("«%s» viene desactivada y al marcarla cambia solo %s", async (label, key) => {
+    const onChange = setup();
+    const box = screen.getByRole("checkbox", { name: new RegExp(label) }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    await userEvent.click(box);
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, [key]: true });
+  });
+  it.each(boxes)("«%s» aparece marcada cuando el ajuste está activo", (label, key) => {
+    setup({ ...DEFAULT_SETTINGS, [key]: true });
+    expect((screen.getByRole("checkbox", { name: new RegExp(label) }) as HTMLInputElement).checked).toBe(true);
+  });
+  it("durante la unión quedan deshabilitadas", () => {
+    setup(DEFAULT_SETTINGS, true);
+    for (const [label] of boxes) expect((screen.getByRole("checkbox", { name: new RegExp(label) }) as HTMLInputElement).disabled).toBe(true);
+  });
+});

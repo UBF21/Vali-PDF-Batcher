@@ -51,6 +51,15 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, pass
     originals: s.originals,
     originalsDir: s.originalsDir,
     bookmarks: s.bookmarks,
+    extras: {
+      hashes: s.checkDuplicates,
+      summary: s.summary,
+      metadata: s.lotMetadata,
+      indexSheet: s.indexSheet,
+      leftOut: plan.pending.map((i) => ({ path: docs[i].path, name: docs[i].name, status: docs[i].status })),
+      exceeds: plan.lots.filter((lot) => lot.exceeds).map((lot) => lot.n),
+      rules: { maxPages: s.maxPages, maxBytes: s.maxBytes, slackPercent: s.slackPercent, order: s.order, descending: s.descending },
+    },
   };
 }
 

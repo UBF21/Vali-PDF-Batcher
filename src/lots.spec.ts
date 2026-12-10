@@ -132,3 +132,35 @@ describe("buildMergeRequest · originales y marcadores", () => {
     expect(req).toMatchObject({ originals: "move", originalsDir: "D:/Procesados", bookmarks: false });
   });
 });
+
+describe("buildMergeRequest · reportes automáticos y metadatos (lote B2)", () => {
+  const s = { ...DEFAULT_SETTINGS, destination: "C:/out" };
+  it("por defecto no pide huellas, resumen ni metadatos; sí lleva el pendiente y las reglas", () => {
+    const { extras } = buildMergeRequest(docs, plan, s);
+    expect(extras).toEqual({
+      hashes: false,
+      summary: false,
+      metadata: false,
+      indexSheet: false,
+      leftOut: [{ path: "C:/in/x.pdf", name: "x.pdf", status: "needsPassword" }],
+      exceeds: [],
+      rules: { maxPages: 50, maxBytes: null, slackPercent: 5, order: "natural", descending: false },
+    });
+  });
+  it("«Verificar duplicados» pide las huellas; las casillas piden el resumen y los metadatos", () => {
+    const { extras } = buildMergeRequest(docs, plan, { ...s, checkDuplicates: true, summary: true, lotMetadata: true, indexSheet: true });
+    expect(extras).toMatchObject({ hashes: true, summary: true, metadata: true, indexSheet: true });
+  });
+  it("los lotes cuyo documento excede el límite viajan aparte", () => {
+    const p: Plan = { ...plan, lots: [plan.lots[0], { ...plan.lots[1], exceeds: true }] };
+    expect(buildMergeRequest(docs, p, s).extras.exceeds).toEqual([2]);
+  });
+  it("las reglas reflejan límites y orden elegidos", () => {
+    const { extras } = buildMergeRequest(docs, plan, { ...s, maxPages: null, maxBytes: 5242880, slackPercent: 10, order: "name", descending: true });
+    expect(extras.rules).toEqual({ maxPages: null, maxBytes: 5242880, slackPercent: 10, order: "name", descending: true });
+  });
+  it("ninguna contraseña viaja en los extras", () => {
+    const req = buildMergeRequest(docs, plan, s, { "C:/in/x.pdf": "clave-secreta" });
+    expect(JSON.stringify(req.extras)).not.toContain("clave-secreta");
+  });
+});

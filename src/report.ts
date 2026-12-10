@@ -5,12 +5,10 @@ import type { Finished, LeftOut, LotDoc, LotResult, LotStatus, OriginalsMode } f
 
 const STATUS: Record<LotStatus, string> = { sealed: "Sellado", skipped: "Omitido", failed: "Falló" };
 
-/** Columnas del reporte (spec §8.2, una fila por documento) más los totales del lote. Sin sha256: no se calcula aquí. */
+/** Columnas del reporte: exactamente las del spec §8.2, en su orden (el motor escribe el mismo CSV en el destino). */
 export const REPORT_HEADER = [
   "lote",
   "archivo_salida",
-  "paginas_lote",
-  "peso_lote_bytes",
   "orden_en_lote",
   "orden_original",
   "documento",
@@ -19,6 +17,7 @@ export const REPORT_HEADER = [
   "pagina_inicio_en_lote",
   "pagina_fin_en_lote",
   "peso_bytes",
+  "sha256",
   "estado",
   "nota",
   "destino_original",
@@ -26,10 +25,14 @@ export const REPORT_HEADER = [
 
 const BLANK = (n: number): string[] => Array<string>(n).fill("");
 
-/** Nota de una fila: el motivo del lote, su aviso y lo que pasó con el original, separados por « · ». */
+/**
+ * Nota de una fila: «excede el límite», si el lote lleva hoja índice, el motivo del lote, su aviso y lo que pasó con el
+ * original, separados por « · » (mismo orden y texto que el reporte que escribe el motor).
+ */
 function noteOf(r: LotResult, d: LotDoc | undefined): string {
   const o = d?.original;
-  const parts = [r.error, r.warning, o?.error ? `Original no movido: ${o.error}` : null];
+  const index = r.indexPages ? `lleva hoja índice (páginas 1-${r.indexPages})` : null;
+  const parts = [r.exceeds ? "excede el límite" : null, index, r.error, r.warning, o?.error ? `Original no movido: ${o.error}` : null];
   return parts.filter((p): p is string => !!p).join(" · ");
 }
 
@@ -42,10 +45,10 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
   let order = 0;
   const rows: string[][] = [REPORT_HEADER];
   for (const r of f.results) {
-    const head = [String(r.n), r.file ?? "", String(r.pages), String(r.bytes)];
+    const head = [String(r.n), r.file ?? ""];
     const docs = r.docs ?? [];
     if (docs.length === 0) {
-      rows.push([...head, ...BLANK(8), STATUS[r.status], noteOf(r, undefined), ""]);
+      rows.push([...head, ...BLANK(8), "", STATUS[r.status], noteOf(r, undefined), ""]);
       continue;
     }
     docs.forEach((d, i) => {
@@ -60,6 +63,7 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
         String(d.startPage),
         String(d.endPage),
         d.size == null ? "" : String(d.size),
+        d.sha256 ?? "",
         STATUS[r.status],
         noteOf(r, d),
         d.original?.target ?? "",
@@ -98,6 +102,12 @@ export function originalsSummary(f: Finished): OriginalsSummary | null {
   return { mode: f.originals.mode, dir: f.originals.dir, done, failures };
 }
 
+/** Avisos de los reportes automáticos que el motor no pudo escribir en el destino. */
+export const reportErrors = (f: Finished): string[] => f.reports?.errors ?? [];
+
+/** Nombres de los reportes automáticos que sí se escribieron. */
+export const reportFileNames = (f: Finished): string[] => (f.reports?.files ?? []).map((x) => x.path.split(/[/\\]/).pop() ?? x.path);
+
 /** Lotes sellados que quedaron sin algo accesorio (p. ej. sin marcadores). */
 export const lotWarnings = (f: Finished): string[] =>
   f.results.filter((r) => r.warning).map((r) => `Lote ${r.n}: ${r.warning}`);
@@ -114,7 +124,7 @@ export function bannerState(f: Finished, leftOutCount = 0): BannerState {
   if (f.results.length === 0) return "empty";
   const failed = f.results.some((r) => r.status === "failed");
   if (failed && !f.results.some((r) => r.status === "sealed")) return "error";
-  const caveats = lotWarnings(f).length > 0 || originalFailures(f).length > 0;
+  const caveats = lotWarnings(f).length > 0 || originalFailures(f).length > 0 || reportErrors(f).length > 0;
   return failed || leftOutCount > 0 || caveats ? "warnings" : "success";
 }
 

@@ -1,12 +1,14 @@
 pub mod analyze;
 pub mod dupes;
 pub mod engine;
+pub mod indexsheet;
 pub mod merge;
 pub mod models;
 pub mod originals;
 pub mod naming;
 pub mod order;
 pub mod plan;
+pub mod report;
 pub mod sample;
 pub mod scan;
 
@@ -150,6 +152,8 @@ struct Finished {
     error: Option<String>,
     /// Qué se hizo con los originales y dónde; `None` si se dejaron o no hubo nada que hacer.
     originals: Option<OriginalsSummary>,
+    /// Reportes CSV escritos en el destino (spec §8.1); `None` si ningún lote se selló.
+    reports: Option<report::Reports>,
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -167,34 +171,52 @@ fn run_guarded(
     pause: &AtomicBool,
     on: &mut dyn FnMut(merge::Progress),
 ) -> Finished {
+    run_guarded_at(request, merger, cancel, pause, on, chrono::Local::now())
+}
+
+/// Como `run_guarded`, con el reloj inyectado: `{fecha}`, `{hora}` y el nombre de los reportes valen lo mismo en toda la corrida.
+fn run_guarded_at(
+    request: &MergeRequest,
+    merger: &dyn PdfMerger,
+    cancel: &AtomicBool,
+    pause: &AtomicBool,
+    on: &mut dyn FnMut(merge::Progress),
+    now: chrono::DateTime<chrono::Local>,
+) -> Finished {
+    let started = std::time::Instant::now();
     // Los resultados se acumulan fuera de `catch_unwind`: un pánico no pierde los lotes ya sellados.
     let mut results = Vec::new();
     let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        merge::run_merge_into(request, merger, cancel, pause, on, chrono::Local::now(), &mut results)
+        merge::run_merge_into(request, merger, cancel, pause, on, now, &mut results)
     }));
-    match outcome {
-        // Si se pidió cancelar pero ya estaban todos los lotes, no se cancelló nada.
+    let (cancelled, error, touch_originals) = match outcome {
+        // Si se pidió cancelar pero ya estaban todos los lotes, no se canceló nada.
+        // Los originales solo se tocan con la corrida completa: cancelar los deja intactos (spec §5.5).
         Ok(()) => {
             let cancelled = cancel.load(Ordering::SeqCst) && results.len() < request.lots.len();
-            // Los originales solo se tocan con la corrida completa: cancelar los deja intactos (spec §5.5).
-            let originals = if cancelled {
-                None
-            } else {
-                // Un fallo inesperado aquí no debe impedir que la interfaz reciba el resultado de los lotes.
-                std::panic::catch_unwind(AssertUnwindSafe(|| originals::apply_originals(request, &mut results)))
-                    .ok()
-                    .flatten()
-                    .map(|dir| OriginalsSummary { mode: request.originals, dir: dir.to_string_lossy().into_owned() })
-            };
-            Finished { results, cancelled, error: None, originals }
+            (cancelled, None, !cancelled)
         }
-        Err(_) => Finished {
-            results,
-            cancelled: false,
-            error: Some("La unión se interrumpió por un error interno.".into()),
-            originals: None,
-        },
+        Err(_) => (false, Some("La unión se interrumpió por un error interno.".to_owned()), false),
+    };
+    // Las huellas se leen ANTES de mover los originales; un fallo inesperado aquí no debe impedir que la interfaz
+    // reciba el resultado de los lotes.
+    if request.extras.hashes {
+        let _ = std::panic::catch_unwind(AssertUnwindSafe(|| report::attach_hashes(&mut results)));
     }
+    let originals = if touch_originals {
+        std::panic::catch_unwind(AssertUnwindSafe(|| originals::apply_originals(request, &mut results)))
+            .ok()
+            .flatten()
+            .map(|dir| OriginalsSummary { mode: request.originals, dir: dir.to_string_lossy().into_owned() })
+    } else {
+        None
+    };
+    // Los reportes se escriben aunque se cancele o falle algo, siempre que haya al menos un lote sellado, y su
+    // fallo es un aviso: nunca cambia el resultado de la unión.
+    let elapsed = started.elapsed();
+    let reports = std::panic::catch_unwind(AssertUnwindSafe(|| report::write_reports(request, &results, elapsed, &now)))
+        .unwrap_or_else(|_| Some(report::Reports { errors: vec!["No se pudieron escribir los reportes por un error interno.".into()], ..Default::default() }));
+    Finished { results, cancelled, error, originals, reports }
 }
 
 /// La carpeta de destino debe ser una ruta absoluta no vacía.
@@ -429,6 +451,7 @@ mod tests {
             originals: Default::default(),
             originals_dir: String::new(),
             bookmarks: false,
+            extras: Default::default(),
         }
     }
 
@@ -528,7 +551,10 @@ mod tests {
         assert_eq!(f.results[0].status, merge::LotStatus::Sealed);
         let mut names: Vec<String> = fs::read_dir(t.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         names.sort();
-        assert_eq!(names, vec!["Lote_001_p3.pdf"], "sin .part del lote que entró en pánico");
+        // El reporte del lote que sí se selló también queda escrito; del que entró en pánico no queda ningún .part.
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert_eq!(names[0], "Lote_001_p3.pdf");
+        assert!(names[1].starts_with("Reporte_") && names[1].ends_with(".csv"), "{names:?}");
     }
 
     #[test]
@@ -628,6 +654,121 @@ mod tests {
         let (r, [a, _]) = two_lot_request(t.path(), merge::OriginalsMode::Keep);
         let f = run_guarded(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
         assert!(f.originals.is_none() && a.exists());
+    }
+
+    fn fixed_now() -> chrono::DateTime<chrono::Local> {
+        use chrono::TimeZone;
+        chrono::Local.with_ymd_and_hms(2026, 12, 8, 9, 5, 30).unwrap()
+    }
+
+    fn read_csv(p: &Path) -> String {
+        let bytes = fs::read(p).unwrap();
+        assert_eq!(&bytes[..3], [0xEF, 0xBB, 0xBF], "BOM");
+        String::from_utf8(bytes[3..].to_vec()).unwrap()
+    }
+
+    #[test]
+    fn a_finished_run_writes_the_report_in_the_destination_and_says_where() {
+        let t = tempfile::tempdir().unwrap();
+        let (r, _) = two_lot_request(t.path(), merge::OriginalsMode::Keep);
+        let f = run_guarded_at(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        let rep = f.reports.expect("hay lotes sellados");
+        assert!(rep.errors.is_empty(), "{rep:?}");
+        let path = t.path().join("salida").join("Reporte_2026-12-08_09-05.csv");
+        assert_eq!(rep.files.iter().map(|x| PathBuf::from(&x.path)).collect::<Vec<_>>(), vec![path.clone()]);
+        let text = read_csv(&path);
+        assert_eq!(text.lines().count(), 3, "cabecera y una fila por documento: {text}");
+        assert!(text.contains("\"a.pdf\"") && text.contains("\"b.pdf\"") && text.contains("\"Sellado\""));
+    }
+
+    #[test]
+    fn hashes_are_taken_before_the_originals_move_and_only_when_asked() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut r, [a, _]) = two_lot_request(t.path(), merge::OriginalsMode::Move);
+        let want = dupes::sha256_hex(&a).unwrap();
+        r.extras.hashes = true;
+        let f = run_guarded_at(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        assert!(!a.exists(), "el original se movió");
+        assert_eq!(f.results[0].docs[0].sha256.as_deref(), Some(want.as_str()), "la huella es del contenido original");
+        let text = read_csv(&t.path().join("salida").join("Reporte_2026-12-08_09-05.csv"));
+        assert!(text.contains(&want), "la huella va en el reporte");
+        assert!(text.contains("Procesados"), "y el destino del original");
+
+        let t = tempfile::tempdir().unwrap();
+        let (r, _) = two_lot_request(t.path(), merge::OriginalsMode::Keep);
+        let f = run_guarded_at(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        assert!(f.results.iter().flat_map(|l| &l.docs).all(|d| d.sha256.is_none()), "sin «Verificar duplicados» no se calcula nada");
+    }
+
+    #[test]
+    fn pending_documents_go_to_their_own_file_with_path_and_cause() {
+        let t = tempfile::tempdir().unwrap();
+        let (mut r, _) = two_lot_request(t.path(), merge::OriginalsMode::Keep);
+        r.extras.left_out = vec![report::LeftOut { path: r"C:inclave.pdf".into(), name: "clave.pdf".into(), status: models::DocStatus::NeedsPassword }];
+        let f = run_guarded_at(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        assert_eq!(f.reports.unwrap().files.len(), 2);
+        let pending = read_csv(&t.path().join("salida").join("Pendientes_2026-12-08_09-05.csv"));
+        assert!(pending.contains(r"C:inclave.pdf") && pending.contains("Necesita contraseña"), "{pending}");
+        let main = read_csv(&t.path().join("salida").join("Reporte_2026-12-08_09-05.csv"));
+        assert!(main.contains("Protegido: no se unió") && !main.contains(r"C:inclave.pdf"), "el reporte principal no lleva la ruta del pendiente");
+    }
+
+    #[test]
+    fn a_report_that_cannot_be_written_is_only_a_warning_and_the_lots_stay_sealed() {
+        let t = tempfile::tempdir().unwrap();
+        let (r, _) = two_lot_request(t.path(), merge::OriginalsMode::Keep);
+        // Una carpeta con el nombre del reporte impide crearlo; los lotes se sellan igual.
+        fs::create_dir_all(t.path().join("salida").join("Reporte_2026-12-08_09-05.csv")).unwrap();
+        let f = run_guarded_at(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        assert!(f.error.is_none() && !f.cancelled);
+        assert!(f.results.iter().all(|l| l.status == merge::LotStatus::Sealed));
+        let rep = f.reports.unwrap();
+        assert_eq!(rep.errors.len(), 1, "{rep:?}");
+        assert!(rep.files.is_empty());
+    }
+
+    #[test]
+    fn a_run_with_no_sealed_lot_writes_no_reports() {
+        let t = tempfile::tempdir().unwrap();
+        let f = run_guarded_at(&request(t.path()), &Panicking, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        assert!(f.reports.is_none());
+        assert!(fs::read_dir(t.path()).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn cancelling_after_a_sealed_lot_still_leaves_its_report_and_touches_no_original() {
+        struct CancelAfterFirst<'a>(&'a AtomicBool);
+        impl PdfMerger for CancelAfterFirst<'_> {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                self.0.store(true, Ordering::SeqCst);
+                FakeMerger.merge(i, o)
+            }
+        }
+        let t = tempfile::tempdir().unwrap();
+        let (r, [a, _]) = two_lot_request(t.path(), merge::OriginalsMode::Move);
+        let cancel = AtomicBool::new(false);
+        let f = run_guarded_at(&r, &CancelAfterFirst(&cancel), &cancel, &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        assert!(f.cancelled && a.exists());
+        let text = read_csv(&t.path().join("salida").join("Reporte_2026-12-08_09-05.csv"));
+        assert_eq!(text.lines().count(), 2, "solo el lote sellado: {text}");
+    }
+
+    #[test]
+    fn an_internal_error_after_a_sealed_lot_keeps_the_error_and_still_writes_the_report() {
+        struct PanicOnSecond(std::sync::atomic::AtomicU32);
+        impl PdfMerger for PanicOnSecond {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return FakeMerger.merge(i, o);
+                }
+                panic!("fallo simulado del motor");
+            }
+        }
+        let t = tempfile::tempdir().unwrap();
+        let (r, _) = two_lot_request(t.path(), merge::OriginalsMode::Keep);
+        let f = run_guarded_at(&r, &PanicOnSecond(Default::default()), &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {}, fixed_now());
+        assert!(f.error.is_some());
+        assert_eq!(f.reports.unwrap().files.len(), 1);
     }
 
     #[test]

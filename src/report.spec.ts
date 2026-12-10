@@ -55,28 +55,14 @@ const detailed: Finished = {
 describe("buildReportRows (spec §8.2: una fila por documento)", () => {
   const rows = buildReportRows(detailed);
   const col = (name: string) => rows[0].indexOf(name);
-  it("la cabecera usa las columnas del spec más los totales del lote", () => {
-    expect(rows[0]).toEqual([
-      "lote",
-      "archivo_salida",
-      "paginas_lote",
-      "peso_lote_bytes",
-      "orden_en_lote",
-      "orden_original",
-      "documento",
-      "ruta_original",
-      "paginas",
-      "pagina_inicio_en_lote",
-      "pagina_fin_en_lote",
-      "peso_bytes",
-      "estado",
-      "nota",
-      "destino_original",
-    ]);
+  it("la cabecera es exactamente la del spec §8.2, en su orden", () => {
+    expect(rows[0].join(" · ")).toBe(
+      "lote · archivo_salida · orden_en_lote · orden_original · documento · ruta_original · paginas · pagina_inicio_en_lote · pagina_fin_en_lote · peso_bytes · sha256 · estado · nota · destino_original",
+    );
   });
   it("cada documento tiene su fila con su rango de páginas dentro del lote", () => {
     expect(rows).toHaveLength(4);
-    expect(rows[1]).toEqual(["1", "Lote_001_p5.pdf", "5", "4600000", "1", "1", "a.pdf", "C:/in/a.pdf", "2", "1", "2", "2000", "Sellado", "", "C:/out/Procesados/a.pdf"]);
+    expect(rows[1]).toEqual(["1", "Lote_001_p5.pdf", "1", "1", "a.pdf", "C:/in/a.pdf", "2", "1", "2", "2000", "", "Sellado", "", "C:/out/Procesados/a.pdf"]);
     expect(rows[2][col("documento")]).toBe("b.pdf");
     expect([rows[2][col("pagina_inicio_en_lote")], rows[2][col("pagina_fin_en_lote")]]).toEqual(["3", "5"]);
     expect([rows[2][col("orden_en_lote")], rows[2][col("orden_original")]]).toEqual(["2", "2"]);
@@ -107,7 +93,7 @@ describe("buildReportRows (spec §8.2: una fila por documento)", () => {
   it("sin detalle de documentos (resultado antiguo) queda una fila por lote", () => {
     const rows2 = buildReportRows({ cancelled: false, error: null, results: [{ n: 7, file: "L.pdf", pages: 3, bytes: 9, status: "sealed", error: null }] });
     expect(rows2).toHaveLength(2);
-    expect(rows2[1].slice(0, 4)).toEqual(["7", "L.pdf", "3", "9"]);
+    expect(rows2[1].slice(0, 2)).toEqual(["7", "L.pdf"]);
     expect(rows2[1][col("documento")]).toBe("");
   });
   it("sin ninguna contraseña en ninguna celda", () => {
@@ -189,10 +175,21 @@ describe("pendientes fuera del resultado", () => {
   it("el reporte añade una fila por pendiente con su motivo, sin ruta ni contraseña", () => {
     const rows = buildReportRows(sealedOne, left);
     expect(rows).toHaveLength(4);
-    const blank = (name: string, note: string) => ["", "", "", "", "", "", name, "", "", "", "", "", "Pendiente", note, ""];
+    const blank = (name: string, note: string) => ["", "", "", "", name, "", "", "", "", "", "", "Pendiente", note, ""];
     expect(rows[2]).toEqual(blank("clave.pdf", "Protegido: no se unió"));
     expect(rows[3]).toEqual(blank("roto.pdf", "Dañado: no se unió"));
     expect(JSON.stringify(rows)).not.toContain("C:/in");
+  });
+  it("sha256 va entre peso_bytes y estado, y solo si se calculó", () => {
+    const withSha: Finished = { ...detailed, results: [{ ...detailed.results[0], docs: [doc("a.pdf", 1, 2, { sha256: "ab".repeat(32) }), doc("b.pdf", 3, 5)] }] };
+    const r = buildReportRows(withSha);
+    expect(r[0].slice(9, 12)).toEqual(["peso_bytes", "sha256", "estado"]);
+    expect(r[1][10]).toBe("ab".repeat(32));
+    expect(r[2][10]).toBe("");
+  });
+  it("la nota dice «excede el límite» y que el lote lleva hoja índice, antes del motivo del lote", () => {
+    const f: Finished = { ...detailed, results: [{ ...detailed.results[0], exceeds: true, indexPages: 2, warning: "aviso x", docs: [doc("a.pdf", 3, 5)] }] };
+    expect(buildReportRows(f)[1][12]).toBe("excede el límite · lleva hoja índice (páginas 1-2) · aviso x");
   });
   it("sin pendientes el reporte no cambia", () => {
     expect(buildReportRows(sealedOne)).toEqual(buildReportRows(sealedOne, []));

@@ -151,3 +151,22 @@ describe("originales y marcadores (lote B)", () => {
     expect(s.bookmarks).toBe(true);
   });
 });
+
+describe("resumen y metadatos del lote (lote B2)", () => {
+  it("por defecto el resumen y los metadatos están apagados", () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ summary: false, lotMetadata: false, indexSheet: false });
+  });
+  it("ajustes guardados por una versión anterior reciben los valores por defecto", () => {
+    expect(sanitizeSettings({ maxPages: 20, maxBytes: null } as Partial<Settings>)).toMatchObject({ summary: false, lotMetadata: false });
+  });
+  it("se conservan los valores guardados válidos", () => {
+    expect(sanitizeSettings({ summary: true, lotMetadata: true })).toMatchObject({ summary: true, lotMetadata: true });
+  });
+  it("un valor que no es booleano no activa nada", () => {
+    const s = sanitizeSettings({ summary: "si", lotMetadata: 1 } as unknown as Partial<Settings>);
+    expect(s).toMatchObject({ summary: false, lotMetadata: false });
+  });
+  it("una edición los conserva", () => {
+    expect(applySettingsEdit(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, summary: true, lotMetadata: true })).toMatchObject({ summary: true, lotMetadata: true });
+  });
+});

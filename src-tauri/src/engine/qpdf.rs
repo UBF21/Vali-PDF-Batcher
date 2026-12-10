@@ -244,21 +244,35 @@ impl PdfMerger for QpdfMerger {
         if marks.is_empty() {
             return Ok(());
         }
-        if !(cfg!(windows) && pdf.as_os_str().len() >= LONG_PATH_FROM) {
-            return self.write_bookmarks(pdf, marks);
+        self.with_short_copy(pdf, |p| self.write_bookmarks(p, marks))
+    }
+
+    fn add_index(&self, pdf: &Path, sheet: &crate::indexsheet::IndexSheet) -> Result<u32, EngineError> {
+        self.with_short_copy(pdf, |p| self.prepend_index(p, sheet))
+    }
+
+    fn set_metadata(&self, pdf: &Path, entries: &[(String, String)]) -> Result<(), EngineError> {
+        if entries.is_empty() {
+            return Ok(());
         }
-        // Ruta de más de 260 caracteres: se trabaja sobre una copia con nombre corto y se devuelve.
+        self.with_short_copy(pdf, |p| self.write_metadata(p, entries))
+    }
+
+    fn source_outline(&self, input: &MergeInput) -> Result<Vec<Bookmark>, EngineError> {
+        if !(cfg!(windows) && input.path.as_os_str().len() >= LONG_PATH_FROM) {
+            return self.read_outline(input, &input.path);
+        }
+        // Ruta de más de 260 caracteres: se lee un enlace o copia con nombre corto en la carpeta temporal.
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        let dir = std::env::temp_dir().join(format!("vali-marks-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+        let dir = std::env::temp_dir().join(format!("vali-outline-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
         fs::create_dir_all(&dir).map_err(|e| EngineError::Io(format!("no se pudo preparar la carpeta temporal: {e}")))?;
-        let short = dir.join("lote.pdf");
-        let result = fs::copy(crate::originals::long(pdf), &short)
-            .map_err(|e| EngineError::Io(format!("no se pudo preparar el lote: {e}")))
-            .and_then(|_| self.write_bookmarks(&short, marks))
-            .and_then(|()| {
-                fs::copy(&short, crate::originals::long(pdf)).map(|_| ()).map_err(|e| EngineError::Io(format!("no se pudo guardar los marcadores: {e}")))
-            });
+        let short = dir.join("origen.pdf");
+        let long = crate::originals::long(&input.path);
+        let result = fs::hard_link(&long, &short)
+            .or_else(|_| fs::copy(&long, &short).map(|_| ()))
+            .map_err(|e| EngineError::Io(format!("no se pudo preparar un original de ruta larga: {e}")))
+            .and_then(|()| self.read_outline(input, &short));
         let _ = fs::remove_dir_all(&dir);
         result
     }
@@ -297,8 +311,56 @@ impl QpdfMerger {
         parse_json_output(&out, what)
     }
 
-    /// Escribe los marcadores en `pdf` con qpdf y los relee para comprobar que quedaron: uno por entrada, con su
-    /// título y apuntando a la página pedida. Si algo falla, `pdf` queda como estaba.
+    /// Ejecuta `f` sobre `pdf`; si su ruta pasa de 260 caracteres (qpdf no la abre) trabaja sobre una copia con
+    /// nombre corto en la carpeta temporal y devuelve el resultado al original.
+    fn with_short_copy<T>(&self, pdf: &Path, f: impl FnOnce(&Path) -> Result<T, EngineError>) -> Result<T, EngineError> {
+        if !(cfg!(windows) && pdf.as_os_str().len() >= LONG_PATH_FROM) {
+            return f(pdf);
+        }
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!("vali-marks-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(format!("no se pudo preparar la carpeta temporal: {e}")))?;
+        let short = dir.join("lote.pdf");
+        let result = fs::copy(crate::originals::long(pdf), &short)
+            .map_err(|e| EngineError::Io(format!("no se pudo preparar el lote: {e}")))
+            .and_then(|_| f(&short))
+            .and_then(|value| {
+                fs::copy(&short, crate::originals::long(pdf)).map(|_| value).map_err(|e| EngineError::Io(format!("no se pudo guardar los cambios: {e}")))
+            });
+        let _ = fs::remove_dir_all(&dir);
+        result
+    }
+
+    /// Aplica `update` (JSON de `--update-from-json`) a `pdf`, comprueba el resultado con `verify` y solo entonces lo
+    /// deja en lugar del original. Si algo falla, `pdf` queda como estaba y no quedan archivos temporales.
+    fn rewrite(&self, pdf: &Path, update: &Value, tag: &str, verify: &dyn Fn(&Path) -> Result<(), EngineError>) -> Result<(), EngineError> {
+        let stem = pdf.as_os_str().to_string_lossy().into_owned();
+        let (json_path, marked) = (PathBuf::from(format!("{stem}.{tag}.json")), PathBuf::from(format!("{stem}.{tag}")));
+        let run = || -> Result<(), EngineError> {
+            let bytes = serde_json::to_vec(update).map_err(|e| EngineError::Io(e.to_string()))?;
+            fs::write(&json_path, bytes).map_err(|e| EngineError::Io(format!("no se pudo preparar los cambios: {e}")))?;
+            let out = self
+                .command()
+                .arg(pdf)
+                .arg(format!("--update-from-json={}", json_path.display()))
+                .arg(&marked)
+                .output()
+                .map_err(|e| EngineError::Io(format!("no se pudo ejecutar qpdf: {e}")))?;
+            if !matches!(out.status.code(), Some(0 | 3)) {
+                return Err(EngineError::Corrupt(format!("qpdf no pudo escribir los cambios: {}", String::from_utf8_lossy(&out.stderr).trim())));
+            }
+            verify(&marked)?;
+            fs::rename(&marked, pdf).map_err(|e| EngineError::Io(format!("no se pudo guardar los cambios: {e}")))
+        };
+        let result = run();
+        let _ = fs::remove_file(&json_path);
+        let _ = fs::remove_file(&marked);
+        result
+    }
+
+    /// Escribe los marcadores en `pdf` con qpdf y los relee para comprobar que quedaron: el mismo árbol (títulos,
+    /// páginas y anidado) que se pidió. Si algo falla, `pdf` queda como estaba.
     fn write_bookmarks(&self, pdf: &Path, marks: &[Bookmark]) -> Result<(), EngineError> {
         let info = self.qpdf_json(pdf, &["--json-key=pages", "--json-key=qpdf", "--json-object=trailer"], "las páginas")?;
         let pages: Vec<String> = info["pages"]
@@ -322,38 +384,141 @@ impl QpdfMerger {
             return Err(EngineError::Corrupt("el catálogo del PDF no se pudo leer".into()));
         }
         let update = outline_update(&root, &catalog, max_id, &pages, marks)?;
+        let expected = expected_tree(marks);
+        self.rewrite(pdf, &update, "marcadores", &|marked| {
+            // Releer el resultado: el mismo árbol de marcadores, con sus títulos y sus páginas.
+            let check = self.qpdf_json(marked, &["--json-key=outlines"], "los marcadores")?;
+            if found_tree(&check["outlines"], 0) != expected {
+                return Err(EngineError::Corrupt("los marcadores escritos no coinciden con los pedidos".into()));
+            }
+            Ok(())
+        })
+    }
 
+    /// Genera el índice, lo antepone a `pdf` con `--pages` y comprueba que el resultado tiene las páginas esperadas
+    /// (las del índice más las que había). Si algo falla, `pdf` queda como estaba y no quedan archivos temporales.
+    fn prepend_index(&self, pdf: &Path, sheet: &crate::indexsheet::IndexSheet) -> Result<u32, EngineError> {
         let stem = pdf.as_os_str().to_string_lossy().into_owned();
-        let (json_path, marked) = (PathBuf::from(format!("{stem}.marcadores.json")), PathBuf::from(format!("{stem}.marcadores")));
-        let run = || -> Result<(), EngineError> {
-            let bytes = serde_json::to_vec(&update).map_err(|e| EngineError::Io(e.to_string()))?;
-            fs::write(&json_path, bytes).map_err(|e| EngineError::Io(format!("no se pudo preparar los marcadores: {e}")))?;
+        let (index, joined) = (PathBuf::from(format!("{stem}.indice.pdf")), PathBuf::from(format!("{stem}.indice")));
+        let run = || -> Result<u32, EngineError> {
+            let before = self.count_pages(pdf)?;
+            fs::write(&index, crate::indexsheet::build_pdf(sheet)).map_err(|e| EngineError::Io(format!("no se pudo preparar la hoja índice: {e}")))?;
+            let added = self.count_pages(&index)?;
             let out = self
                 .command()
+                .arg("--empty")
+                .arg("--pages")
+                .arg(&index)
+                .arg("1-z")
                 .arg(pdf)
-                .arg(format!("--update-from-json={}", json_path.display()))
-                .arg(&marked)
+                .arg("1-z")
+                .arg("--")
+                .arg(&joined)
                 .output()
                 .map_err(|e| EngineError::Io(format!("no se pudo ejecutar qpdf: {e}")))?;
             if !matches!(out.status.code(), Some(0 | 3)) {
-                return Err(EngineError::Corrupt(format!("qpdf no pudo escribir los marcadores: {}", String::from_utf8_lossy(&out.stderr).trim())));
+                return Err(EngineError::Corrupt(format!("qpdf no pudo anteponer la hoja índice: {}", String::from_utf8_lossy(&out.stderr).trim())));
             }
-            // Releer el resultado: un marcador por documento, con su título y su página.
-            let check = self.qpdf_json(&marked, &["--json-key=outlines"], "los marcadores")?;
-            let found: Vec<(String, u64)> = check["outlines"]
-                .as_array()
-                .map(|a| a.iter().map(|o| (o["title"].as_str().unwrap_or_default().to_owned(), o["destpageposfrom1"].as_u64().unwrap_or(0))).collect())
-                .unwrap_or_default();
-            let expected: Vec<(String, u64)> = marks.iter().map(|m| (m.title.clone(), u64::from(m.page))).collect();
-            if found != expected {
-                return Err(EngineError::Corrupt("los marcadores escritos no coinciden con los pedidos".into()));
+            if self.count_pages(&joined)? != before + added {
+                return Err(EngineError::Corrupt("el recuento de páginas no cuadra tras anteponer la hoja índice".into()));
             }
-            fs::rename(&marked, pdf).map_err(|e| EngineError::Io(format!("no se pudo guardar los marcadores: {e}")))
+            fs::rename(&joined, pdf).map_err(|e| EngineError::Io(format!("no se pudo guardar la hoja índice: {e}")))?;
+            Ok(added)
         };
         let result = run();
-        let _ = fs::remove_file(&json_path);
-        let _ = fs::remove_file(&marked);
+        let _ = fs::remove_file(&index);
+        let _ = fs::remove_file(&joined);
         result
+    }
+
+    /// Añade `entries` (clave sin «/», valor) al diccionario Info de `pdf` conservando lo que ya tuviera, y lo relee.
+    fn write_metadata(&self, pdf: &Path, entries: &[(String, String)]) -> Result<(), EngineError> {
+        if let Some((k, _)) = entries.iter().find(|(k, _)| k.is_empty() || !k.chars().all(|c| c.is_ascii_alphanumeric())) {
+            return Err(EngineError::Corrupt(format!("el nombre de metadato «{k}» no es válido")));
+        }
+        let pages_before = self.count_pages(pdf)?;
+        let tr = self.qpdf_json(pdf, &["--json-key=qpdf", "--json-object=trailer"], "el tráiler")?;
+        let max_id = tr["qpdf"][0]["maxobjectid"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| EngineError::Corrupt("qpdf no dio maxobjectid".into()))?;
+        let mut trailer = tr["qpdf"][1]["trailer"]["value"].clone();
+        if !trailer.is_object() {
+            return Err(EngineError::Corrupt("el tráiler del PDF no se pudo leer".into()));
+        }
+        // Dónde vive el diccionario Info: un objeto indirecto existente, uno directo en el tráiler o ninguno (se crea).
+        let (key, mut dict, in_trailer) = match trailer["/Info"].clone() {
+            Value::String(r) if r.ends_with(" R") => {
+                let n = r.split(' ').next().unwrap_or("0");
+                let obj = self.qpdf_json(pdf, &["--json-key=qpdf", &format!("--json-object={n}")], "el diccionario Info")?;
+                let dict = obj["qpdf"][1][format!("obj:{r}")]["value"].clone();
+                (format!("obj:{r}"), if dict.is_object() { dict } else { json!({}) }, false)
+            }
+            Value::Object(d) => (String::new(), Value::Object(d), true),
+            _ => {
+                let id = max_id + 1;
+                trailer["/Info"] = format!("{id} 0 R").into();
+                trailer["/Size"] = (id + 1).into();
+                (format!("obj:{id} 0 R"), json!({}), false)
+            }
+        };
+        for (k, v) in entries {
+            dict[format!("/{k}")] = format!("u:{v}").into();
+        }
+        let mut objects = serde_json::Map::new();
+        if in_trailer {
+            trailer["/Info"] = dict.clone();
+        } else {
+            objects.insert(key, json!({ "value": dict }));
+        }
+        // El tráiler solo se reescribe cuando cambia (Info nuevo o directo).
+        if in_trailer || tr["qpdf"][1]["trailer"]["value"]["/Info"] != trailer["/Info"] {
+            objects.insert("trailer".into(), json!({ "value": trailer }));
+        }
+        let update = json!({ "version": 2, "qpdf": [{ "jsonversion": 2 }, Value::Object(objects)] });
+        self.rewrite(pdf, &update, "metadatos", &|marked| {
+            if self.count_pages(marked)? != pages_before {
+                return Err(EngineError::Corrupt("el recuento de páginas cambió al escribir los metadatos".into()));
+            }
+            let tr = self.qpdf_json(marked, &["--json-key=qpdf", "--json-object=trailer"], "el tráiler")?;
+            let info = match &tr["qpdf"][1]["trailer"]["value"]["/Info"] {
+                Value::String(r) => {
+                    let n = r.split(' ').next().unwrap_or("0");
+                    let obj = self.qpdf_json(marked, &["--json-key=qpdf", &format!("--json-object={n}")], "el diccionario Info")?;
+                    obj["qpdf"][1][format!("obj:{r}")]["value"].clone()
+                }
+                direct => direct.clone(),
+            };
+            for (k, v) in entries {
+                if info[format!("/{k}")].as_str().and_then(pdf_text).as_deref() != Some(v.as_str()) {
+                    return Err(EngineError::Corrupt(format!("el metadato {k} no quedó escrito")));
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Lee con qpdf los marcadores de un documento de origen (con su contraseña, que viaja por un archivo de argumentos
+    /// y nunca por la línea de comandos), con las páginas del propio documento.
+    fn read_outline(&self, input: &MergeInput, path: &Path) -> Result<Vec<Bookmark>, EngineError> {
+        let mut args = vec!["--json=2".to_owned(), "--json-key=outlines".to_owned()];
+        if let Some(pw) = &input.password {
+            args.push(format!("--password={}", pw.expose()));
+        }
+        args.push(path.to_string_lossy().into_owned());
+        let file = ArgsFile::create(&args);
+        args.iter_mut().for_each(Zeroize::zeroize);
+        let file = file?;
+        let out = self
+            .command()
+            .args(file.command_line())
+            .output()
+            .map_err(|e| EngineError::Io(redact(&format!("no se pudo ejecutar qpdf: {e}"), std::slice::from_ref(input))))?;
+        let json = parse_json_output(&out, "los marcadores").map_err(|e| match e {
+            EngineError::Corrupt(m) => EngineError::Corrupt(redact(&m, std::slice::from_ref(input))),
+            other => other,
+        })?;
+        Ok(parse_outline(&json["outlines"], 0))
     }
 
     /// qpdf no abre rutas de más de 260 caracteres (ni con `\?\`): los originales se enlazan o copian a
@@ -437,11 +602,91 @@ impl QpdfMerger {
     }
 }
 
-/// JSON de `--update-from-json` que añade un marcador por entrada de `marks`.
+/// Texto de una cadena PDF tal como la lista `qpdf --json=2`: `u:` lleva el texto tal cual; `b:` los bytes en hexadecimal,
+/// que qpdf usa cuando el texto cabe en PDFDocEncoding (p. ej. «ñ» o ««») o va en UTF-16 con BOM.
+pub fn pdf_text(raw: &str) -> Option<String> {
+    if let Some(t) = raw.strip_prefix("u:") {
+        return Some(t.to_owned());
+    }
+    let hex = raw.strip_prefix("b:")?;
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok()).collect::<Option<_>>()?;
+    if let Some(utf16) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = utf16.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c)).collect();
+        return String::from_utf16(&units).ok();
+    }
+    if let Some(utf8) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        return String::from_utf8(utf8.to_vec()).ok();
+    }
+    // PDFDocEncoding: igual a Latin-1 salvo en 0x18-0x1F y 0x80-0xA0.
+    const HIGH: [char; 33] = [
+        '•', '†', '‡', '…', '—', '–', 'ƒ', '⁄', '‹', '›', '−', '‰', '„', '“', '”', '‘', '’', '‚', '™', 'ﬁ', 'ﬂ', 'Ł', 'Œ', 'Š', 'Ÿ', 'Ž', 'ı', 'ł', 'œ', 'š', 'ž',
+        '�', '€',
+    ];
+    const LOW: [char; 8] = ['˘', 'ˇ', 'ˆ', '˙', '˝', '˛', '˚', '˜'];
+    Some(
+        bytes
+            .iter()
+            .map(|&b| match b {
+                0x18..=0x1F => LOW[usize::from(b - 0x18)],
+                0x80..=0xA0 => HIGH[usize::from(b - 0x80)],
+                _ => char::from(b),
+            })
+            .collect(),
+    )
+}
+
+/// Un marcador reducido a lo que se compara al releer el resultado: título, página y sus hijos.
+#[derive(Debug, PartialEq, Eq)]
+struct Node {
+    title: String,
+    page: u64,
+    kids: Vec<Node>,
+}
+
+fn expected_tree(marks: &[Bookmark]) -> Vec<Node> {
+    marks.iter().map(|m| Node { title: m.title.clone(), page: u64::from(m.page), kids: expected_tree(&m.kids) }).collect()
+}
+
+/// Profundidad máxima que se lee de un árbol de marcadores ajeno (un PDF hostil podría anidar sin fin).
+const MAX_OUTLINE_DEPTH: usize = 32;
+
+/// El árbol que qpdf lista en `--json-key=outlines`, reducido igual que `expected_tree` (sin destino = página 0).
+fn found_tree(items: &Value, depth: usize) -> Vec<Node> {
+    let Some(items) = items.as_array().filter(|_| depth <= MAX_OUTLINE_DEPTH) else { return Vec::new() };
+    items
+        .iter()
+        .map(|o| Node {
+            title: o["title"].as_str().unwrap_or_default().to_owned(),
+            page: o["destpageposfrom1"].as_u64().unwrap_or(0),
+            kids: found_tree(&o["kids"], depth + 1),
+        })
+        .collect()
+}
+
+/// Los marcadores de `--json-key=outlines` como árbol de `Bookmark`, con el resto del destino (`/XYZ`…) si lo había.
+fn parse_outline(items: &Value, depth: usize) -> Vec<Bookmark> {
+    let Some(items) = items.as_array().filter(|_| depth <= MAX_OUTLINE_DEPTH) else { return Vec::new() };
+    items
+        .iter()
+        .map(|o| Bookmark {
+            title: o["title"].as_str().unwrap_or_default().to_owned(),
+            page: o["destpageposfrom1"].as_u64().and_then(|p| u32::try_from(p).ok()).unwrap_or(0),
+            kids: parse_outline(&o["kids"], depth + 1),
+            open: o["open"].as_bool().unwrap_or(false),
+            view: o["dest"].as_array().map(|d| d.iter().skip(1).cloned().collect()).unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// JSON de `--update-from-json` que añade el árbol de marcadores `marks` (con sus hijos anidados).
 ///
 /// `catalog_ref` es el objeto raíz (`"1 0 R"`) y `catalog` su diccionario actual (qpdf reemplaza el objeto
 /// entero, así que se conservan sus claves); `max_id` el mayor número de objeto del archivo (los nuevos van
-/// después) y `pages` los objetos de página en orden. Los títulos van como cadenas Unicode (`u:`).
+/// después, en preorden) y `pages` los objetos de página en orden. Los títulos van como cadenas Unicode (`u:`).
+/// Un marcador con `page == 0` no lleva destino (solo título), pero los de primer nivel siempre deben llevarlo.
 pub fn outline_update(catalog_ref: &str, catalog: &Value, max_id: u32, pages: &[String], marks: &[Bookmark]) -> Result<Value, EngineError> {
     if marks.is_empty() {
         return Err(EngineError::Corrupt("no hay marcadores que escribir".into()));
@@ -451,29 +696,76 @@ pub fn outline_update(catalog_ref: &str, catalog: &Value, max_id: u32, pages: &[
             .ok()
             .and_then(|p| p.checked_sub(1))
             .and_then(|i| pages.get(i))
+            .cloned()
             .ok_or_else(|| EngineError::Corrupt(format!("el marcador «{}» apunta a la página {}, que no existe", m.title, m.page)))
     };
+    if let Some(m) = marks.iter().find(|m| m.page == 0) {
+        return Err(EngineError::Corrupt(format!("el marcador «{}» no tiene página de destino", m.title)));
+    }
     let root_id = max_id + 1;
-    let item_id = |i: usize| root_id + 1 + i as u32;
     let reference = |id: u32| format!("{id} 0 R");
     let mut catalog = catalog.clone();
     catalog["/Outlines"] = reference(root_id).into();
     let mut objects = serde_json::Map::new();
     objects.insert(format!("obj:{catalog_ref}"), json!({ "value": catalog }));
+    let mut next_id = root_id + 1;
+    // Escribe los hermanos de `level_marks` bajo `parent`; devuelve (primero, último, cuántos se ven sin abrir nada más).
+    fn level(
+        level_marks: &[Bookmark],
+        parent: u32,
+        next_id: &mut u32,
+        objects: &mut serde_json::Map<String, Value>,
+        page_of: &dyn Fn(&Bookmark) -> Result<String, EngineError>,
+    ) -> Result<(u32, u32, i64), EngineError> {
+        let mut ids = vec![0u32; level_marks.len()];
+        let mut visible = 0i64;
+        let mut written: Vec<(u32, Value)> = Vec::new();
+        for (i, m) in level_marks.iter().enumerate() {
+            let id = *next_id;
+            *next_id += 1;
+            ids[i] = id;
+            let mut item = json!({ "/Title": format!("u:{}", m.title), "/Parent": format!("{parent} 0 R") });
+            if m.page > 0 {
+                let mut dest = vec![Value::String(page_of(m)?)];
+                if m.view.is_empty() {
+                    dest.push(Value::String("/Fit".into()));
+                } else {
+                    dest.extend(m.view.iter().cloned());
+                }
+                item["/Dest"] = Value::Array(dest);
+            }
+            visible += 1;
+            if !m.kids.is_empty() {
+                let (first, last, below) = level(&m.kids, id, next_id, objects, page_of)?;
+                item["/First"] = format!("{first} 0 R").into();
+                item["/Last"] = format!("{last} 0 R").into();
+                // Abierto: cuenta los descendientes visibles; cerrado: su número en negativo (PDF 32000, §12.3.3).
+                item["/Count"] = (if m.open { below } else { -below }).into();
+                if m.open {
+                    visible += below;
+                }
+            }
+            written.push((id, item));
+        }
+        for (i, (id, mut item)) in written.into_iter().enumerate() {
+            if i > 0 {
+                item["/Prev"] = format!("{} 0 R", ids[i - 1]).into();
+            }
+            if i + 1 < ids.len() {
+                item["/Next"] = format!("{} 0 R", ids[i + 1]).into();
+            }
+            objects.insert(format!("obj:{id} 0 R"), json!({ "value": item }));
+        }
+        let first = ids.first().copied().unwrap_or(0);
+        let last = ids.last().copied().unwrap_or(0);
+        // Los hijos de este nivel que se ven sin abrir nada más son los propios hermanos y los de los abiertos.
+        Ok((first, last, visible))
+    }
+    let (first, last, visible) = level(marks, root_id, &mut next_id, &mut objects, &page_of)?;
     objects.insert(
         format!("obj:{}", reference(root_id)),
-        json!({ "value": { "/Type": "/Outlines", "/First": reference(item_id(0)), "/Last": reference(item_id(marks.len() - 1)), "/Count": marks.len() } }),
+        json!({ "value": { "/Type": "/Outlines", "/First": reference(first), "/Last": reference(last), "/Count": visible } }),
     );
-    for (i, m) in marks.iter().enumerate() {
-        let mut item = json!({ "/Title": format!("u:{}", m.title), "/Parent": reference(root_id), "/Dest": [page_of(m)?, "/Fit"] });
-        if i > 0 {
-            item["/Prev"] = reference(item_id(i - 1)).into();
-        }
-        if i + 1 < marks.len() {
-            item["/Next"] = reference(item_id(i + 1)).into();
-        }
-        objects.insert(format!("obj:{}", reference(item_id(i))), json!({ "value": item }));
-    }
     Ok(json!({ "version": 2, "qpdf": [{ "jsonversion": 2 }, Value::Object(objects)] }))
 }
 
@@ -482,7 +774,7 @@ mod tests {
     use super::*;
 
     fn marks() -> Vec<Bookmark> {
-        vec![Bookmark { title: "Factura ñ 1".into(), page: 1 }, Bookmark { title: "Dos".into(), page: 3 }]
+        vec![Bookmark::at("Factura ñ 1", 1), Bookmark::at("Dos", 3)]
     }
 
     fn pages() -> Vec<String> {
@@ -506,6 +798,47 @@ mod tests {
         assert_eq!(u["version"], 2);
     }
 
+    fn nested() -> Vec<Bookmark> {
+        let mut d = Bookmark::at("D", 3);
+        d.view = vec![json!("/XYZ"), json!(0), json!(792), Value::Null];
+        let mut c = Bookmark::at("C", 3);
+        c.kids = vec![d];
+        let mut a = Bookmark::at("A", 1);
+        a.open = true;
+        a.kids = vec![Bookmark::at("B", 2), c, Bookmark::at("Solo título", 0)];
+        vec![a, Bookmark::at("E", 3)]
+    }
+
+    #[test]
+    fn outline_update_nests_children_in_document_order_with_counts_and_links() {
+        let u = outline_update("1 0 R", &json!({}), 71, &pages(), &nested()).unwrap();
+        let objs = &u["qpdf"][1];
+        let v = |id: u32| objs[format!("obj:{id} 0 R")]["value"].clone();
+        // Numeración en preorden: raíz 72, A 73, B 74, C 75, D 76, «Solo título» 77, E 78.
+        assert_eq!(v(72), json!({"/Type": "/Outlines", "/First": "73 0 R", "/Last": "78 0 R", "/Count": 5}), "A abierto muestra B, C y «Solo título»; C cerrado oculta D");
+        assert_eq!(v(73), json!({"/Title": "u:A", "/Parent": "72 0 R", "/Next": "78 0 R", "/Dest": ["3 0 R", "/Fit"], "/First": "74 0 R", "/Last": "77 0 R", "/Count": 3}));
+        assert_eq!(v(74), json!({"/Title": "u:B", "/Parent": "73 0 R", "/Next": "75 0 R", "/Dest": ["4 0 R", "/Fit"]}));
+        assert_eq!(v(75), json!({"/Title": "u:C", "/Parent": "73 0 R", "/Prev": "74 0 R", "/Next": "77 0 R", "/Dest": ["5 0 R", "/Fit"], "/First": "76 0 R", "/Last": "76 0 R", "/Count": -1}));
+        assert_eq!(v(76), json!({"/Title": "u:D", "/Parent": "75 0 R", "/Dest": ["5 0 R", "/XYZ", 0, 792, null]}));
+        assert_eq!(v(77), json!({"/Title": "u:Solo título", "/Parent": "73 0 R", "/Prev": "75 0 R"}), "sin destino no hay /Dest");
+        assert_eq!(v(78), json!({"/Title": "u:E", "/Parent": "72 0 R", "/Prev": "73 0 R", "/Dest": ["5 0 R", "/Fit"]}));
+    }
+
+    #[test]
+    fn pdf_text_reads_unicode_pdfdoc_and_utf16_strings() {
+        assert_eq!(pdf_text("u:Lote ñ").as_deref(), Some("Lote ñ"));
+        // «ñandú «1»» en PDFDocEncoding (lo que qpdf escribe cuando el texto cabe en Latin-1).
+        assert_eq!(pdf_text("b:f1616e64fa20ab31bb").as_deref(), Some("ñandú «1»"));
+        assert_eq!(pdf_text("b:a0").as_deref(), Some("€"));
+        assert_eq!(pdf_text("b:83").as_deref(), Some("…"));
+        assert_eq!(pdf_text("b:84").as_deref(), Some("—"));
+        assert_eq!(pdf_text("b:feff00f1263a").as_deref(), Some("ñ☺"));
+        assert_eq!(pdf_text("b:efbbbfc3b1").as_deref(), Some("ñ"));
+        assert_eq!(pdf_text("b:zz"), None);
+        assert_eq!(pdf_text("b:abc"), None);
+        assert_eq!(pdf_text("sin prefijo"), None);
+    }
+
     #[test]
     fn outline_update_with_a_single_bookmark_has_no_prev_or_next() {
         let u = outline_update("1 0 R", &json!({}), 5, &pages(), &marks()[..1]).unwrap();
@@ -516,9 +849,9 @@ mod tests {
 
     #[test]
     fn outline_update_rejects_pages_outside_the_document_and_empty_lists() {
-        let bad = [Bookmark { title: "x".into(), page: 4 }];
+        let bad = [Bookmark::at("x", 4)];
         assert!(matches!(outline_update("1 0 R", &json!({}), 5, &pages(), &bad), Err(EngineError::Corrupt(_))));
-        let zero = [Bookmark { title: "x".into(), page: 0 }];
+        let zero = [Bookmark::at("x", 0)];
         assert!(outline_update("1 0 R", &json!({}), 5, &pages(), &zero).is_err());
         assert!(outline_update("1 0 R", &json!({}), 5, &pages(), &[]).is_err());
     }

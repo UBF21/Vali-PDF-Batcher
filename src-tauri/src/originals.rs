@@ -59,7 +59,7 @@ pub fn files_equal(a: &Path, b: &Path) -> io::Result<bool> {
 }
 
 /// Crea (sin pisar nunca) `dir/nombre` o `dir/nombre (2).ext`… y devuelve el archivo abierto con su ruta.
-fn create_unique(dir: &Path, name: &str) -> io::Result<(fs::File, PathBuf)> {
+pub(crate) fn create_unique(dir: &Path, name: &str) -> io::Result<(fs::File, PathBuf)> {
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),

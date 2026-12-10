@@ -53,6 +53,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path) -> MergeRequest {
         originals: Default::default(),
         originals_dir: String::new(),
         bookmarks: false,
+        extras: Default::default(),
     }
 }
 

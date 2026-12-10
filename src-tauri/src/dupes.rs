@@ -4,6 +4,33 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
+/// Huellas ya calculadas por (ruta, tamaño, fecha): el reporte reutiliza las de la verificación de duplicados
+/// en vez de volver a leer el archivo; si el archivo cambia, la clave cambia y se recalcula.
+type HashKey = (std::path::PathBuf, u64, i64);
+fn cache() -> &'static std::sync::Mutex<HashMap<HashKey, [u8; 32]>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<HashKey, [u8; 32]>>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+fn cached_sha256(path: &Path) -> std::io::Result<[u8; 32]> {
+    let meta = fs::metadata(path)?;
+    let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as i64);
+    let key = (path.to_path_buf(), meta.len(), mtime);
+    if let Some(h) = cache().lock().ok().and_then(|c| c.get(&key).copied()) {
+        return Ok(h);
+    }
+    let h = sha256_of(path)?;
+    if let Ok(mut c) = cache().lock() {
+        c.insert(key, h);
+    }
+    Ok(h)
+}
+
+/// SHA-256 del contenido en hexadecimal (minúsculas), con caché.
+pub fn sha256_hex(path: &Path) -> std::io::Result<String> {
+    Ok(cached_sha256(path)?.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 fn sha256_of(path: &Path) -> std::io::Result<[u8; 32]> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
@@ -36,7 +63,7 @@ pub fn find_duplicates(paths: &[String]) -> Vec<Vec<String>> {
     for same_size in by_size.into_values().filter(|v| v.len() > 1) {
         let mut by_hash: HashMap<[u8; 32], Vec<String>> = HashMap::new();
         for p in same_size {
-            if let Ok(h) = sha256_of(Path::new(p)) {
+            if let Ok(h) = cached_sha256(Path::new(p)) {
                 by_hash.entry(h).or_default().push(p.clone());
             }
         }
@@ -94,5 +121,18 @@ mod tests {
         let a = write(t.path(), "a.pdf", b"x");
         // La lista de la app ya no repite rutas; si llegara repetida, se trata como una sola.
         assert!(find_duplicates(&[a.clone(), a]).is_empty());
+    }
+
+    #[test]
+    fn sha256_hex_is_the_lowercase_digest_and_follows_file_changes() {
+        let t = tempfile::tempdir().unwrap();
+        let a = write(t.path(), "a.pdf", b"abc");
+        let p = Path::new(&a);
+        assert_eq!(sha256_hex(p).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        // Mismo tamaño, otro contenido y otra fecha: la caché no debe devolver la huella vieja.
+        fs::write(p, b"abd").unwrap();
+        fs::File::options().write(true).open(p).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+        assert_ne!(sha256_hex(p).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert!(sha256_hex(&t.path().join("no-existe.pdf")).is_err());
     }
 }

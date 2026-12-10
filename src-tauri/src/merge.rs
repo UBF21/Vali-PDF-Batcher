@@ -50,6 +50,9 @@ pub struct MergeRequest {
     /// Añadir un marcador por documento de origen en cada lote (spec §5.7).
     #[serde(default)]
     pub bookmarks: bool,
+    /// Reportes automáticos, metadatos y reglas aplicadas (spec §5.7, §8).
+    #[serde(default)]
+    pub extras: crate::report::Extras,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -87,6 +90,12 @@ pub struct LotResult {
     /// Aviso de un lote sellado que quedó incompleto en algo accesorio (p. ej. sin marcadores).
     #[serde(default)]
     pub warning: Option<String>,
+    /// El lote tiene un único documento que excede el límite (spec §5.10): se anota en el reporte.
+    #[serde(default)]
+    pub exceeds: bool,
+    /// Páginas de la hoja índice antepuesta al lote (0 = sin hoja índice). `pages` ya las cuenta.
+    #[serde(default)]
+    pub index_pages: u32,
     /// Documentos de origen con su posición dentro del lote y lo que pasó con su original.
     #[serde(default)]
     pub docs: Vec<LotDoc>,
@@ -103,6 +112,9 @@ pub struct LotDoc {
     pub start_page: u32,
     pub end_page: u32,
     pub size: Option<u64>,
+    /// Huella SHA-256 (hex) del contenido; solo si «Verificar duplicados» está activo.
+    #[serde(default)]
+    pub sha256: Option<String>,
     /// Qué se hizo con el original; `None` si no se actuó sobre él (dejar, lote no sellado…).
     #[serde(default)]
     pub original: Option<OriginalOutcome>,
@@ -177,24 +189,72 @@ fn lot_docs(job: &LotJob) -> Vec<LotDoc> {
                 start_page: start,
                 end_page: next.saturating_sub(1).max(start),
                 size: i.size.or_else(|| fs::metadata(&i.path).ok().map(|m| m.len())),
+                sha256: None,
                 original: None,
             }
         })
         .collect()
 }
 
-/// Un marcador por documento: su nombre sin extensión, en su primera página dentro del lote.
-fn lot_bookmarks(job: &LotJob) -> Vec<crate::engine::Bookmark> {
-    let mut page = 1u32;
-    job.inputs
+/// La hoja índice del lote: cada documento con su página de inicio, contando la propia hoja (que ocupa las primeras).
+fn index_sheet(job: &LotJob, lot_name: &str) -> crate::indexsheet::IndexSheet {
+    let offset = crate::indexsheet::page_count(job.inputs.len());
+    let mut page = 1 + offset;
+    let entries = job
+        .inputs
+        .iter()
+        .map(|i| {
+            let name = i.path.file_stem().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let entry = (name, page);
+            page += i.pages;
+            entry
+        })
+        .collect();
+    crate::indexsheet::IndexSheet { title: lot_name.to_owned(), entries }
+}
+
+/// Mueve los marcadores de un documento a su sitio dentro del lote: `offset` es la página anterior a la suya.
+/// Un destino fuera de las páginas del documento se queda sin destino (solo título) en vez de apuntar a otro.
+fn shift_outline(marks: &[crate::engine::Bookmark], offset: u32, pages: u32) -> Vec<crate::engine::Bookmark> {
+    marks
+        .iter()
+        .map(|m| crate::engine::Bookmark {
+            title: m.title.clone(),
+            page: if m.page >= 1 && m.page <= pages { m.page + offset } else { 0 },
+            kids: shift_outline(&m.kids, offset, pages),
+            open: m.open,
+            view: m.view.clone(),
+        })
+        .collect()
+}
+
+/// Un marcador por documento (su nombre sin extensión, en su primera página dentro del lote, tras las `offset` de la hoja índice) con, anidados bajo él,
+/// los marcadores que el documento ya traía (spec §8.3). Devuelve también los avisos de los documentos cuyos marcadores
+/// no se pudieron leer: ese documento queda sin anidados, pero su marcador y los demás se escriben igualmente.
+fn lot_bookmarks(job: &LotJob, merger: &dyn PdfMerger, offset: u32) -> (Vec<crate::engine::Bookmark>, Vec<String>) {
+    let mut page = 1 + offset;
+    let mut warnings = Vec::new();
+    let marks = job
+        .inputs
         .iter()
         .map(|i| {
             let title = i.path.file_stem().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-            let mark = crate::engine::Bookmark { title, page };
+            let mut mark = crate::engine::Bookmark::at(title, page);
+            match merger.source_outline(i) {
+                Ok(own) => {
+                    mark.kids = shift_outline(&own, page - 1, i.pages);
+                    mark.open = !mark.kids.is_empty();
+                }
+                Err(e) => {
+                    let name = i.path.file_name().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+                    warnings.push(format!("No se conservaron los marcadores que ya traía «{name}»: {e}"));
+                }
+            }
             page += i.pages;
             mark
         })
-        .collect()
+        .collect();
+    (marks, warnings)
 }
 
 fn size_label(bytes: u64) -> String {
@@ -257,6 +317,8 @@ fn seal_one(
         error,
         output,
         warning,
+        exceeds: req.extras.exceeds.contains(&job.n),
+        index_pages: 0,
         docs: docs.clone(),
     };
     let fail = |msg: String| result(LotStatus::Failed, None, 0, Some(msg), None, None);
@@ -294,14 +356,35 @@ fn seal_one(
     // Si el motor entra en pánico, el guardián retira el `.part` y la carpeta que creamos.
     let mut guard = PartGuard { part: part.clone(), folder: created_folder.then(|| folder.clone()), armed: true };
     let written = merger.merge_cancellable(&job.inputs, &part, cancel);
-    let mut warning: Option<String> = None;
+    let mut warnings: Vec<String> = Vec::new();
+    let mut index_pages = 0u32;
     // `w` son las páginas realmente escritas (qpdf las cuenta del archivo generado).
     let outcome = match written {
         Ok(w) if w == pages => {
+            // Hoja índice (spec §5.7): va primero, porque anteponerla reconstruye el PDF y descartaría los marcadores. Si
+            // no se puede generar, el lote se sella sin ella y nada se desplaza.
+            if req.extras.index_sheet {
+                let lot_name = target.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                let sheet = index_sheet(job, &lot_name);
+                match merger.add_index(&part, &sheet) {
+                    Ok(added) => index_pages = added,
+                    Err(e) => warnings.push(format!("Se unió sin hoja índice: {e}")),
+                }
+            }
             // Marcadores (spec §5.7): si no se pueden escribir, el lote se sella igualmente y se avisa.
             if req.bookmarks {
-                if let Err(e) = merger.add_bookmarks(&part, &lot_bookmarks(job)) {
-                    warning = Some(format!("Se unió sin marcadores: {e}"));
+                let (marks, notes) = lot_bookmarks(job, merger, index_pages);
+                match merger.add_bookmarks(&part, &marks) {
+                    Ok(()) => warnings.extend(notes),
+                    Err(e) => warnings.push(format!("Se unió sin marcadores: {e}")),
+                }
+            }
+            // Metadatos propios (spec §5.7), con el nombre definitivo del lote; si fallan, el lote se sella sin ellos.
+            if req.extras.metadata {
+                let lot_name = target.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                let entries = [("ValiLote".to_owned(), lot_name), ("ValiFecha".to_owned(), now.format("%Y-%m-%d").to_string())];
+                if let Err(e) = merger.set_metadata(&part, &entries) {
+                    warnings.push(format!("Se unió sin metadatos del lote: {e}"));
                 }
             }
             fs::rename(&part, &target).map_err(|e| e.to_string())
@@ -320,7 +403,16 @@ fn seal_one(
             let bytes = fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
             let output = Some(target.to_string_lossy().into_owned());
             sealed_now.insert(target);
-            Some(result(LotStatus::Sealed, file, bytes, None, output, warning))
+            let warning = (!warnings.is_empty()).then(|| warnings.join(" · "));
+            let mut sealed = result(LotStatus::Sealed, file, bytes, None, output, warning);
+            // Con hoja índice, las páginas del PDF real y el rango de cada documento cuentan con ella.
+            sealed.pages += index_pages;
+            sealed.index_pages = index_pages;
+            for d in &mut sealed.docs {
+                d.start_page += index_pages;
+                d.end_page += index_pages;
+            }
+            Some(sealed)
         }
         Err(msg) => {
             let _ = fs::remove_file(&part);
@@ -433,6 +525,7 @@ mod tests {
             originals: OriginalsMode::Keep,
             originals_dir: String::new(),
             bookmarks: false,
+            extras: Default::default(),
         }
     }
 
@@ -825,6 +918,285 @@ mod tests {
         assert_eq!(res[0].status, LotStatus::Sealed);
         assert!(res[0].warning.as_deref().is_some_and(|w| w.contains("marcadores") && w.contains("qpdf no pudo")), "{:?}", res[0].warning);
         assert!(t.path().join("Lote_001_p3.pdf").exists());
+    }
+
+    type MetaCall = (bool, Vec<(String, String)>);
+    /// Merger con marcadores de origen y metadatos configurables, que anota lo que se le pide.
+    #[derive(Default)]
+    struct Rich {
+        /// Nombre del archivo de origen -> sus marcadores (o el error al leerlos).
+        outlines: std::collections::HashMap<String, Result<Vec<crate::engine::Bookmark>, String>>,
+        marks: std::sync::Mutex<Vec<Vec<crate::engine::Bookmark>>>,
+        meta: std::sync::Mutex<Vec<MetaCall>>,
+        meta_fails: bool,
+    }
+    impl PdfMerger for Rich {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            FakeMerger.merge(i, o)
+        }
+        fn add_bookmarks(&self, _pdf: &Path, marks: &[crate::engine::Bookmark]) -> Result<(), EngineError> {
+            self.marks.lock().unwrap().push(marks.to_vec());
+            Ok(())
+        }
+        fn source_outline(&self, input: &MergeInput) -> Result<Vec<crate::engine::Bookmark>, EngineError> {
+            let name = input.path.file_name().unwrap().to_string_lossy().into_owned();
+            match self.outlines.get(&name) {
+                Some(Ok(v)) => Ok(v.clone()),
+                Some(Err(e)) => Err(EngineError::Corrupt(e.clone())),
+                None => Ok(Vec::new()),
+            }
+        }
+        fn set_metadata(&self, pdf: &Path, entries: &[(String, String)]) -> Result<(), EngineError> {
+            self.meta.lock().unwrap().push((pdf.exists(), entries.to_vec()));
+            if self.meta_fails {
+                Err(EngineError::Corrupt("qpdf no pudo escribir".into()))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[test]
+    fn the_original_outline_of_each_document_is_nested_under_its_bookmark_with_pages_shifted_into_the_lot() {
+        use crate::engine::Bookmark;
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3), ("b.pdf", 3), ("c.pdf", 1)])], Layout::Flat, Conflict::Rename);
+        r.bookmarks = true;
+        let mut chapter = Bookmark::at("Capítulo 1", 2);
+        chapter.open = true;
+        chapter.kids = vec![Bookmark::at("Sección 1.1", 3), Bookmark::at("Fuera de rango", 9), Bookmark::at("Sin destino", 0)];
+        let mut rich = Rich::default();
+        rich.outlines.insert("b.pdf".into(), Ok(vec![Bookmark::at("Inicio", 1), chapter]));
+        let (res, _) = run(&r, &rich, &AtomicBool::new(false));
+        assert_eq!(res[0].warning, None);
+        let marks = rich.marks.lock().unwrap();
+        let top: Vec<(&str, u32, usize)> = marks[0].iter().map(|b| (b.title.as_str(), b.page, b.kids.len())).collect();
+        assert_eq!(top, vec![("a", 1, 0), ("b", 4, 2), ("c", 7, 0)], "un marcador por documento; solo b trae los suyos");
+        // b empieza en la página 4 del lote: su página 1 es la 4 y su página 2 es la 5.
+        let kids = &marks[0][1].kids;
+        assert_eq!((kids[0].title.as_str(), kids[0].page), ("Inicio", 4));
+        assert_eq!((kids[1].title.as_str(), kids[1].page, kids[1].open), ("Capítulo 1", 5, true));
+        let grand: Vec<(&str, u32)> = kids[1].kids.iter().map(|k| (k.title.as_str(), k.page)).collect();
+        assert_eq!(grand, vec![("Sección 1.1", 6)].into_iter().chain([("Fuera de rango", 0), ("Sin destino", 0)]).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_source_outline_that_cannot_be_read_only_costs_that_documents_nesting_and_warns() {
+        use crate::engine::Bookmark;
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 1), ("b.pdf", 1)])], Layout::Flat, Conflict::Rename);
+        r.bookmarks = true;
+        let mut rich = Rich::default();
+        rich.outlines.insert("a.pdf".into(), Err("estructura ilegible".into()));
+        rich.outlines.insert("b.pdf".into(), Ok(vec![Bookmark::at("Uno", 1)]));
+        let (res, _) = run(&r, &rich, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        let w = res[0].warning.clone().unwrap_or_default();
+        assert!(w.contains("a.pdf") && w.contains("estructura ilegible") && w.contains("marcadores"), "{w}");
+        let marks = rich.marks.lock().unwrap();
+        assert_eq!(marks[0].len(), 2, "los marcadores por documento se escriben igualmente");
+        assert!(marks[0][0].kids.is_empty());
+        assert_eq!(marks[0][1].kids.len(), 1, "los demás documentos sí conservan los suyos");
+    }
+
+    #[test]
+    fn source_outlines_are_not_read_when_bookmarks_are_off() {
+        use crate::engine::Bookmark;
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![named_job(1, &[("a.pdf", 1)])], Layout::Flat, Conflict::Rename);
+        let mut rich = Rich::default();
+        rich.outlines.insert("a.pdf".into(), Ok(vec![Bookmark::at("Uno", 1)]));
+        run(&r, &rich, &AtomicBool::new(false));
+        assert!(rich.marks.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn metadata_option_writes_the_lot_name_and_date_on_the_part_file() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        r.extras.metadata = true;
+        let rich = Rich::default();
+        use chrono::TimeZone;
+        let now = chrono::Local.with_ymd_and_hms(2026, 12, 8, 9, 5, 30).unwrap();
+        let res = run_merge_at(&r, &rich, &AtomicBool::new(false), &mut |_| {}, now);
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        assert_eq!(res[0].warning, None);
+        let meta = rich.meta.lock().unwrap();
+        assert_eq!(meta.len(), 1);
+        assert!(meta[0].0, "se escribe sobre el .part, antes de sellar");
+        assert_eq!(meta[0].1, vec![("ValiLote".to_string(), "Lote_001_p3".to_string()), ("ValiFecha".to_string(), "2026-12-08".to_string())]);
+    }
+
+    #[test]
+    fn the_metadata_carries_the_final_name_when_the_file_had_to_be_renamed() {
+        let t = tempdir().unwrap();
+        fs::write(t.path().join("Lote_001_p3.pdf"), b"viejo").unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        r.extras.metadata = true;
+        let rich = Rich::default();
+        run(&r, &rich, &AtomicBool::new(false));
+        assert_eq!(rich.meta.lock().unwrap()[0].1[0], ("ValiLote".to_string(), "Lote_001_p3 (2)".to_string()));
+    }
+
+    #[test]
+    fn without_the_option_no_metadata_is_written() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        let rich = Rich::default();
+        run(&r, &rich, &AtomicBool::new(false));
+        assert!(rich.meta.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_metadata_failure_still_seals_the_lot_and_says_so_next_to_any_bookmark_warning() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        r.extras.metadata = true;
+        let rich = Rich { meta_fails: true, ..Default::default() };
+        let (res, _) = run(&r, &rich, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        let w = res[0].warning.clone().unwrap_or_default();
+        assert!(w.contains("metadatos") && w.contains("qpdf no pudo escribir"), "{w}");
+        assert!(t.path().join("Lote_001_p3.pdf").exists());
+
+        // Con marcadores que también fallan, los dos avisos van juntos.
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        r.extras.metadata = true;
+        r.bookmarks = true;
+        let both = Marking { fail: true, ..Default::default() };
+        // `Marking` no falla metadatos: solo se comprueba que el aviso de marcadores sigue intacto.
+        let (res, _) = run(&r, &both, &AtomicBool::new(false));
+        assert!(res[0].warning.as_deref().is_some_and(|w| w.contains("Se unió sin marcadores")), "{:?}", res[0].warning);
+    }
+
+    /// Merger que anota el orden de las operaciones y lo que se le pide para la hoja índice.
+    #[derive(Default)]
+    struct Indexing {
+        order: std::sync::Mutex<Vec<&'static str>>,
+        sheets: std::sync::Mutex<Vec<(crate::indexsheet::IndexSheet, bool)>>,
+        marks: std::sync::Mutex<Vec<Vec<crate::engine::Bookmark>>>,
+        fails: bool,
+        merge_fails: bool,
+    }
+    impl PdfMerger for Indexing {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            if self.merge_fails {
+                return Err(EngineError::Corrupt("roto".into()));
+            }
+            FakeMerger.merge(i, o)
+        }
+        fn add_index(&self, pdf: &Path, sheet: &crate::indexsheet::IndexSheet) -> Result<u32, EngineError> {
+            self.order.lock().unwrap().push("indice");
+            self.sheets.lock().unwrap().push((sheet.clone(), pdf.exists()));
+            if self.fails {
+                Err(EngineError::Corrupt("sin memoria".into()))
+            } else {
+                Ok(crate::indexsheet::page_count(sheet.entries.len()))
+            }
+        }
+        fn add_bookmarks(&self, _pdf: &Path, marks: &[crate::engine::Bookmark]) -> Result<(), EngineError> {
+            self.order.lock().unwrap().push("marcadores");
+            self.marks.lock().unwrap().push(marks.to_vec());
+            Ok(())
+        }
+        fn set_metadata(&self, _pdf: &Path, _entries: &[(String, String)]) -> Result<(), EngineError> {
+            self.order.lock().unwrap().push("metadatos");
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_index_sheet_lists_each_document_with_its_start_page_counting_the_sheet_itself() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3), ("Factura ñ.PDF", 3)])], Layout::Flat, Conflict::Rename);
+        r.extras.index_sheet = true;
+        let m = Indexing::default();
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        let sheets = m.sheets.lock().unwrap();
+        assert_eq!(sheets.len(), 1);
+        assert!(sheets[0].1, "se antepone sobre el .part, antes de sellar");
+        assert_eq!(sheets[0].0.title, "Lote_001_p6", "el título es el nombre definitivo del lote");
+        assert_eq!(sheets[0].0.entries, vec![("a".to_string(), 2), ("Factura ñ".to_string(), 5)], "la hoja ocupa la página 1");
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        assert_eq!(res[0].warning, None);
+    }
+
+    #[test]
+    fn with_an_index_sheet_page_ranges_bookmarks_and_totals_count_it_but_the_file_name_does_not() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3), ("b.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        r.extras.index_sheet = true;
+        r.bookmarks = true;
+        let m = Indexing::default();
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        // {paginas} y el límite del plan hablan de páginas de CONTENIDO: la hoja índice no altera el nombre.
+        assert_eq!(res[0].file.as_deref(), Some("Lote_001_p6.pdf"));
+        // El PDF real tiene una página más y todos los rangos y marcadores cuentan con ella.
+        assert_eq!((res[0].pages, res[0].index_pages), (7, 1));
+        let ranges: Vec<(u32, u32)> = res[0].docs.iter().map(|d| (d.start_page, d.end_page)).collect();
+        assert_eq!(ranges, vec![(2, 4), (5, 7)]);
+        let marks = m.marks.lock().unwrap();
+        assert_eq!(marks[0].iter().map(|b| b.page).collect::<Vec<_>>(), vec![2, 5]);
+        assert_eq!(*m.order.lock().unwrap(), vec!["indice", "marcadores"], "primero el índice: los marcadores se escriben sobre el PDF ya completo");
+    }
+
+    #[test]
+    fn a_long_index_sheet_shifts_everything_by_its_page_count() {
+        let t = tempdir().unwrap();
+        let docs: Vec<(String, u32)> = (0..41).map(|i| (format!("d{i:02}.pdf"), 1)).collect();
+        let refs: Vec<(&str, u32)> = docs.iter().map(|(n, p)| (n.as_str(), *p)).collect();
+        let mut r = req(t.path(), vec![named_job(1, &refs)], Layout::Flat, Conflict::Rename);
+        r.extras.index_sheet = true;
+        let (res, _) = run(&r, &Indexing::default(), &AtomicBool::new(false));
+        assert_eq!((res[0].pages, res[0].index_pages), (43, 2));
+        assert_eq!((res[0].docs[0].start_page, res[0].docs[40].end_page), (3, 43));
+    }
+
+    #[test]
+    fn if_the_index_sheet_fails_the_lot_is_sealed_without_it_and_nothing_shifts() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        r.extras.index_sheet = true;
+        r.bookmarks = true;
+        let m = Indexing { fails: true, ..Default::default() };
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        let w = res[0].warning.clone().unwrap_or_default();
+        assert!(w.contains("hoja índice") && w.contains("sin memoria"), "{w}");
+        assert_eq!((res[0].pages, res[0].index_pages, res[0].docs[0].start_page), (3, 0, 1));
+        assert_eq!(m.marks.lock().unwrap()[0][0].page, 1, "los marcadores no se desplazan si no hay hoja");
+        assert!(t.path().join("Lote_001_p3.pdf").exists());
+    }
+
+    #[test]
+    fn without_the_option_no_index_sheet_is_requested() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        let m = Indexing::default();
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert!(m.sheets.lock().unwrap().is_empty());
+        assert_eq!(res[0].index_pages, 0);
+    }
+
+    #[test]
+    fn a_failed_lot_never_gets_an_index_sheet() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        r.extras.index_sheet = true;
+        let m = Indexing { merge_fails: true, ..Default::default() };
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert!(m.sheets.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_lot_whose_only_document_exceeds_the_limit_says_so_in_its_result() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        r.extras.exceeds = vec![2];
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!((res[0].exceeds, res[1].exceeds), (false, true));
     }
 
     #[test]

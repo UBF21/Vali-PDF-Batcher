@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { CircleAlert, CircleCheck, FolderOpen, RotateCcw, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, FileText, FolderOpen, RotateCcw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "./api";
 import { formatPages } from "./format";
 import { leftOutReason, pendingLabel } from "./labels";
-import { bannerState, exportReport, firstFailure, lotWarnings, originalsSummary } from "./report";
+import { bannerState, exportReport, firstFailure, lotWarnings, originalsSummary, reportErrors, reportFileNames } from "./report";
 import type { Finished, LeftOut, OriginalsMode } from "./types";
 
 const TITLE = {
@@ -51,6 +51,8 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
   const hasResults = finished.results.length > 0;
   const originals = originalsSummary(finished);
   const warnings = lotWarnings(finished);
+  const savedReports = reportFileNames(finished);
+  const failedReports = reportErrors(finished);
   const untouched = finished.cancelled && originalsMode !== "keep";
   return (
     <section className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-xs" role="status">
@@ -105,6 +107,20 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
             </ul>
           </div>
         )}
+        {savedReports.length > 0 && (
+          <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
+            <FileText className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>
+              {savedReports.length === 1 ? "Reporte guardado" : "Reportes guardados"} en {finished.reports?.dir}: {savedReports.join(", ")}
+            </span>
+          </p>
+        )}
+        {failedReports.map((e) => (
+          <p key={e} className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <span>Reporte automático: {e}</span>
+          </p>
+        ))}
         {warnings.map((w) => (
           <p key={w} className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />

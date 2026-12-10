@@ -87,12 +87,12 @@ describe("reporte CSV (spec §5.7, §8.2)", { skip }, () => {
     const csvPath = path.join(WORK, `reporte-lote-b-${seq}.csv`);
     await stubDialogs({ save: csvPath });
     await page.getByRole("button", { name: "Reporte" }).click();
-    await waitFor(() => fs.existsSync(csvPath), "el CSV del reporte");
+    await waitFor(() => fs.existsSync(csvPath) && fs.statSync(csvPath).size > 0, "el CSV del reporte, ya escrito");
     const rows = parseCsv(csvPath);
     const [header, ...body] = rows;
     assert.deepEqual(header, [
-      "lote", "archivo_salida", "paginas_lote", "peso_lote_bytes", "orden_en_lote", "orden_original", "documento", "ruta_original",
-      "paginas", "pagina_inicio_en_lote", "pagina_fin_en_lote", "peso_bytes", "estado", "nota", "destino_original",
+      "lote", "archivo_salida", "orden_en_lote", "orden_original", "documento", "ruta_original", "paginas",
+      "pagina_inicio_en_lote", "pagina_fin_en_lote", "peso_bytes", "sha256", "estado", "nota", "destino_original",
     ]);
     assert.ok(rows.every((r) => r.length === header.length), "todas las filas tienen todas las columnas");
     const col = (r, name) => r[header.indexOf(name)];
@@ -111,7 +111,8 @@ describe("reporte CSV (spec §5.7, §8.2)", { skip }, () => {
       assert.ok(lots.includes(col(r, "archivo_salida")), `archivo de salida real: ${col(r, "archivo_salida")}`);
       assert.equal(Number(col(r, "paginas")), pageCount.get(f));
       assert.equal(Number(col(r, "pagina_fin_en_lote")) - Number(col(r, "pagina_inicio_en_lote")) + 1, pageCount.get(f));
-      assert.equal(Number(col(r, "paginas_lote")), pagesOf(path.join(DEST, col(r, "archivo_salida"))));
+      assert.ok(Number(col(r, "pagina_fin_en_lote")) <= pagesOf(path.join(DEST, col(r, "archivo_salida"))), "el rango cabe en el lote real");
+      assert.equal(col(r, "sha256"), "", "sin «Verificar duplicados» no hay huella");
       assert.equal(Number(col(r, "peso_bytes")), fs.statSync(path.join(PROCESADOS, path.basename(f))).size);
       const target = col(r, "destino_original");
       assert.equal(target, path.join(PROCESADOS, path.basename(f)), "destino del original movido");

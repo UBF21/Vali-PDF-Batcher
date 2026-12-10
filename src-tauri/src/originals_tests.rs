@@ -26,6 +26,7 @@ fn req(dest: &Path, mode: OriginalsMode, lots: Vec<Vec<MergeInput>>) -> MergeReq
         originals: mode,
         originals_dir: String::new(),
         bookmarks: false,
+        extras: Default::default(),
     }
 }
 
@@ -46,6 +47,8 @@ fn sealed(r: &MergeRequest, status: impl Fn(u32) -> LotStatus) -> Vec<LotResult>
                 error: None,
                 output: Some(out.to_string_lossy().into_owned()),
                 warning: None,
+                exceeds: false,
+                index_pages: 0,
                 docs: l
                     .inputs
                     .iter()
@@ -56,6 +59,7 @@ fn sealed(r: &MergeRequest, status: impl Fn(u32) -> LotStatus) -> Vec<LotResult>
                         start_page: 1,
                         end_page: 1,
                         size: i.size,
+                        sha256: None,
                         original: None,
                     })
                     .collect(),

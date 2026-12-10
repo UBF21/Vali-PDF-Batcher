@@ -112,11 +112,24 @@ impl fmt::Debug for MergeInput {
     }
 }
 
-/// Un marcador de lote: título y página de destino (desde 1) dentro del PDF unido.
+/// Un marcador de lote: título y página de destino (desde 1) dentro del PDF, con sus hijos anidados.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bookmark {
     pub title: String,
+    /// Página de destino desde 1; 0 = el marcador no lleva destino (solo título).
     pub page: u32,
+    pub kids: Vec<Bookmark>,
+    /// Si se muestra desplegado en el panel de marcadores.
+    pub open: bool,
+    /// Resto del destino tras la página (`/XYZ`, izquierda, arriba, zoom…); vacío = `/Fit`.
+    pub view: Vec<serde_json::Value>,
+}
+
+impl Bookmark {
+    /// Marcador sin hijos que lleva a la página `page`.
+    pub fn at(title: impl Into<String>, page: u32) -> Self {
+        Self { title: title.into(), page, kids: Vec::new(), open: false, view: Vec::new() }
+    }
 }
 
 pub trait PdfMerger: Send + Sync {
@@ -134,6 +147,27 @@ pub trait PdfMerger: Send + Sync {
     /// escribe nada; el motor real lo comprueba releyendo el resultado y devuelve error si no quedó como se pidió.
     fn add_bookmarks(&self, pdf: &Path, marks: &[Bookmark]) -> Result<(), EngineError> {
         let _ = (pdf, marks);
+        Ok(())
+    }
+
+    /// Antepone al PDF unido `pdf` (sin cifrar) la hoja índice `sheet` y devuelve cuántas páginas añadió. Las páginas de
+    /// `sheet` ya cuentan ese desplazamiento. El doble de pruebas no escribe nada y da por hecho que se añadió.
+    fn add_index(&self, pdf: &Path, sheet: &crate::indexsheet::IndexSheet) -> Result<u32, EngineError> {
+        let _ = pdf;
+        Ok(crate::indexsheet::page_count(sheet.entries.len()))
+    }
+
+    /// Marcadores que ya traía el documento de origen (con las páginas de ESE documento, desde 1), para conservarlos
+    /// anidados bajo el suyo (spec §8.3). Sin marcadores devuelve una lista vacía; el doble de pruebas no lee nada.
+    fn source_outline(&self, input: &MergeInput) -> Result<Vec<Bookmark>, EngineError> {
+        let _ = input;
+        Ok(Vec::new())
+    }
+
+    /// Escribe en el diccionario Info de `pdf` (ya unido, sin cifrar) las claves propias `entries` (nombre sin «/», valor)
+    /// y comprueba releyendo que quedaron. El doble de pruebas no escribe nada.
+    fn set_metadata(&self, pdf: &Path, entries: &[(String, String)]) -> Result<(), EngineError> {
+        let _ = (pdf, entries);
         Ok(())
     }
 }

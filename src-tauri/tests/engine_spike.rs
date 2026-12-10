@@ -349,6 +349,7 @@ fn a_lot_with_wrong_declared_pages_fails_instead_of_being_sealed_with_false_numb
         originals: Default::default(),
         originals_dir: String::new(),
         bookmarks: false,
+        extras: Default::default(),
     };
     let res = run_merge(&req, &e.merger(), &AtomicBool::new(false), &mut |_| {});
     assert_eq!(res[0].status, LotStatus::Failed, "{res:?}");

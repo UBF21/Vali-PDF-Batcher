@@ -1,0 +1,288 @@
+use super::*;
+use crate::merge::{Conflict, Layout, LotDoc, LotJob, OriginalOutcome};
+use chrono::TimeZone;
+use std::fs;
+use std::path::Path;
+
+fn doc(name: &str, start: u32, end: u32) -> LotDoc {
+    LotDoc {
+        name: name.into(),
+        path: format!(r"C:\entrada\{name}"),
+        pages: end - start + 1,
+        start_page: start,
+        end_page: end,
+        size: Some(1000),
+        sha256: None,
+        original: None,
+    }
+}
+
+fn lot(n: u32, status: LotStatus, docs: Vec<LotDoc>) -> LotResult {
+    LotResult {
+        n,
+        file: (status == LotStatus::Sealed).then(|| format!("Lote_{n:03}.pdf")),
+        pages: docs.last().map_or(0, |d| d.end_page),
+        bytes: 5000,
+        status,
+        error: None,
+        output: None,
+        warning: None,
+        exceeds: false,
+        index_pages: 0,
+        docs,
+    }
+}
+
+fn left(name: &str, status: DocStatus) -> LeftOut {
+    LeftOut { path: format!(r"C:\pendientes\{name}"), name: name.into(), status }
+}
+
+fn now() -> chrono::DateTime<chrono::Local> {
+    chrono::Local.with_ymd_and_hms(2026, 12, 8, 9, 5, 30).unwrap()
+}
+
+fn request(dest: &Path) -> MergeRequest {
+    MergeRequest {
+        lots: vec![LotJob { n: 1, inputs: vec![], first: String::new(), last: String::new(), folder: String::new() }],
+        dest: dest.to_path_buf(),
+        template: "Lote_{n:3}_p{paginas}".into(),
+        layout: Layout::Flat,
+        conflict: Conflict::Rename,
+        originals: OriginalsMode::Keep,
+        originals_dir: String::new(),
+        bookmarks: true,
+        extras: Extras::default(),
+    }
+}
+
+fn sealed_one() -> Vec<LotResult> {
+    vec![lot(1, LotStatus::Sealed, vec![doc("a.pdf", 1, 2), doc("b.pdf", 3, 3)])]
+}
+
+#[test]
+fn csv_quotes_every_cell_uses_semicolons_crlf_and_neutralizes_formulas() {
+    let rows = vec![vec!["a".to_string(), "dice \"hola\"".into(), "=SUMA(1)".into(), "-5".into(), "ñ;x".into()], vec!["2".into(); 5]];
+    assert_eq!(to_csv(&rows), "\"a\";\"dice \"\"hola\"\"\";\"'=SUMA(1)\";\"'-5\";\"ñ;x\"\r\n\"2\";\"2\";\"2\";\"2\";\"2\"");
+}
+
+#[test]
+fn report_has_exactly_the_columns_of_spec_8_2_in_order() {
+    assert_eq!(
+        REPORT_HEADER.join(" · "),
+        "lote · archivo_salida · orden_en_lote · orden_original · documento · ruta_original · paginas · pagina_inicio_en_lote · pagina_fin_en_lote · peso_bytes · sha256 · estado · nota · destino_original"
+    );
+    let rows = report_rows(&sealed_one(), &[]);
+    assert_eq!(rows[0], REPORT_HEADER.iter().map(ToString::to_string).collect::<Vec<_>>());
+    assert!(rows.iter().all(|r| r.len() == 14));
+}
+
+#[test]
+fn report_has_one_row_per_document_with_its_pages_in_the_lot() {
+    let rows = report_rows(&sealed_one(), &[]);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[1], ["1", "Lote_001.pdf", "1", "1", "a.pdf", r"C:\entrada\a.pdf", "2", "1", "2", "1000", "", "Sellado", "", ""].map(String::from));
+    assert_eq!(rows[2], ["1", "Lote_001.pdf", "2", "2", "b.pdf", r"C:\entrada\b.pdf", "1", "3", "3", "1000", "", "Sellado", "", ""].map(String::from));
+}
+
+#[test]
+fn report_carries_sha256_and_where_the_original_went() {
+    let mut res = sealed_one();
+    res[0].docs[0].sha256 = Some("ab".repeat(32));
+    res[0].docs[0].original = Some(OriginalOutcome { target: Some(r"C:\salida\Procesados\a.pdf".into()), error: None });
+    res[0].docs[1].original = Some(OriginalOutcome { target: None, error: Some("está en uso".into()) });
+    let rows = report_rows(&res, &[]);
+    assert_eq!(rows[1][10], "ab".repeat(32));
+    assert_eq!(rows[1][13], r"C:\salida\Procesados\a.pdf");
+    assert_eq!(rows[2][10], "");
+    assert_eq!(rows[2][12], "Original no movido: está en uso");
+}
+
+#[test]
+fn notes_cover_exceeds_failures_and_warnings() {
+    let mut ex = lot(1, LotStatus::Sealed, vec![doc("grande.pdf", 1, 90)]);
+    ex.exceeds = true;
+    ex.warning = Some("Se unió sin marcadores: x".into());
+    let mut bad = lot(2, LotStatus::Failed, vec![doc("c.pdf", 1, 1)]);
+    bad.error = Some("PDF dañado".into());
+    let rows = report_rows(&[ex, bad], &[]);
+    assert_eq!(rows[1][12], "excede el límite · Se unió sin marcadores: x");
+    assert_eq!((rows[2][11].as_str(), rows[2][12].as_str()), ("Falló", "PDF dañado"));
+    assert_eq!(rows[2][1], "", "un lote fallido no tiene archivo de salida");
+}
+
+#[test]
+fn a_lot_with_an_index_sheet_says_so_in_every_row_note_and_the_pages_are_the_real_ones() {
+    let mut l = lot(1, LotStatus::Sealed, vec![doc("a.pdf", 3, 4), doc("b.pdf", 5, 5)]);
+    l.index_pages = 2;
+    let rows = report_rows(&[l], &[]);
+    assert_eq!(rows[1][12], "lleva hoja índice (páginas 1-2)");
+    assert_eq!(rows[2][12], "lleva hoja índice (páginas 1-2)");
+    assert_eq!((rows[1][7].as_str(), rows[1][8].as_str()), ("3", "4"), "las páginas son las del PDF resultante");
+}
+
+#[test]
+fn pending_documents_appear_in_the_report_by_name_and_reason_only() {
+    let rows = report_rows(&sealed_one(), &[left("p.pdf", DocStatus::NeedsPassword), left("r.pdf", DocStatus::Corrupt)]);
+    assert_eq!(rows.len(), 5);
+    let p = &rows[3];
+    assert_eq!((p[4].as_str(), p[11].as_str(), p[12].as_str()), ("p.pdf", "Pendiente", "Protegido: no se unió"));
+    assert!(p[5].is_empty() && p[13].is_empty() && p[0].is_empty(), "sin ruta ni lote");
+    assert_eq!(rows[4][12], "Dañado: no se unió");
+    assert!(!rows.iter().flatten().any(|c| c.contains("pendientes")), "ninguna ruta de pendientes en el reporte principal");
+}
+
+#[test]
+fn pending_report_has_document_path_cause_and_detail() {
+    let rows = pending_rows(&[
+        left("a.pdf", DocStatus::NeedsPassword),
+        left("b.pdf", DocStatus::WrongPassword),
+        left("c.pdf", DocStatus::Corrupt),
+        left("d.pdf", DocStatus::Unreadable),
+        left("e.pdf", DocStatus::ZeroPages),
+    ]);
+    assert_eq!(rows[0], ["documento", "ruta", "causa", "detalle"].map(String::from));
+    assert_eq!(rows.len(), 6);
+    assert_eq!(&rows[1][..3], ["a.pdf", r"C:\pendientes\a.pdf", "Necesita contraseña"].map(String::from));
+    let causes: Vec<&str> = rows[1..].iter().map(|r| r[2].as_str()).collect();
+    assert_eq!(causes, ["Necesita contraseña", "Contraseña incorrecta", "Dañado", "No se pudo abrir", "0 páginas"]);
+    assert!(rows[1..].iter().all(|r| r.len() == 4 && !r[3].is_empty()), "cada fila trae su detalle");
+}
+
+#[test]
+fn summary_lists_totals_time_rules_and_the_app_version() {
+    let mut req = request(Path::new(r"C:\salida"));
+    req.originals = OriginalsMode::Move;
+    req.extras = Extras {
+        hashes: true,
+        metadata: true,
+        left_out: vec![left("p.pdf", DocStatus::Corrupt)],
+        rules: Rules { max_pages: Some(50), max_bytes: Some(10 * 1048576), slack_percent: 5, order: "name".into(), descending: true },
+        ..Extras::default()
+    };
+    let mut res = sealed_one();
+    res.push(lot(2, LotStatus::Failed, vec![doc("z.pdf", 1, 1)]));
+    let rows = summary_rows(&req, &res, Duration::from_millis(12_340), &now());
+    assert_eq!(rows[0], ["campo", "valor"].map(String::from));
+    let get = |k: &str| rows.iter().find(|r| r[0] == k).unwrap_or_else(|| panic!("falta {k}: {rows:?}"))[1].clone();
+    assert_eq!(get("version_app"), env!("CARGO_PKG_VERSION"));
+    assert_eq!((get("fecha").as_str(), get("hora").as_str()), ("2026-12-08", "09:05"));
+    assert_eq!((get("lotes_sellados").as_str(), get("lotes_fallidos").as_str(), get("lotes_omitidos").as_str()), ("1", "1", "0"));
+    assert_eq!((get("documentos_unidos").as_str(), get("paginas_unidas").as_str(), get("pendientes_fuera").as_str()), ("2", "3", "1"));
+    assert_eq!(get("tiempo_segundos"), "12,3");
+    assert_eq!((get("limite_paginas").as_str(), get("limite_peso_mb").as_str(), get("holgura_porcentaje").as_str()), ("50", "10", "5"));
+    assert_eq!((get("orden").as_str(), get("orden_descendente").as_str()), ("Alfabético", "sí"));
+    assert_eq!((get("salida").as_str(), get("plantilla").as_str()), ("Todos en una carpeta", "Lote_{n:3}_p{paginas}"));
+    assert_eq!((get("si_el_archivo_existe").as_str(), get("originales").as_str()), ("Renombrar con sufijo", "Moverlos a una carpeta"));
+    assert_eq!(get("carpeta_originales"), r"C:\salida\Procesados");
+    assert_eq!((get("marcadores").as_str(), get("metadatos_del_lote").as_str(), get("verificar_duplicados").as_str()), ("sí", "sí", "sí"));
+    assert_eq!(get("hoja_indice"), "no");
+}
+
+#[test]
+fn summary_without_limits_or_originals_says_so() {
+    let rows = summary_rows(&request(Path::new(r"C:\s")), &sealed_one(), Duration::from_secs(1), &now());
+    let get = |k: &str| rows.iter().find(|r| r[0] == k).unwrap()[1].clone();
+    assert_eq!((get("limite_paginas").as_str(), get("limite_peso_mb").as_str()), ("sin límite", "sin límite"));
+    assert_eq!((get("originales").as_str(), get("carpeta_originales").as_str()), ("Dejarlos donde están", ""));
+    assert_eq!((get("orden").as_str(), get("orden_descendente").as_str()), ("Natural", "no"));
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn writes_the_report_with_bom_into_the_destination() {
+    let t = tempfile::tempdir().unwrap();
+    let r = write_reports(&request(t.path()), &sealed_one(), Duration::from_secs(1), &now()).expect("hay un lote sellado");
+    assert!(r.errors.is_empty(), "{r:?}");
+    assert_eq!(names(t.path()), ["Reporte_2026-12-08_09-05.csv"]);
+    assert_eq!(r.files, vec![ReportFile { kind: ReportKind::Report, path: t.path().join("Reporte_2026-12-08_09-05.csv").to_string_lossy().into_owned() }]);
+    assert_eq!(r.dir, t.path().to_string_lossy());
+    let bytes = fs::read(t.path().join("Reporte_2026-12-08_09-05.csv")).unwrap();
+    assert_eq!(&bytes[..3], [0xEF, 0xBB, 0xBF], "BOM UTF-8");
+    let text = String::from_utf8(bytes[3..].to_vec()).unwrap();
+    assert_eq!(text, to_csv(&report_rows(&sealed_one(), &[])));
+}
+
+#[test]
+fn a_second_report_with_the_same_name_never_overwrites_the_first() {
+    let t = tempfile::tempdir().unwrap();
+    fs::write(t.path().join("Reporte_2026-12-08_09-05.csv"), "anterior").unwrap();
+    let r = write_reports(&request(t.path()), &sealed_one(), Duration::ZERO, &now()).unwrap();
+    assert!(r.errors.is_empty());
+    assert_eq!(fs::read_to_string(t.path().join("Reporte_2026-12-08_09-05.csv")).unwrap(), "anterior");
+    assert!(t.path().join("Reporte_2026-12-08_09-05 (2).csv").is_file());
+}
+
+#[test]
+fn pending_and_summary_files_are_written_only_when_they_apply() {
+    let t = tempfile::tempdir().unwrap();
+    write_reports(&request(t.path()), &sealed_one(), Duration::ZERO, &now()).unwrap();
+    assert_eq!(names(t.path()), ["Reporte_2026-12-08_09-05.csv"], "sin pendientes ni resumen solo hay reporte");
+
+    let t = tempfile::tempdir().unwrap();
+    let mut req = request(t.path());
+    req.extras.left_out = vec![left("p.pdf", DocStatus::NeedsPassword)];
+    req.extras.summary = true;
+    let r = write_reports(&req, &sealed_one(), Duration::ZERO, &now()).unwrap();
+    assert_eq!(names(t.path()), ["Pendientes_2026-12-08_09-05.csv", "Reporte_2026-12-08_09-05.csv", "Resumen_2026-12-08_09-05.csv"]);
+    let kinds: Vec<ReportKind> = r.files.iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, [ReportKind::Report, ReportKind::Pending, ReportKind::Summary]);
+    let pending = fs::read_to_string(t.path().join("Pendientes_2026-12-08_09-05.csv")).unwrap();
+    assert!(pending.contains(r"C:\pendientes\p.pdf") && pending.contains("Necesita contraseña"), "{pending}");
+}
+
+#[test]
+fn no_sealed_lot_means_no_files() {
+    let t = tempfile::tempdir().unwrap();
+    let mut req = request(t.path());
+    req.extras.left_out = vec![left("p.pdf", DocStatus::Corrupt)];
+    let failed = vec![lot(1, LotStatus::Failed, vec![doc("a.pdf", 1, 1)]), lot(2, LotStatus::Skipped, vec![doc("b.pdf", 1, 1)])];
+    assert!(write_reports(&req, &failed, Duration::ZERO, &now()).is_none());
+    assert!(write_reports(&req, &[], Duration::ZERO, &now()).is_none());
+    assert!(names(t.path()).is_empty());
+}
+
+#[test]
+fn a_write_failure_is_a_warning_not_a_panic() {
+    let t = tempfile::tempdir().unwrap();
+    // La carpeta de destino no existe: ninguna escritura es posible.
+    let req = request(&t.path().join("no-existe").join("aun-menos"));
+    let r = write_reports(&req, &sealed_one(), Duration::ZERO, &now()).expect("informa igualmente");
+    assert!(r.files.is_empty());
+    assert_eq!(r.errors.len(), 1, "{r:?}");
+    assert!(r.errors[0].contains("Reporte_2026-12-08_09-05.csv"), "{}", r.errors[0]);
+}
+
+#[test]
+fn a_file_that_cannot_be_created_is_a_warning_and_the_other_files_still_go() {
+    let t = tempfile::tempdir().unwrap();
+    fs::create_dir(t.path().join("Reporte_2026-12-08_09-05.csv")).unwrap();
+    let mut req = request(t.path());
+    req.extras.summary = true;
+    let r = write_reports(&req, &sealed_one(), Duration::ZERO, &now()).unwrap();
+    // En Windows crear un archivo con el nombre de una carpeta es «acceso denegado»: el reporte no se escribe...
+    assert_eq!(r.errors.len(), 1, "{r:?}");
+    assert!(r.errors[0].contains("Reporte_2026-12-08_09-05.csv"), "{}", r.errors[0]);
+    // ...pero el resumen sí.
+    assert_eq!(r.files.iter().map(|f| f.kind).collect::<Vec<_>>(), [ReportKind::Summary]);
+    assert!(t.path().join("Resumen_2026-12-08_09-05.csv").is_file());
+}
+
+#[test]
+fn hashes_are_computed_for_every_document_and_missing_files_stay_empty() {
+    let t = tempfile::tempdir().unwrap();
+    let a = t.path().join("a.pdf");
+    fs::write(&a, b"abc").unwrap();
+    let mut d = doc("a.pdf", 1, 1);
+    d.path = a.to_string_lossy().into_owned();
+    let mut gone = doc("falta.pdf", 2, 2);
+    gone.path = t.path().join("falta.pdf").to_string_lossy().into_owned();
+    let mut res = vec![lot(1, LotStatus::Sealed, vec![d, gone])];
+    attach_hashes(&mut res);
+    assert_eq!(res[0].docs[0].sha256.as_deref(), Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    assert_eq!(res[0].docs[1].sha256, None);
+}
