@@ -211,3 +211,44 @@ export async function drop(paths) {
 
 export const joinButton = () => page.getByRole("button", { name: /^Unir/ });
 export const menuButton = (name) => page.locator("[data-sidebar=menu-button]").filter({ hasText: name });
+
+// ---------------------------------------------------------------------------------------------
+// Corpus real (facturas electrónicas): casos de uso reales, no PDFs inventados
+// ---------------------------------------------------------------------------------------------
+
+const DEFAULT_CORPUS = path.resolve(ROOT, "..", "facturacion-varios-migracion");
+export const CORPUS = process.env.E2E_CORPUS ?? DEFAULT_CORPUS;
+
+/** PDFs reales del corpus (ordenados), o `[]` si la máquina no lo tiene: esas pruebas se saltan. */
+export function corpusPdfs() {
+  if (!fs.existsSync(CORPUS)) return [];
+  return fs
+    .readdirSync(CORPUS, { recursive: true })
+    .map(String)
+    .filter((f) => f.toLowerCase().endsWith(".pdf"))
+    .map((f) => path.join(CORPUS, f))
+    .sort();
+}
+
+/** Ejecuta qpdf y devuelve su salida; la 3 (solo avisos) cuenta como éxito. */
+export function qpdf(...args) {
+  try {
+    return execFileSync(QPDF, args).toString();
+  } catch (e) {
+    if (e.status === 3) return String(e.stdout ?? "");
+    throw e;
+  }
+}
+
+export const pagesOf = (file) => Number(qpdf("--show-npages", file).trim());
+
+/** Copia las `n` primeras facturas reales (con sus nombres verdaderos) a una carpeta propia de la prueba. */
+export function copyReal(n) {
+  const dir = path.join(WORK, `real-${++seq}`);
+  fs.mkdirSync(dir, { recursive: true });
+  return corpusPdfs().slice(0, n).map((src) => {
+    const target = path.join(dir, path.basename(src));
+    fs.copyFileSync(src, target);
+    return target;
+  });
+}

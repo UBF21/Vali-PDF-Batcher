@@ -14,7 +14,7 @@ import { RunPanel } from "./RunPanel";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
 import { canStart } from "./lots";
-import { lotsLabel, startLabel } from "./labels";
+import { lotsLabel, pendingLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
 import type { Settings } from "./types";
 
@@ -201,7 +201,7 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-xs">
           <span className="text-sm text-muted-foreground tabular-nums">
             {lotsLabel(plan.stats.lots)} · {plan.stats.pages} págs
-            {plan.pending.length > 0 && ` · ${plan.pending.length} pendientes`}
+            {plan.pending.length > 0 && ` · ${pendingLabel(plan.pending.length)}`}
           </span>
           <div className="flex items-center gap-3">
             {reason && (
