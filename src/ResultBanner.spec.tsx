@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, pickSavePath } from "./api";
 import { ResultBanner } from "./ResultBanner";
-import type { Finished, LotResult } from "./types";
+import type { Finished, LeftOut, LotResult } from "./types";
 
 vi.mock("./api", () => ({
   api: { exportText: vi.fn(), openPath: vi.fn() },
@@ -104,5 +104,55 @@ describe("ResultBanner: acciones", () => {
     show(fin({ results: [lot(1, "sealed")] }), onNew);
     await userEvent.click(screen.getByRole("button", { name: "Nuevo lote" }));
     expect(onNew).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ResultBanner: pendientes que quedaron fuera", () => {
+  const left: LeftOut[] = [
+    { path: "C:/in/clave.pdf", name: "clave.pdf", status: "needsPassword" },
+    { path: "C:/in/roto.pdf", name: "roto.pdf", status: "corrupt" },
+  ];
+  const withLeft = (onRetry = () => undefined, f = fin({ results: [lot(1, "sealed")] })) =>
+    render(<ResultBanner finished={f} dest="C:/out" onNew={() => undefined} leftOut={left} onRetryPending={onRetry} />);
+
+  it("no dice «Todo unido correctamente»: es «Unión terminada con avisos» y lista cuáles y por qué", () => {
+    withLeft();
+    expect(screen.getByRole("heading", { name: "Unión terminada con avisos" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Todo unido correctamente" })).toBeNull();
+    expect(screen.getByText(/2 pendientes quedaron fuera/)).toBeTruthy();
+    const list = screen.getByRole("list", { name: "Pendientes que quedaron fuera" });
+    const items = list.querySelectorAll("li");
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain("clave.pdf");
+    expect(items[0].textContent).toContain("Protegido");
+    expect(items[1].textContent).toContain("roto.pdf");
+    expect(items[1].textContent).toContain("Dañado");
+  });
+  it("«Reintentar pendientes» llama a onRetryPending", async () => {
+    const onRetry = vi.fn();
+    withLeft(onRetry);
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar pendientes" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+  it("sin pendientes: texto de éxito, sin lista ni botón de reintento", () => {
+    show(fin({ results: [lot(1, "sealed")] }));
+    expect(screen.getByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Pendientes que quedaron fuera" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reintentar pendientes" })).toBeNull();
+  });
+  it("el reporte incluye los pendientes", async () => {
+    vi.mocked(pickSavePath).mockResolvedValue("C:/out/R.csv");
+    withLeft();
+    await userEvent.click(screen.getByRole("button", { name: "Reporte" }));
+    await waitFor(() => expect(api.exportText).toHaveBeenCalledTimes(1));
+    const csv = vi.mocked(api.exportText).mock.calls[0][1];
+    expect(csv).toContain("clave.pdf");
+    expect(csv).toContain("Pendiente");
+    expect(csv).toContain("Protegido: no se unió");
+  });
+  it("con pendientes y sin ningún lote creado: «No se creó ningún lote», pero se listan y se puede reintentar", () => {
+    withLeft(() => undefined, fin({}));
+    expect(screen.getByRole("heading", { name: "No se creó ningún lote" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar pendientes" })).toBeTruthy();
   });
 });

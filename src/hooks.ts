@@ -3,7 +3,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
-import type { AnalyzeProgress, DocInfo, DocStatus, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
+import type { AnalyzeProgress, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
 export function useTemplateCheck(template: string, overwrite: boolean): string | null {
@@ -48,6 +48,8 @@ export function useBatch(settings: Settings) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState<Progress | null>(null);
   const [finished, setFinished] = useState<Finished | null>(null);
+  // Pendientes que NO entraron en la última unión (sin contraseñas): para el resultado, el reporte y «Reintentar pendientes».
+  const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [analysisFailed, setAnalysisFailed] = useState(false);
@@ -242,6 +244,7 @@ export function useBatch(settings: Settings) {
     setPlanned(null);
     setProgress(null);
     setFinished(null);
+    setLeftOut([]);
     setError(null);
     setPhase("idle");
   }, []);
@@ -265,15 +268,15 @@ export function useBatch(settings: Settings) {
     [phase, reset],
   );
 
-  const removePath = useCallback((path: string) => {
-    setPaths((p) => p.filter((x) => x !== path));
+  const removePaths = useCallback((gone: string[]) => {
+    const out = new Set(gone);
+    setPaths((p) => p.filter((x) => !out.has(x)));
     setPasswords((pw) => {
-      if (!(path in pw)) return pw;
-      const rest = { ...pw };
-      delete rest[path];
-      return rest;
+      if (!gone.some((g) => g in pw)) return pw;
+      return Object.fromEntries(Object.entries(pw).filter(([k]) => !out.has(k)));
     });
   }, []);
+  const removePath = useCallback((path: string) => removePaths([path]), [removePaths]);
 
   /** Guarda en la caché los documentos que ahora abren y recuerda su contraseña; devuelve cuántos. */
   const applyUnlocked = useCallback((results: DocInfo[], sent: Record<string, string>) => {
@@ -354,6 +357,7 @@ export function useBatch(settings: Settings) {
     if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
     const o = ordered;
     runningRef.current = true;
+    setLeftOut(o.plan.pending.map((i) => ({ path: o.docs[i].path, name: o.docs[i].name, status: o.docs[i].status })));
     setError(null);
     setProgress(null);
     setFinished(null);
@@ -387,6 +391,26 @@ export function useBatch(settings: Settings) {
     }
   }, []);
 
+  /**
+   * Tras una unión con pendientes fuera: vuelve a la revisión con SOLO esos documentos (ya analizados, sin releerlos).
+   * Las contraseñas desbloqueadas de los que vuelven se conservan; las de los que ya se unieron se olvidan.
+   */
+  const retryPending = useCallback(() => {
+    if (phase !== "finished") return;
+    const keep = new Set(leftOut.map((l) => l.path));
+    for (const p of Array.from(docCache.current.keys())) if (!keep.has(p)) docCache.current.delete(p);
+    setPasswords((pw) => Object.fromEntries(Object.entries(pw).filter(([k]) => keep.has(k))));
+    setPaths(leftOut.map((l) => l.path));
+    setAnalysis(null);
+    setPlanned(null);
+    setProgress(null);
+    setFinished(null);
+    setLeftOut([]);
+    setError(null);
+    setAnalysisFailed(false);
+    setPhase("idle");
+  }, [phase, leftOut]);
+
   const removeDuplicates = useCallback(() => setPaths((p) => p.filter((x) => !duplicates.has(x))), [duplicates]);
 
   const retry = useCallback(() => {
@@ -401,6 +425,7 @@ export function useBatch(settings: Settings) {
     phase,
     progress,
     finished,
+    leftOut,
     error: error ?? dupError,
     previewing,
     analyzeProgress: previewing ? rawAnalyzeProgress : null,
@@ -409,6 +434,8 @@ export function useBatch(settings: Settings) {
     ready,
     addPaths,
     removePath,
+    removePaths,
+    retryPending,
     removeDuplicates,
     tryPassword,
     applyPasswordToAll,

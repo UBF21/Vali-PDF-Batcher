@@ -83,3 +83,14 @@ describe("tema de contraseñas", () => {
     for (const s of ["Probar", "Aplicar a todos", "Contraseña incorrecta", "memoria", "sin contraseña"]) expect(text()).toContain(s);
   });
 });
+
+describe("tema de pendientes y acciones de lista", () => {
+  const all = () => DOCS.flatMap(allText).join(" ");
+  it("documenta el resultado con avisos, Reintentar pendientes, la selección y Abrir ubicación", () => {
+    const text = all();
+    for (const s of ["Unión terminada con avisos", "Reintentar pendientes", "Quitar seleccionados", "Quitar todo", "Abrir ubicación", "Pendientes"]) expect(text, s).toContain(s);
+  });
+  it("ya no dice que «Quitar todo» solo aparece si falla el análisis", () => {
+    expect(all()).not.toMatch(/«Quitar todo» aparece si falla el análisis/);
+  });
+});

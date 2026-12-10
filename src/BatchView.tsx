@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Info } from "lucide-react";
 import type { ReactNode } from "react";
-import { pickPdfs } from "./api";
+import { api, pickPdfs } from "./api";
+import { describeError } from "./errors";
 import { PageHeader } from "./PageHeader";
 import { Steps } from "./Steps";
 import { DropZone } from "./DropZone";
@@ -13,8 +14,9 @@ import { RulesPanel } from "./RulesPanel";
 import { RunPanel } from "./RunPanel";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { canStart } from "./lots";
-import { lotsLabel, pendingLabel, startLabel } from "./labels";
+import { lotsLabel, pendingLabel, selectedLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
 import type { Settings } from "./types";
 
@@ -90,6 +92,26 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
   const dupCount = batch.duplicates.size;
   const hasLockedPending = docs.some((d) => d.status === "needsPassword" || d.status === "wrongPassword");
 
+  // Selección de filas: solo cuentan las rutas que siguen en la lista.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [listError, setListError] = useState<string | null>(null);
+  const selected = useMemo(() => new Set(docs.filter((d) => picked.has(d.path)).map((d) => d.path)), [docs, picked]);
+  const toggle = (path: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (!n.delete(path)) n.add(path);
+      return n;
+    });
+  const allSelected = docs.length > 0 && selected.size === docs.length;
+  const reveal = async (path: string) => {
+    setListError(null);
+    try {
+      await api.revealPath(path);
+    } catch (e) {
+      setListError(`No se pudo abrir la ubicación: ${describeError(e)}`);
+    }
+  };
+
   const start = () => {
     if (!can) return;
     setRunKey((k) => k + 1);
@@ -126,7 +148,13 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
       </div>
       {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} onCancel={batch.cancel} onPause={batch.pause} />}
       {phase === "finished" && batch.finished && (
-        <ResultBanner finished={batch.finished} dest={settings.destination} onNew={batch.reset} />
+        <ResultBanner
+          finished={batch.finished}
+          dest={settings.destination}
+          onNew={batch.reset}
+          leftOut={batch.leftOut}
+          onRetryPending={batch.retryPending}
+        />
       )}
       {phase === "idle" && docs.length === 0 && <DropZone over={over} onAdd={batch.addPaths} />}
       {phase === "idle" && batch.analyzeProgress && batch.analyzeProgress.total > 0 ? (
@@ -184,6 +212,43 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
                   </div>
                 )}
                 {hasLockedPending && <CommonPassword onApply={batch.applyPasswordToAll} />}
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <label className="flex items-center gap-2">
+                    <Checkbox
+                      aria-label="Seleccionar todo"
+                      checked={allSelected}
+                      onCheckedChange={() => setPicked(allSelected ? new Set() : new Set(docs.map((d) => d.path)))}
+                    />
+                    <span className="text-muted-foreground tabular-nums" aria-live="polite">
+                      {selected.size > 0 ? selectedLabel(selected.size) : "Seleccionar todo"}
+                    </span>
+                  </label>
+                  <div className="ml-auto flex items-center gap-2">
+                    {selected.size > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          batch.removePaths([...selected]);
+                          setPicked(new Set());
+                        }}
+                      >
+                        Quitar seleccionados
+                      </Button>
+                    )}
+                    {!batch.analysisFailed && (
+                      <Button type="button" variant="outline" onClick={batch.clear}>
+                        Quitar todo
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {listError && (
+                  <p role="alert" className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    {listError}
+                  </p>
+                )}
                 <LotList
                   docs={docs}
                   plan={plan}
@@ -191,6 +256,9 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
                   onRemove={batch.removePath}
                   duplicates={batch.duplicates}
                   onTryPassword={batch.tryPassword}
+                  selected={selected}
+                  onToggle={toggle}
+                  onReveal={reveal}
                 />
               </>
       )}

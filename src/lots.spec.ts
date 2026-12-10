@@ -22,9 +22,14 @@ const plan: Plan = {
 };
 
 describe("buildRows", () => {
-  it("intercala un corte antes de cada lote y deja los pendientes al final", () => {
+  it("pone primero la zona de pendientes (con su cabecera) y luego un corte antes de cada lote", () => {
     const kinds = buildRows(docs, plan).map((r) => r.kind);
-    expect(kinds).toEqual(["cut", "doc", "doc", "cut", "doc", "pending"]);
+    expect(kinds).toEqual(["pendingHeader", "pending", "cut", "doc", "doc", "cut", "doc"]);
+  });
+  it("la cabecera de pendientes lleva cuántos son; sin pendientes no hay zona", () => {
+    const head = buildRows(docs, plan)[0];
+    expect(head).toEqual({ kind: "pendingHeader", count: 1 });
+    expect(buildRows(docs, { ...plan, pending: [] }).map((r) => r.kind)).toEqual(["cut", "doc", "doc", "cut", "doc"]);
   });
 });
 

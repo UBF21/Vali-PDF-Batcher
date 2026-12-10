@@ -88,3 +88,12 @@ describe("useSample: aviso de contraseña", () => {
     expect(opts.description).toMatch(/pendiente/i);
   });
 });
+
+describe("useSample: posición del aviso", () => {
+  it("no se coloca arriba a la derecha (taparía el indicador de pasos del encabezado) sino abajo", async () => {
+    const s = setup();
+    await s.run();
+    const [, opts] = vi.mocked(toast.info).mock.calls[0] as unknown as [string, { position: string }];
+    expect(opts.position).toMatch(/^bottom-/);
+  });
+});

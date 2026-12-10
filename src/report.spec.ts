@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bannerState, buildReportRows, clampPct, firstFailure, reportFileName } from "./report";
-import type { Finished } from "./types";
+import type { Finished, LeftOut } from "./types";
 
 describe("reportFileName", () => {
   it("usa la fecha y hora LOCALES (spec §8.1), no las UTC", () => {
@@ -81,5 +81,35 @@ describe("clampPct", () => {
     expect(clampPct(-0.2)).toBe(0);
     expect(clampPct(1.7)).toBe(1);
     expect(clampPct(0.42)).toBe(0.42);
+  });
+});
+
+const left: LeftOut[] = [
+  { path: "C:/in/clave.pdf", name: "clave.pdf", status: "needsPassword" },
+  { path: "C:/in/roto.pdf", name: "roto.pdf", status: "corrupt" },
+];
+const sealedOne: Finished = { cancelled: false, error: null, results: [{ n: 1, file: "L.pdf", pages: 3, bytes: 9, status: "sealed", error: null }] };
+
+describe("pendientes fuera del resultado", () => {
+  it("con pendientes fuera, un éxito pasa a «avisos»; sin ellos sigue siendo éxito", () => {
+    expect(bannerState(sealedOne)).toBe("success");
+    expect(bannerState(sealedOne, 0)).toBe("success");
+    expect(bannerState(sealedOne, 2)).toBe("warnings");
+  });
+  it("los pendientes no suavizan error, cancelación ni lotes vacíos", () => {
+    expect(bannerState({ ...sealedOne, error: "x" }, 2)).toBe("error");
+    expect(bannerState({ ...sealedOne, cancelled: true }, 2)).toBe("cancelled");
+    expect(bannerState({ ...sealedOne, results: [] }, 2)).toBe("empty");
+  });
+  it("el reporte añade una fila por pendiente con su motivo, sin ruta ni contraseña", () => {
+    const rows = buildReportRows(sealedOne, left);
+    expect(rows).toHaveLength(4);
+    expect(rows[2]).toEqual(["", "clave.pdf", "", "", "Pendiente", "Protegido: no se unió"]);
+    expect(rows[3]).toEqual(["", "roto.pdf", "", "", "Pendiente", "Dañado: no se unió"]);
+    expect(JSON.stringify(rows)).not.toContain("C:/in");
+  });
+  it("sin pendientes el reporte no cambia", () => {
+    expect(buildReportRows(sealedOne)).toEqual(buildReportRows(sealedOne, []));
+    expect(buildReportRows(sealedOne)).toHaveLength(2);
   });
 });

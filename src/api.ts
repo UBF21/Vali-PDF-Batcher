@@ -17,6 +17,8 @@ export const api = {
   createSamplePdfs: () => invoke<SampleSet>("create_sample_pdfs"),
   exportText: (path: string, content: string) => invoke<void>("export_text", { path, content }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
+  /** Abre el Explorador en la carpeta del archivo, con el archivo seleccionado. */
+  revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
   saveStore: (name: string, data: unknown) => invoke<void>("save_store", { name, data }),
 };

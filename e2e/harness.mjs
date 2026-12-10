@@ -285,3 +285,43 @@ export async function stubDialogs(answers) {
 }
 
 export const dialogCalls = () => page.evaluate(() => window.__dialogCalls ?? []);
+
+/**
+ * Intercepta comandos Tauri concretos en la ventana: el puente los envía con `fetch` a http://ipc.localhost/<comando>,
+ * y aquí se sustituye `window.fetch` para que esos no lleguen al backend (responden «null») y queden registrados.
+ * Sirve para probar acciones que abrirían ventanas reales del sistema (p. ej. el Explorador). El resto de comandos pasa
+ * al backend real. Recargar la página lo deshace. Devuelve `{ calls(), stop() }`; `stop()` restituye `fetch`.
+ */
+export async function interceptCommands(commands) {
+  await page.evaluate((cmds) => {
+    const realFetch = window.__realFetch ?? window.fetch.bind(window);
+    window.__realFetch = realFetch;
+    window.__intercepted = [];
+    window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      const m = new RegExp("ipc[.]localhost/([^?#]+)").exec(url);
+      if (m && cmds.includes(decodeURIComponent(m[1]))) {
+        let args = null;
+        try {
+          args = JSON.parse(typeof init?.body === "string" ? init.body : "null");
+        } catch {
+          /* cuerpo binario: no es de estos comandos */
+        }
+        window.__intercepted.push({ cmd: decodeURIComponent(m[1]), args });
+        return Promise.resolve(new Response("null", { status: 200, headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }));
+      }
+      return realFetch(input, init);
+    };
+  }, commands);
+  return {
+    calls: () => page.evaluate(() => window.__intercepted ?? []),
+    stop: () => page.evaluate(() => { if (window.__realFetch) window.fetch = window.__realFetch; }),
+  };
+}
+
+/** Invoca un comando real del backend desde la ventana; devuelve `{ ok }` o `{ error }`. */
+export const rawInvoke = (cmd, args) =>
+  page.evaluate(
+    (a) => window.__TAURI_INTERNALS__.invoke(a.cmd, a.args).then((v) => ({ ok: v ?? null }), (e) => ({ error: String(e) })),
+    { cmd, args },
+  );

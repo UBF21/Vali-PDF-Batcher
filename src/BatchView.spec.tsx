@@ -19,6 +19,7 @@ vi.mock("./api", () => ({
     openPath: vi.fn(),
     pauseMerge: vi.fn(),
     findDuplicates: vi.fn(),
+    revealPath: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -332,5 +333,129 @@ describe("BatchView · ancho estable entre fases", () => {
     await userEvent.click(unir);
     await screen.findByRole("button", { name: "Cancelar" });
     expect((screen.getByLabelText(/Máx\. páginas por lote/) as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe("BatchView: acciones de lista", () => {
+  beforeEach(() => {
+    vi.mocked(api.revealPath).mockResolvedValue(undefined);
+  });
+  const three = async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf");
+    await screen.findByText("c.pdf");
+  };
+  it("sin selección no hay barra de selección, pero «Quitar todo» está disponible", async () => {
+    await three();
+    expect(screen.queryByRole("button", { name: "Quitar seleccionados" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Quitar todo" })).toBeTruthy();
+  });
+  it("marcar casillas muestra «N seleccionados» y «Quitar seleccionados» quita solo esas filas", async () => {
+    await three();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar a.pdf" }));
+    expect(screen.getByText("1 seleccionado")).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar c.pdf" }));
+    expect(screen.getByText("2 seleccionados")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Quitar seleccionados" }));
+    await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
+    expect(screen.queryByText("c.pdf")).toBeNull();
+    expect(screen.getByText("b.pdf")).toBeTruthy();
+    expect(screen.queryByText(/seleccionado/)).toBeNull();
+  });
+  it("quitar una fila seleccionada con su papelera la saca también de la selección", async () => {
+    await three();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar a.pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Quitar a.pdf" }));
+    await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
+    expect(screen.queryByText(/seleccionado/)).toBeNull();
+  });
+  it("«Seleccionar todo» marca todas las filas y se puede quitar la selección completa", async () => {
+    await three();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo" }));
+    expect(screen.getByText("3 seleccionados")).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todo" }));
+    expect(screen.queryByText(/seleccionado/)).toBeNull();
+  });
+  it("«Quitar todo» vacía la lista y vuelve a la zona de soltar", async () => {
+    await three();
+    await userEvent.click(screen.getByRole("button", { name: "Quitar todo" }));
+    expect(await screen.findByText("Arrastra tus PDFs o una carpeta")).toBeTruthy();
+  });
+  it("«Abrir ubicación» llama a revealPath con la ruta de esa fila", async () => {
+    await three();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir ubicación de b.pdf" }));
+    expect(api.revealPath).toHaveBeenCalledWith("C:/in/b.pdf");
+  });
+  it("si abrir la ubicación falla, lo dice", async () => {
+    vi.mocked(api.revealPath).mockRejectedValue("El archivo ya no existe");
+    await three();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir ubicación de b.pdf" }));
+    expect(await screen.findByText("No se pudo abrir la ubicación: El archivo ya no existe")).toBeTruthy();
+  });
+});
+
+describe("BatchView: resultado con pendientes y reintento", () => {
+  const enc = (name: string, status: DocInfo["status"] = "needsPassword"): DocInfo => ({ path: `C:/in/${name}`, name, size: 100, pages: null, status, modified: 0 });
+  const split = async (docs: DocInfo[]): Promise<OrderedPlan> => {
+    const ok = docs.map((d, i) => (d.status === "ok" ? i : -1)).filter((i) => i >= 0);
+    return {
+      docs,
+      plan: {
+        lots: ok.length ? [{ n: 1, docs: ok, pages: ok.length * 10, estBytes: 100, exceeds: false }] : [],
+        pending: docs.map((d, i) => (d.status === "ok" ? -1 : i)).filter((i) => i >= 0),
+        stats: { lots: ok.length ? 1 : 0, pages: ok.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+      },
+    };
+  };
+  beforeEach(() => {
+    mocked.planLots.mockImplementation((d) => split(d));
+    mocked.analyzePdfs.mockImplementation(async (paths, pw) =>
+      paths.map((p) => {
+        const name = p.split("/").pop()!;
+        if (name === "clave.pdf") return pw[p] === "clave-x" ? doc(name) : enc(name);
+        if (name === "roto.pdf") return enc(name, "corrupt");
+        return doc(name);
+      }),
+    );
+  });
+  const sealed: Finished = { results: [{ n: 1, file: "L.pdf", pages: 10, bytes: 9, status: "sealed", error: null }], cancelled: false, error: null };
+
+  it("unir con pendientes fuera: avisos, lista de cuáles y por qué; reintentar los trae de vuelta a la revisión", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/clave.pdf", "C:/in/roto.pdf");
+    await screen.findByLabelText("Contraseña de clave.pdf");
+    await waitFor(() => expect((screen.getByRole("button", { name: /Unir/ }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(screen.getByRole("button", { name: /Unir/ }));
+    act(() => emitFinished(sealed));
+    expect(await screen.findByRole("heading", { name: "Unión terminada con avisos" })).toBeTruthy();
+    const list = screen.getByRole("list", { name: "Pendientes que quedaron fuera" });
+    expect(list.textContent).toContain("clave.pdf");
+    expect(list.textContent).toContain("Protegido");
+    expect(list.textContent).toContain("roto.pdf");
+    expect(list.textContent).toContain("Dañado");
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar pendientes" }));
+    expect(await screen.findByLabelText("Contraseña de clave.pdf")).toBeTruthy();
+    expect(screen.getByText("roto.pdf")).toBeTruthy();
+    expect(screen.queryByText("a.pdf")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Unión terminada con avisos" })).toBeNull();
+  });
+  it("en la revisión, los pendientes salen arriba (antes del primer lote) y conservan contraseña por fila y común", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/clave.pdf", "C:/in/roto.pdf");
+    await screen.findByLabelText("Contraseña de clave.pdf");
+    const items = Array.from(screen.getByRole("list", { name: "Documentos por lote" }).children).map((li) => li.textContent ?? "");
+    expect(items[0]).toContain("Pendientes");
+    expect(items.findIndex((t) => t.includes("clave.pdf"))).toBeLessThan(items.findIndex((t) => t.includes("Lote 1")));
+    expect(items.findIndex((t) => t.includes("a.pdf"))).toBeGreaterThan(items.findIndex((t) => t.includes("Lote 1")));
+    expect(screen.getByLabelText("Contraseña común")).toBeTruthy();
+  });
+  it("sin pendientes sigue diciendo «Todo unido correctamente»", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    await waitFor(() => expect((screen.getByRole("button", { name: /Unir/ }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(screen.getByRole("button", { name: /Unir/ }));
+    act(() => emitFinished(sealed));
+    expect(await screen.findByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reintentar pendientes" })).toBeNull();
   });
 });

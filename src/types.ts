@@ -136,3 +136,10 @@ export interface SampleSet {
   /** Carpeta de salida sugerida si el usuario aún no eligió destino. */
   destination: string;
 }
+
+/** Pendiente que quedó fuera de una unión (sin contraseña): lo justo para listarlo, reportarlo y reintentarlo. */
+export interface LeftOut {
+  path: string;
+  name: string;
+  status: DocStatus;
+}

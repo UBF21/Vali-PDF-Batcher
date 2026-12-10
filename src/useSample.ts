@@ -29,7 +29,8 @@ export function useSample({ destination, updateSettings, batch, goToBatch }: Dep
       toast.info(`${set.encrypted} es el PDF cifrado de práctica`, {
         description: `Su contraseña es ${set.password}. Escríbela en su fila de los pendientes y pulsa «Probar»: al acertar entra en el plan. ${set.damaged} es el PDF dañado a propósito: quedará como pendiente («Dañado») y no se unirá. Los demás se unen con normalidad.`,
         duration: 15000,
-        position: "top-right",
+        // Abajo: arriba a la derecha taparía el indicador de pasos del encabezado.
+        position: "bottom-left",
       });
     } catch (e) {
       toast.error(`No se pudo preparar el ejemplo: ${e}`);

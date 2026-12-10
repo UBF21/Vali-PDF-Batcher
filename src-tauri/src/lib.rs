@@ -286,20 +286,20 @@ fn export_text(path: String, content: String) -> Result<(), String> {
     fs::write(path, format!("\u{FEFF}{content}")).map_err(|e| e.to_string())
 }
 
-/// Valida que `path` sea una carpeta local existente y devuelve su ruta canónica sin prefijo verbatim.
-fn check_open_path(path: &str) -> Result<PathBuf, String> {
-    let p = path.trim();
+/// Canoniza una ruta local ya validada y le quita el prefijo verbatim `\\?\`; rechaza UNC y URLs.
+fn local_canonical(p: &str, exists_msg: &str, is_kind: impl Fn(&Path) -> bool) -> Result<PathBuf, String> {
+    let p = p.trim();
     if p.starts_with("\\\\") || p.starts_with("//") || p.contains("://") {
-        return Err("Solo se pueden abrir carpetas locales".into());
+        return Err("Solo se pueden abrir rutas locales".into());
     }
-    let dir = Path::new(p);
-    if !dir.is_dir() {
-        return Err("La carpeta ya no existe".into());
+    let path = Path::new(p);
+    if !is_kind(path) {
+        return Err(exists_msg.into());
     }
-    let canon = dir.canonicalize().map_err(|e| e.to_string())?;
+    let canon = path.canonicalize().map_err(|e| e.to_string())?;
     let text = canon.to_string_lossy();
     if text.starts_with(r"\\?\UNC\") {
-        return Err("Solo se pueden abrir carpetas locales".into());
+        return Err("Solo se pueden abrir rutas locales".into());
     }
     Ok(match text.strip_prefix(r"\\?\") {
         Some(rest) => PathBuf::from(rest),
@@ -307,12 +307,39 @@ fn check_open_path(path: &str) -> Result<PathBuf, String> {
     })
 }
 
+/// Valida que `path` sea una carpeta local existente y devuelve su ruta canónica sin prefijo verbatim.
+fn check_open_path(path: &str) -> Result<PathBuf, String> {
+    local_canonical(path, "La carpeta ya no existe", |p| p.is_dir())
+}
+
+/// Valida que `path` sea un archivo local existente (para mostrarlo en el Explorador).
+fn check_reveal_path(path: &str) -> Result<PathBuf, String> {
+    local_canonical(path, "El archivo ya no existe", |p| p.is_file())
+}
+
+/// Argumento de explorer.exe que abre la carpeta con el archivo seleccionado. Va entre comillas: la ruta puede llevar espacios o comas.
+fn reveal_select_arg(file: &Path) -> String {
+    format!("/select,\"{}\"", file.display())
+}
+
+fn explorer_exe() -> PathBuf {
+    // Ruta absoluta: «explorer» a secas se buscaría primero en la carpeta de la app.
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    Path::new(&root).join("explorer.exe")
+}
+
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     let dir = check_open_path(&path)?;
-    // Ruta absoluta: «explorer» a secas se buscaría primero en la carpeta de la app.
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-    std::process::Command::new(Path::new(&root).join("explorer.exe")).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+    std::process::Command::new(explorer_exe()).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Abre el Explorador en la carpeta del archivo, con el archivo seleccionado.
+#[tauri::command]
+fn reveal_path(path: String) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let file = check_reveal_path(&path)?;
+    std::process::Command::new(explorer_exe()).raw_arg(reveal_select_arg(&file)).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
@@ -347,7 +374,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, cancel_merge, pause_merge, export_text,
-            open_path, check_template, create_sample_pdfs,
+            open_path, reveal_path, check_template, create_sample_pdfs,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
@@ -552,5 +579,31 @@ mod tests {
         let ok = check_open_path(&t.path().to_string_lossy()).unwrap();
         assert!(ok.is_dir());
         assert!(!ok.to_string_lossy().starts_with(r"\\?\"));
+    }
+
+    #[test]
+    fn reveal_path_rejects_unc_urls_dirs_and_missing() {
+        assert!(check_reveal_path(r"\\servidor\share\a.pdf").is_err());
+        assert!(check_reveal_path("//servidor/share/a.pdf").is_err());
+        assert!(check_reveal_path("https://ejemplo.com/a.pdf").is_err());
+        let t = tempfile::tempdir().unwrap();
+        assert!(check_reveal_path(&t.path().to_string_lossy()).is_err(), "una carpeta no es un archivo");
+        assert!(check_reveal_path(&t.path().join("no-existe.pdf").to_string_lossy()).is_err());
+    }
+
+    #[test]
+    fn reveal_path_accepts_files_without_verbatim_prefix() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("a b.pdf");
+        fs::write(&f, b"x").unwrap();
+        let ok = check_reveal_path(&f.to_string_lossy()).unwrap();
+        assert!(ok.is_file());
+        assert!(!ok.to_string_lossy().starts_with(r"\\?\"));
+    }
+
+    #[test]
+    fn reveal_select_arg_quotes_the_path() {
+        let arg = reveal_select_arg(Path::new(r"C:\Mis facturas\a, b.pdf"));
+        assert_eq!(arg, r#"/select,"C:\Mis facturas\a, b.pdf""#);
     }
 }

@@ -24,6 +24,58 @@ afterEach(cleanup);
 const show = (onRemove = () => undefined) => render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={onRemove} />);
 const status = (text: RegExp) => screen.getByText(text).closest("span")!;
 
+describe("LotList: zona de pendientes", () => {
+  it("los pendientes van arriba, antes del primer corte de lote, bajo su cabecera", () => {
+    show();
+    const items = Array.from(screen.getByRole("list", { name: "Documentos por lote" }).children).map((li) => li.textContent ?? "");
+    const idx = (t: string) => items.findIndex((x) => x.startsWith(t));
+    expect(idx("Pendientes")).toBe(0);
+    for (const n of ["roto.pdf", "clave.pdf", "mala.pdf", "vacio.pdf"]) expect(idx(n)).toBeLessThan(idx("Lote 1"));
+    expect(idx("a.pdf")).toBeGreaterThan(idx("Lote 1"));
+    expect(items[0]).toContain("Pendientes · 4");
+  });
+  it("sin pendientes no hay cabecera de pendientes", () => {
+    render(<LotList docs={[doc("a.pdf")]} plan={{ ...plan, pending: [] }} maxPages={50} onRemove={() => undefined} />);
+    expect(screen.queryByText(/Pendientes/)).toBeNull();
+    cleanup();
+  });
+});
+
+describe("LotList: selección y ubicación", () => {
+  const sel = (over: Partial<Parameters<typeof LotList>[0]> = {}) =>
+    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={() => undefined} selected={new Set()} onToggle={() => undefined} onReveal={() => undefined} {...over} />);
+  it("cada fila (de lote y pendiente) tiene su casilla con nombre accesible", () => {
+    sel();
+    for (const n of ["a.pdf", "roto.pdf", "clave.pdf"]) expect((screen.getByRole("checkbox", { name: `Seleccionar ${n}` }) as HTMLElement)).toBeTruthy();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+  });
+  it("marcar una casilla llama a onToggle con la ruta", async () => {
+    const onToggle = vi.fn();
+    sel({ onToggle });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar a.pdf" }));
+    expect(onToggle).toHaveBeenCalledWith("C:/in/a.pdf");
+  });
+  it("las filas seleccionadas salen marcadas", () => {
+    sel({ selected: new Set(["C:/in/a.pdf"]) });
+    expect(screen.getByRole("checkbox", { name: "Seleccionar a.pdf" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("checkbox", { name: "Seleccionar roto.pdf" }).getAttribute("aria-checked")).toBe("false");
+  });
+  it("«Abrir ubicación» por fila llama a onReveal con la ruta; tiene tooltip y objetivo de 40 px", async () => {
+    const onReveal = vi.fn();
+    sel({ onReveal });
+    const btn = screen.getByRole("button", { name: "Abrir ubicación de roto.pdf" });
+    expect(btn.getAttribute("title")).toBe("Abrir ubicación de roto.pdf");
+    expect(btn.className).toContain("min-h-10");
+    await userEvent.click(btn);
+    expect(onReveal).toHaveBeenCalledWith("C:/in/roto.pdf");
+  });
+  it("sin onToggle/onReveal no hay casillas ni botón de ubicación", () => {
+    show();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /Abrir ubicación/ })).toBeNull();
+  });
+});
+
 describe("LotList", () => {
   it("separa los lotes y marca los pendientes", () => {
     show();
@@ -75,6 +127,13 @@ describe("LotList", () => {
     expect(document.activeElement).toBe(row);
     await userEvent.keyboard("{Delete}");
     expect(onRemove).toHaveBeenCalledWith("C:/in/roto.pdf");
+  });
+  it("Supr dentro del campo de contraseña no quita la fila", async () => {
+    const onRemove = vi.fn();
+    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={onRemove} onTryPassword={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Contraseña de clave.pdf"), "ab{Delete}");
+    expect(onRemove).not.toHaveBeenCalled();
+    cleanup();
   });
   it("otras teclas no quitan nada y los cortes de lote no son enfocables", async () => {
     const onRemove = vi.fn();

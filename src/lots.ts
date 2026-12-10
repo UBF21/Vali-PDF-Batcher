@@ -1,17 +1,22 @@
 import type { DocInfo, Lot, MergeRequest, Plan, Settings } from "./types";
 
 export type Row =
+  | { kind: "pendingHeader"; count: number }
   | { kind: "cut"; lot: Lot }
   | { kind: "doc"; doc: DocInfo; lot: number }
   | { kind: "pending"; doc: DocInfo };
 
 export function buildRows(docs: DocInfo[], plan: Plan): Row[] {
   const rows: Row[] = [];
+  // Los pendientes van arriba (§6.2): es lo que el usuario tiene que resolver antes de unir.
+  if (plan.pending.length > 0) {
+    rows.push({ kind: "pendingHeader", count: plan.pending.length });
+    for (const i of plan.pending) rows.push({ kind: "pending", doc: docs[i] });
+  }
   for (const lot of plan.lots) {
     rows.push({ kind: "cut", lot });
     for (const i of lot.docs) rows.push({ kind: "doc", doc: docs[i], lot: lot.n });
   }
-  for (const i of plan.pending) rows.push({ kind: "pending", doc: docs[i] });
   return rows;
 }
 

@@ -577,3 +577,101 @@ describe("useBatch: contraseñas", () => {
     expect(mocked.startMerge).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useBatch: pendientes que quedan fuera", () => {
+  const enc = (name: string, status: DocInfo["status"] = "needsPassword"): DocInfo => ({ path: `C:/in/${name}`, name, size: 100, pages: null, status, modified: 0 });
+  const split = async (docs: DocInfo[]): Promise<OrderedPlan> => {
+    const ok = docs.map((d, i) => (d.status === "ok" ? i : -1)).filter((i) => i >= 0);
+    return {
+      docs,
+      plan: {
+        lots: ok.length ? [{ n: 1, docs: ok, pages: ok.length * 10, estBytes: 100, exceeds: false }] : [],
+        pending: docs.map((d, i) => (d.status === "ok" ? -1 : i)).filter((i) => i >= 0),
+        stats: { lots: ok.length ? 1 : 0, pages: ok.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+      },
+    };
+  };
+  beforeEach(() => {
+    mocked.planLots.mockImplementation((d) => split(d));
+    mocked.analyzePdfs.mockImplementation(async (paths, pw) =>
+      paths.map((p) => {
+        const name = p.split("/").pop()!;
+        if (name === "clave.pdf") return pw[p] === "clave-x" ? doc(name) : enc(name);
+        if (name === "roto.pdf") return enc(name, "corrupt");
+        return doc(name);
+      }),
+    );
+  });
+  async function joined() {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/clave.pdf", "C:/in/roto.pdf"]);
+    act(() => h.result.current.start());
+    act(() => emitFinished({ results: [{ n: 1, file: "L.pdf", pages: 10, bytes: 9, status: "sealed", error: null }], cancelled: false, error: null }));
+    return h;
+  }
+
+  it("al iniciar recuerda los pendientes (nombre, ruta, estado), sin contraseñas", async () => {
+    const h = await joined();
+    expect(h.result.current.leftOut).toEqual([
+      { path: "C:/in/clave.pdf", name: "clave.pdf", status: "needsPassword" },
+      { path: "C:/in/roto.pdf", name: "roto.pdf", status: "corrupt" },
+    ]);
+    expect(JSON.stringify(h.result.current.leftOut)).not.toContain("password");
+  });
+  it("si todo entra en lotes, leftOut queda vacío", async () => {
+    const h = await loaded();
+    act(() => h.result.current.start());
+    act(() => emitFinished({ ...finished, results: [] }));
+    expect(h.result.current.leftOut).toEqual([]);
+  });
+  it("retryPending vuelve a la revisión con SOLO los pendientes, sin reanalizarlos, y limpia el resultado", async () => {
+    const h = await joined();
+    mocked.analyzePdfs.mockClear();
+    act(() => h.result.current.retryPending());
+    expect(h.result.current.phase).toBe("idle");
+    expect(h.result.current.finished).toBeNull();
+    expect(h.result.current.paths).toEqual(["C:/in/clave.pdf", "C:/in/roto.pdf"]);
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(h.result.current.docs.map((d) => d.name)).toEqual(["clave.pdf", "roto.pdf"]);
+    expect(h.result.current.plan?.pending).toHaveLength(2);
+    expect(h.result.current.leftOut).toEqual([]);
+    expect(mocked.analyzePdfs).not.toHaveBeenCalled();
+  });
+  it("tras reintentar, desbloquear el protegido y unir envía solo ese documento, con su clave", async () => {
+    const h = await joined();
+    act(() => h.result.current.retryPending());
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    await act(async () => void (await h.result.current.tryPassword("C:/in/clave.pdf", "clave-x")));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    const req = mocked.startMerge.mock.calls[mocked.startMerge.mock.calls.length - 1][0];
+    expect(req.lots).toHaveLength(1);
+    expect(req.lots[0].inputs).toEqual([expect.objectContaining({ path: "C:/in/clave.pdf", password: "clave-x" })]);
+  });
+  it("tras unir con un protegido ya desbloqueado, solo vuelven los pendientes que quedaron fuera", async () => {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/clave.pdf", "C:/in/roto.pdf"]);
+    await act(async () => void (await h.result.current.tryPassword("C:/in/clave.pdf", "clave-x")));
+    await waitFor(() => expect(h.result.current.plan?.lots[0].docs).toHaveLength(2));
+    act(() => h.result.current.start());
+    act(() => emitFinished({ results: [{ n: 1, file: "L.pdf", pages: 20, bytes: 9, status: "sealed", error: null }], cancelled: false, error: null }));
+    expect(h.result.current.leftOut.map((l) => l.name)).toEqual(["roto.pdf"]);
+    act(() => h.result.current.retryPending());
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(h.result.current.paths).toEqual(["C:/in/roto.pdf"]);
+  });
+  it("reset (Nuevo lote) olvida los pendientes", async () => {
+    const h = await joined();
+    act(() => h.result.current.reset());
+    expect(h.result.current.leftOut).toEqual([]);
+  });
+});
+
+describe("useBatch: quitar varios", () => {
+  it("removePaths quita todas las rutas indicadas y sus contraseñas, sin reanalizar", async () => {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    mocked.analyzePdfs.mockClear();
+    act(() => h.result.current.removePaths(["C:/in/a.pdf", "C:/in/c.pdf"]));
+    expect(h.result.current.paths).toEqual(["C:/in/b.pdf"]);
+    await waitFor(() => expect(h.result.current.docs.map((d) => d.name)).toEqual(["b.pdf"]));
+    expect(mocked.analyzePdfs).not.toHaveBeenCalled();
+  });
+});
