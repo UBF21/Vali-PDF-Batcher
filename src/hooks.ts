@@ -3,7 +3,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
-import type { AnalyzeProgress, DocInfo, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
+import type { AnalyzeProgress, DocInfo, DocStatus, Finished, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
 export function useTemplateCheck(template: string, overwrite: boolean): string | null {
@@ -56,6 +56,8 @@ export function useBatch(settings: Settings) {
   // Error de la verificación de duplicados: aparte, para que el recálculo del plan no lo borre.
   const [dupError, setDupError] = useState<string | null>(null);
   const [dupGroups, setDupGroups] = useState<{ key: string; groups: string[][] } | null>(null);
+  // Contraseñas aceptadas (ruta → contraseña). SOLO en memoria de la sesión (§6.5): nunca a ajustes, store, historial ni reporte.
+  const [passwords, setPasswords] = useState<Record<string, string>>({});
   const runningRef = useRef(false);
   // Documentos ya analizados por ruta: quitar un archivo no obliga a reanalizar los demás.
   const docCache = useRef(new Map<string, DocInfo>());
@@ -232,6 +234,7 @@ export function useBatch(settings: Settings) {
 
   const reset = useCallback(() => {
     setPaths([]);
+    setPasswords({});
     docCache.current.clear();
     setAnalysisFailed(false);
     runningRef.current = false;
@@ -262,7 +265,89 @@ export function useBatch(settings: Settings) {
     [phase, reset],
   );
 
-  const removePath = useCallback((path: string) => setPaths((p) => p.filter((x) => x !== path)), []);
+  const removePath = useCallback((path: string) => {
+    setPaths((p) => p.filter((x) => x !== path));
+    setPasswords((pw) => {
+      if (!(path in pw)) return pw;
+      const rest = { ...pw };
+      delete rest[path];
+      return rest;
+    });
+  }, []);
+
+  /** Guarda en la caché los documentos que ahora abren y recuerda su contraseña; devuelve cuántos. */
+  const applyUnlocked = useCallback((results: DocInfo[], sent: Record<string, string>) => {
+    const cache = docCache.current;
+    const accepted: Record<string, string> = {};
+    for (const d of results) {
+      // Un documento quitado mientras tanto no vuelve a entrar.
+      if (!cache.has(d.path) || d.status !== "ok") continue;
+      cache.set(d.path, d);
+      accepted[d.path] = sent[d.path];
+    }
+    const n = Object.keys(accepted).length;
+    if (n > 0) setPasswords((pw) => ({ ...pw, ...accepted }));
+    return n;
+  }, []);
+
+  /** Vuelve a publicar el análisis con la caché al día: eso recalcula el plan. */
+  const republish = useCallback(() => {
+    const cache = docCache.current;
+    setAnalysis((a) => (a ? { paths: a.paths, docs: a.docs.map((d) => cache.get(d.path) ?? d) } : a));
+  }, []);
+
+  /** Prueba una contraseña en un documento cifrado; devuelve su estado resultante (sin límite de intentos). */
+  const tryPassword = useCallback(
+    async (path: string, password: string): Promise<DocStatus> => {
+      const before = docCache.current.get(path)?.status ?? "needsPassword";
+      if (phase !== "idle") return before;
+      const sent = { [path]: password };
+      try {
+        const [doc] = await api.analyzePdfs([path], sent);
+        if (!doc || !docCache.current.has(path)) return before;
+        // wrongPassword también se guarda: la fila pasa de «necesita» a «incorrecta».
+        docCache.current.set(path, doc);
+        applyUnlocked([doc], sent);
+        republish();
+        return doc.status;
+      } catch (e) {
+        setError(describeError(e));
+        return before;
+      }
+    },
+    [phase, applyUnlocked, republish],
+  );
+
+  /**
+   * Prueba una contraseña común contra todos los pendientes cifrados; devuelve cuántos se desbloquearon.
+   * Los que no la aceptan quedan EXACTAMENTE como estaban: el backend respondería wrongPassword a todos,
+   * pero un documento que el usuario nunca probó por su cuenta debe seguir en «Necesita contraseña», no en «incorrecta».
+   */
+  const applyPasswordToAll = useCallback(
+    async (password: string): Promise<number> => {
+      if (phase !== "idle") return 0;
+      const targets = (analysis?.docs ?? []).filter((d) => d.status === "needsPassword" || d.status === "wrongPassword").map((d) => d.path);
+      if (targets.length === 0) return 0;
+      const sent = Object.fromEntries(targets.map((p) => [p, password]));
+      try {
+        const n = applyUnlocked(await api.analyzePdfs(targets, sent), sent);
+        if (n > 0) republish();
+        return n;
+      } catch (e) {
+        setError(describeError(e));
+        return 0;
+      }
+    },
+    [phase, analysis, applyUnlocked, republish],
+  );
+
+  // Algún lote incluye un cifrado de origen (clave de apertura desbloqueada o solo de permisos): la salida no se cifra (§6.4).
+  const hasEncryptedSource = useMemo(
+    () =>
+      !!ordered &&
+      ordered.plan.lots.some((l) => l.docs.some((i) => !!passwords[ordered.docs[i]?.path] || !!ordered.docs[i]?.readOnly)),
+    [ordered, passwords],
+  );
 
   const start = useCallback(() => {
     if (runningRef.current || !ordered || !settings.destination) return;
@@ -273,12 +358,12 @@ export function useBatch(settings: Settings) {
     setProgress(null);
     setFinished(null);
     setPhase("running");
-    api.startMerge(buildMergeRequest(o.docs, o.plan, settings)).catch((e) => {
+    api.startMerge(buildMergeRequest(o.docs, o.plan, settings, passwords)).catch((e) => {
       runningRef.current = false;
       setError(describeError(e));
       setPhase("idle");
     });
-  }, [settings, ordered, ready, phase, previewing]);
+  }, [settings, ordered, ready, phase, previewing, passwords]);
 
   /** Devuelve false si el backend no aceptó la cancelación, para que la interfaz pueda volver a ofrecerla. */
   const cancel = useCallback(async () => {
@@ -325,6 +410,9 @@ export function useBatch(settings: Settings) {
     addPaths,
     removePath,
     removeDuplicates,
+    tryPassword,
+    applyPasswordToAll,
+    hasEncryptedSource,
     retry,
     clear: reset,
     start,

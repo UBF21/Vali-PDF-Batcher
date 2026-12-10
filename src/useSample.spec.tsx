@@ -75,3 +75,16 @@ describe("useSample", () => {
     expect(s.updateSettings).not.toHaveBeenCalled();
   });
 });
+
+describe("useSample: aviso de contraseña", () => {
+  it("explica que se escribe la contraseña en la fila y que el dañado queda pendiente", async () => {
+    const s = setup();
+    await s.run();
+    const [, opts] = vi.mocked(toast.info).mock.calls[0] as unknown as [string, { description: string }];
+    expect(opts.description).not.toMatch(/aún no pide/i);
+    expect(opts.description).toMatch(/fila/i);
+    expect(opts.description).toMatch(/Probar/);
+    expect(opts.description).toContain(set.damaged);
+    expect(opts.description).toMatch(/pendiente/i);
+  });
+});

@@ -8,6 +8,7 @@ import { Steps } from "./Steps";
 import { DropZone } from "./DropZone";
 import { PlanChart } from "./PlanChart";
 import { LotList } from "./LotList";
+import { CommonPassword } from "./PendingPasswords";
 import { RulesPanel } from "./RulesPanel";
 import { RunPanel } from "./RunPanel";
 import { ResultBanner } from "./ResultBanner";
@@ -89,6 +90,7 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
   // Documentos que irán a algún lote y tienen restricciones de permisos.
   const readOnlyCount = plan ? plan.lots.reduce((n, l) => n + l.docs.filter((i) => docs[i]?.readOnly).length, 0) : 0;
   const dupCount = batch.duplicates.size;
+  const hasLockedPending = docs.some((d) => d.status === "needsPassword" || d.status === "wrongPassword");
 
   const start = () => {
     if (!can) return;
@@ -166,6 +168,12 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
                       : `${readOnlyCount} documentos con restricciones de permisos se unirán igualmente`}
                   </p>
                 )}
+                {batch.hasEncryptedSource && (
+                  <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    Los lotes se guardarán sin contraseña.
+                  </p>
+                )}
                 {dupCount > 0 && (
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     <p role="status" className="flex min-w-0 flex-1 items-start gap-2">
@@ -177,7 +185,15 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
                     </Button>
                   </div>
                 )}
-                <LotList docs={docs} plan={plan} maxPages={settings.maxPages} onRemove={batch.removePath} duplicates={batch.duplicates} />
+                {hasLockedPending && <CommonPassword onApply={batch.applyPasswordToAll} />}
+                <LotList
+                  docs={docs}
+                  plan={plan}
+                  maxPages={settings.maxPages}
+                  onRemove={batch.removePath}
+                  duplicates={batch.duplicates}
+                  onTryPassword={batch.tryPassword}
+                />
               </>
             )}
           </div>

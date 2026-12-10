@@ -72,3 +72,14 @@ describe("searchTopics", () => {
     expect(searchTopics("zzzzqq")).toEqual([]);
   });
 });
+
+describe("tema de contraseñas", () => {
+  const text = () => {
+    const t = topicById("contrasenas")!;
+    return [t.lead, ...(t.points ?? []).flatMap((p) => [p.title, p.text])].join(" ");
+  };
+  it("describe la función real y no dice que no se piden contraseñas", () => {
+    expect(text()).not.toMatch(/no pide contraseñas/i);
+    for (const s of ["Probar", "Aplicar a todos", "Contraseña incorrecta", "memoria", "sin contraseña"]) expect(text()).toContain(s);
+  });
+});

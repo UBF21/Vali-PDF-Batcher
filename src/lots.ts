@@ -20,13 +20,17 @@ const stem = (name: string) => name.replace(/\.pdf$/i, "");
 /** Último componente del directorio padre (acepta `/` y `\`); vacío si la ruta no tiene carpeta. */
 const folderOf = (path: string) => path.split(/[/\\]/).slice(0, -1).pop() ?? "";
 
-export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings): MergeRequest {
+/**
+ * `passwords` (ruta → contraseña) es el estado de sesión en memoria: solo se copia a `MergeInput.password`
+ * de los documentos que tienen una; no viaja en ningún otro campo del request.
+ */
+export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, passwords: Record<string, string> = {}): MergeRequest {
   return {
     lots: plan.lots.map((lot) => ({
       n: lot.n,
       inputs: lot.docs.map((i) => ({
         path: docs[i].path,
-        password: null,
+        password: passwords[docs[i].path] ?? null,
         pages: docs[i].pages ?? 0,
         size: docs[i].size,
         modified: docs[i].modified,

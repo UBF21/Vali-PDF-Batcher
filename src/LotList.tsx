@@ -1,7 +1,8 @@
 import { CircleAlert, Copy, Eye, FileText, FileX, Lock, TriangleAlert } from "lucide-react";
 import { buildRows } from "./lots";
 import { formatBytes, formatPages } from "./format";
-import type { DocInfo, Plan } from "./types";
+import { PasswordField } from "./PendingPasswords";
+import type { DocInfo, DocStatus, Plan } from "./types";
 
 const PENDING_LABEL: Record<string, string> = {
   needsPassword: "Protegido",
@@ -17,6 +18,7 @@ export function LotList({
   maxPages,
   onRemove,
   duplicates,
+  onTryPassword,
 }: {
   docs: DocInfo[];
   plan: Plan;
@@ -24,6 +26,8 @@ export function LotList({
   onRemove: (path: string) => void;
   /** Rutas que son copia de otro documento anterior de la lista (por contenido). */
   duplicates?: Set<string>;
+  /** Si se da, las filas protegidas muestran su campo de contraseña. Devuelve el estado resultante. */
+  onTryPassword?: (path: string, password: string) => Promise<DocStatus>;
 }) {
   const rows = buildRows(docs, plan);
   return (
@@ -50,7 +54,7 @@ export function LotList({
             key={`${d.path}${i}`}
             tabIndex={0}
             aria-keyshortcuts="Delete"
-            className="flex items-center gap-3 px-4 py-1 text-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset"
+            className="flex flex-wrap items-center gap-3 px-4 py-1 text-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset"
             onKeyDown={(e) => {
               if (e.key === "Delete") {
                 e.preventDefault();
@@ -103,6 +107,9 @@ export function LotList({
             >
               Quitar
             </button>
+            {r.kind === "pending" && protectedDoc && onTryPassword && (
+              <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />
+            )}
           </li>
         );
       })}

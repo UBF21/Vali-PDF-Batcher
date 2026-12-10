@@ -218,3 +218,77 @@ describe("BatchView · avisos y progreso", () => {
     expect(screen.getByRole("button", { name: "Pausar" })).toBeTruthy();
   });
 });
+
+describe("BatchView: contraseñas", () => {
+  const enc = (name: string, status: DocInfo["status"] = "needsPassword"): DocInfo => ({ path: `C:/in/${name}`, name, size: 100, pages: null, status, modified: 0 });
+  const planSplit = async (docs: DocInfo[]): Promise<OrderedPlan> => {
+    const ok = docs.map((d, i) => (d.status === "ok" ? i : -1)).filter((i) => i >= 0);
+    return {
+      docs,
+      plan: {
+        lots: ok.length ? [{ n: 1, docs: ok, pages: ok.length * 10, estBytes: 100, exceeds: false }] : [],
+        pending: docs.map((d, i) => (d.status === "ok" ? -1 : i)).filter((i) => i >= 0),
+        stats: { lots: ok.length ? 1 : 0, pages: ok.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+      },
+    };
+  };
+  beforeEach(() => {
+    mocked.planLots.mockImplementation((d) => planSplit(d));
+    mocked.analyzePdfs.mockImplementation(async (paths, pw) =>
+      paths.map((p) => {
+        const name = p.split("/").pop()!;
+        if (name === "a.pdf") return doc(name);
+        const given = pw[p];
+        if (given === undefined) return enc(name);
+        return given === "clave-x" ? doc(name) : enc(name, "wrongPassword");
+      }),
+    );
+  });
+
+  it("desbloquear una fila: error si es mala, y al acertar pasa al plan con el aviso «sin contraseña»", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/c.pdf");
+    const field = await screen.findByLabelText("Contraseña de c.pdf");
+    expect(screen.queryByText("Los lotes se guardarán sin contraseña.")).toBeNull();
+    await userEvent.type(field, "mala{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain("Contraseña incorrecta");
+    await userEvent.clear(screen.getByLabelText("Contraseña de c.pdf"));
+    await userEvent.type(screen.getByLabelText("Contraseña de c.pdf"), "clave-x");
+    await userEvent.click(screen.getByRole("button", { name: "Probar c.pdf" }));
+    await waitFor(() => expect(screen.queryByLabelText("Contraseña de c.pdf")).toBeNull());
+    expect(screen.getByText("Los lotes se guardarán sin contraseña.")).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("button", { name: /Unir/ }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(screen.getByRole("button", { name: /Unir/ }));
+    const req = mocked.startMerge.mock.calls[0][0];
+    expect(req.lots[0].inputs.map((i) => i.password)).toEqual([null, "clave-x"]);
+  });
+
+  it("contraseña común + «Aplicar a todos» desbloquea los que la aceptan", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/c.pdf", "C:/in/d.pdf");
+    const common = await screen.findByLabelText("Contraseña común");
+    expect((common as HTMLInputElement).type).toBe("password");
+    expect((common as HTMLInputElement).value).toBe("");
+    await userEvent.type(common, "clave-x");
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar a todos" }));
+    await waitFor(() => expect(screen.queryByLabelText("Contraseña de c.pdf")).toBeNull());
+    expect(screen.queryByLabelText("Contraseña de d.pdf")).toBeNull();
+    expect(screen.queryByLabelText("Contraseña común")).toBeNull();
+  });
+
+  it("sin cifrados no aparece la contraseña común ni el aviso", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    await screen.findByText("a.pdf");
+    expect(screen.queryByLabelText("Contraseña común")).toBeNull();
+    expect(screen.queryByText("Los lotes se guardarán sin contraseña.")).toBeNull();
+  });
+
+  it("se puede unir con pendientes cifrados sin resolver", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/c.pdf");
+    await screen.findByLabelText("Contraseña de c.pdf");
+    const unir = screen.getByRole("button", { name: /Unir/ }) as HTMLButtonElement;
+    await waitFor(() => expect(unir.disabled).toBe(false));
+  });
+});

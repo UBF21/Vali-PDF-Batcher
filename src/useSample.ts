@@ -27,7 +27,7 @@ export function useSample({ destination, updateSettings, batch, goToBatch }: Dep
       goToBatch();
       await addPaths(set.paths);
       toast.info(`${set.encrypted} es el PDF cifrado de práctica`, {
-        description: `Su contraseña es ${set.password}. Esta versión aún no pide contraseñas: aparecerá en los pendientes como «Protegido» y no se unirá. ${set.damaged} es el PDF dañado a propósito: aparecerá como «Dañado». Los demás se unen con normalidad.`,
+        description: `Su contraseña es ${set.password}. Escríbela en su fila de los pendientes y pulsa «Probar»: al acertar entra en el plan. ${set.damaged} es el PDF dañado a propósito: quedará como pendiente («Dañado») y no se unirá. Los demás se unen con normalidad.`,
         duration: 15000,
         position: "top-right",
       });

@@ -101,3 +101,17 @@ describe("buildMergeRequest · carpeta", () => {
     expect(buildMergeRequest(d, p, s).lots.map((l) => l.folder)).toEqual(["Ana", ""]);
   });
 });
+
+describe("buildMergeRequest: contraseñas", () => {
+  const s = { ...DEFAULT_SETTINGS, destination: "C:/out" };
+  it("sin mapa de contraseñas, todas salen nulas", () => {
+    const req = buildMergeRequest(docs, plan, s);
+    expect(req.lots.flatMap((l) => l.inputs).every((i) => i.password === null)).toBe(true);
+  });
+  it("solo lleva la contraseña de los documentos que la tienen", () => {
+    const req = buildMergeRequest(docs, plan, s, { "C:/in/b.pdf": "clave-x", "C:/in/otro.pdf": "clave-y" });
+    expect(req.lots[0].inputs.map((i) => i.password)).toEqual([null, "clave-x"]);
+    expect(req.lots[1].inputs[0].password).toBeNull();
+    expect(JSON.stringify(req)).not.toContain("clave-y");
+  });
+});

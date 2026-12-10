@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LotList } from "./LotList";
@@ -114,5 +114,55 @@ describe("LotList · solo lectura y duplicados", () => {
     render(<LotList docs={d} plan={p} maxPages={50} onRemove={() => undefined} />);
     expect(screen.queryByText("Duplicado")).toBeNull();
     cleanup();
+  });
+});
+
+describe("LotList: contraseñas por fila", () => {
+  const showPw = (onTryPassword = vi.fn().mockResolvedValue("wrongPassword")) => {
+    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={() => undefined} onTryPassword={onTryPassword} />);
+    return onTryPassword;
+  };
+  it("cada fila protegida tiene su campo de contraseña y «Probar»; las demás no", () => {
+    showPw();
+    const clave = screen.getByLabelText("Contraseña de clave.pdf") as HTMLInputElement;
+    expect(clave.type).toBe("password");
+    expect(screen.getByLabelText("Contraseña de mala.pdf")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Probar/ })).toHaveLength(2);
+    expect(screen.queryByLabelText("Contraseña de roto.pdf")).toBeNull();
+    expect(screen.queryByLabelText("Contraseña de a.pdf")).toBeNull();
+  });
+  it("«Probar» envía la ruta y lo escrito", async () => {
+    const f = showPw();
+    await userEvent.type(screen.getByLabelText("Contraseña de clave.pdf"), "clave-x");
+    await userEvent.click(screen.getByRole("button", { name: "Probar clave.pdf" }));
+    expect(f).toHaveBeenCalledWith("C:/in/clave.pdf", "clave-x");
+  });
+  it("Enter también prueba la contraseña", async () => {
+    const f = showPw();
+    await userEvent.type(screen.getByLabelText("Contraseña de clave.pdf"), "clave-x{Enter}");
+    expect(f).toHaveBeenCalledWith("C:/in/clave.pdf", "clave-x");
+  });
+  it("no prueba una contraseña vacía", async () => {
+    const f = showPw();
+    await userEvent.click(screen.getByRole("button", { name: "Probar clave.pdf" }));
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("wrongPassword muestra «Contraseña incorrecta» con role=alert; needsPassword no", () => {
+    showPw();
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain("Contraseña incorrecta");
+    expect(alerts[0].closest("li")!.textContent).toContain("mala.pdf");
+    expect(screen.getByLabelText("Contraseña de mala.pdf").getAttribute("aria-invalid")).toBe("true");
+  });
+  it("tras un intento fallido el foco vuelve al campo", async () => {
+    showPw();
+    const input = screen.getByLabelText("Contraseña de clave.pdf");
+    await userEvent.type(input, "mala{Enter}");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+  it("sin onTryPassword (modo solo lectura) no hay campos", () => {
+    show();
+    expect(screen.queryByLabelText("Contraseña de clave.pdf")).toBeNull();
   });
 });

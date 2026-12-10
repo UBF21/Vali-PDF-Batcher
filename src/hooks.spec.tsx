@@ -432,3 +432,148 @@ describe("useBatch: duplicados por contenido", () => {
     expect(mocked.startMerge).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useBatch: contraseñas", () => {
+  const enc = (name: string, status: DocInfo["status"] = "needsPassword"): DocInfo => ({
+    path: `C:/in/${name}`,
+    name,
+    size: 100,
+    pages: null,
+    status,
+    modified: 1,
+  });
+  /** Plan que deja fuera los documentos que no están ok, como el backend. */
+  const planSplit = async (docs: DocInfo[]): Promise<OrderedPlan> => {
+    const okIdx = docs.map((d, i) => (d.status === "ok" ? i : -1)).filter((i) => i >= 0);
+    return {
+      docs,
+      plan: {
+        lots: okIdx.length ? [{ n: 1, docs: okIdx, pages: okIdx.length * 10, estBytes: 100, exceeds: false }] : [],
+        pending: docs.map((d, i) => (d.status === "ok" ? -1 : i)).filter((i) => i >= 0),
+        stats: { lots: okIdx.length ? 1 : 0, pages: okIdx.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+      },
+    };
+  };
+  /** Backend simulado: «clave-x» abre c.pdf y d.pdf; cualquier otra da wrongPassword. */
+  const fakeAnalyze = async (paths: string[], pw: Record<string, string>) =>
+    paths.map((p) => {
+      const name = p.split("/").pop()!;
+      if (name === "a.pdf") return doc(name);
+      const given = pw[p];
+      if (given === undefined) return enc(name);
+      return given === "clave-x" ? { ...doc(name), pages: 7 } : enc(name, "wrongPassword");
+    });
+  beforeEach(() => {
+    mocked.analyzePdfs.mockImplementation(fakeAnalyze);
+    mocked.planLots.mockImplementation(async (d) => planSplit(d));
+  });
+  const withEncrypted = () => loaded(["C:/in/a.pdf", "C:/in/c.pdf", "C:/in/d.pdf"]);
+  const statusOf = (h: Awaited<ReturnType<typeof withEncrypted>>, name: string) =>
+    h.result.current.docs.find((d) => d.name === name)?.status;
+
+  it("una contraseña buena desbloquea el documento y entra en el plan", async () => {
+    const h = await withEncrypted();
+    expect(statusOf(h, "c.pdf")).toBe("needsPassword");
+    let r: unknown;
+    await act(async () => {
+      r = await h.result.current.tryPassword("C:/in/c.pdf", "clave-x");
+    });
+    expect(r).toBe("ok");
+    expect(mocked.analyzePdfs).toHaveBeenLastCalledWith(["C:/in/c.pdf"], { "C:/in/c.pdf": "clave-x" });
+    await waitFor(() => expect(statusOf(h, "c.pdf")).toBe("ok"));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(h.result.current.plan!.lots[0].docs).toHaveLength(2);
+  });
+
+  it("una contraseña mala deja wrongPassword y se puede reintentar sin límite", async () => {
+    const h = await withEncrypted();
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        expect(await h.result.current.tryPassword("C:/in/c.pdf", "mala")).toBe("wrongPassword");
+      });
+    }
+    await waitFor(() => expect(statusOf(h, "c.pdf")).toBe("wrongPassword"));
+    await act(async () => {
+      expect(await h.result.current.tryPassword("C:/in/c.pdf", "clave-x")).toBe("ok");
+    });
+    await waitFor(() => expect(statusOf(h, "c.pdf")).toBe("ok"));
+  });
+
+  it("aplicar a todos prueba todos los cifrados pendientes y solo desbloquea los que la aceptan", async () => {
+    mocked.analyzePdfs.mockImplementation(async (paths, pw) =>
+      (await fakeAnalyze(paths, pw)).map((d) => (d.name === "d.pdf" && pw[d.path] === "clave-x" ? enc("d.pdf", "wrongPassword") : d)),
+    );
+    const h = await withEncrypted();
+    await act(async () => {
+      expect(await h.result.current.applyPasswordToAll("clave-x")).toBe(1);
+    });
+    expect(mocked.analyzePdfs).toHaveBeenLastCalledWith(["C:/in/c.pdf", "C:/in/d.pdf"], { "C:/in/c.pdf": "clave-x", "C:/in/d.pdf": "clave-x" });
+    await waitFor(() => expect(statusOf(h, "c.pdf")).toBe("ok"));
+    // Los que no la aceptan quedan como estaban (nunca probados: siguen pidiendo contraseña).
+    expect(statusOf(h, "d.pdf")).toBe("needsPassword");
+  });
+
+  it("aplicar a todos no cambia a «incorrecta» un documento que el usuario nunca probó", async () => {
+    const h = await withEncrypted();
+    await act(async () => {
+      await h.result.current.applyPasswordToAll("otra");
+    });
+    expect(statusOf(h, "c.pdf")).toBe("needsPassword");
+    expect(statusOf(h, "d.pdf")).toBe("needsPassword");
+  });
+
+  it("Unir lleva la contraseña solo de los desbloqueados y en ningún otro sitio", async () => {
+    const h = await withEncrypted();
+    await act(async () => {
+      await h.result.current.tryPassword("C:/in/c.pdf", "clave-x");
+    });
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    const req = mocked.startMerge.mock.calls[0][0];
+    const byPath = Object.fromEntries(req.lots.flatMap((l) => l.inputs).map((i) => [i.path, i.password]));
+    expect(byPath).toEqual({ "C:/in/a.pdf": null, "C:/in/c.pdf": "clave-x" });
+    expect(JSON.stringify(req).split("clave-x")).toHaveLength(2);
+  });
+
+  it("las contraseñas nunca llegan a planLots, findDuplicates, saveStore ni al almacenamiento del navegador", async () => {
+    const saveStore = vi.fn();
+    (mocked as unknown as { saveStore: unknown }).saveStore = saveStore;
+    const h = await withEncrypted();
+    await act(async () => {
+      await h.result.current.tryPassword("C:/in/c.pdf", "clave-x");
+      await h.result.current.applyPasswordToAll("clave-x");
+    });
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    const seen = JSON.stringify([mocked.planLots.mock.calls, mocked.findDuplicates.mock.calls, saveStore.mock.calls]);
+    expect(seen).not.toContain("clave-x");
+    const dump = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
+    expect(dump).not.toContain("clave-x");
+  });
+
+  it("indica si el lote incluye un cifrado de origen", async () => {
+    const h = await withEncrypted();
+    expect(h.result.current.hasEncryptedSource).toBe(false);
+    await act(async () => {
+      await h.result.current.tryPassword("C:/in/c.pdf", "clave-x");
+    });
+    await waitFor(() => expect(h.result.current.hasEncryptedSource).toBe(true));
+  });
+
+  it("Quitar todo olvida las contraseñas", async () => {
+    const h = await withEncrypted();
+    await act(async () => {
+      await h.result.current.tryPassword("C:/in/c.pdf", "clave-x");
+    });
+    act(() => h.result.current.clear());
+    await act(() => h.result.current.addPaths(["C:/in/c.pdf"]));
+    await waitFor(() => expect(statusOf(h, "c.pdf")).toBe("needsPassword"));
+    expect(mocked.analyzePdfs).toHaveBeenLastCalledWith(["C:/in/c.pdf"], {});
+  });
+
+  it("se puede unir sin resolver los pendientes", async () => {
+    const h = await withEncrypted();
+    expect(h.result.current.plan!.pending).toHaveLength(2);
+    act(() => h.result.current.start());
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
+  });
+});
