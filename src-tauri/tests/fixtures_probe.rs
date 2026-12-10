@@ -63,6 +63,9 @@ fn probe_fixture_folder() {
         template: "Lote_{n:3}_p{paginas}".into(),
         layout: Layout::Flat,
         conflict: Conflict::Rename,
+        originals: Default::default(),
+        originals_dir: String::new(),
+        bookmarks: false,
     };
     let results = run_merge(&req, &e.merger(), &AtomicBool::new(false), &mut |_| {});
     println!("{results:#?}");

@@ -112,6 +112,13 @@ impl fmt::Debug for MergeInput {
     }
 }
 
+/// Un marcador de lote: título y página de destino (desde 1) dentro del PDF unido.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bookmark {
+    pub title: String,
+    pub page: u32,
+}
+
 pub trait PdfMerger: Send + Sync {
     /// Une los documentos en `output` y devuelve las páginas escritas.
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError>;
@@ -121,6 +128,13 @@ pub trait PdfMerger: Send + Sync {
     fn merge_cancellable(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
         let _ = cancel;
         self.merge(inputs, output)
+    }
+
+    /// Escribe en `pdf` (ya unido, sin cifrar) un marcador por entrada de `marks`. El doble de pruebas no
+    /// escribe nada; el motor real lo comprueba releyendo el resultado y devuelve error si no quedó como se pidió.
+    fn add_bookmarks(&self, pdf: &Path, marks: &[Bookmark]) -> Result<(), EngineError> {
+        let _ = (pdf, marks);
+        Ok(())
     }
 }
 

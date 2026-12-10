@@ -128,3 +128,26 @@ describe("verificar duplicados", () => {
     expect(applySettingsEdit(base, { ...base, checkDuplicates: true }).checkDuplicates).toBe(true);
   });
 });
+
+describe("originales y marcadores (lote B)", () => {
+  it("por defecto se dejan los originales, sin carpeta propia, y se añaden marcadores", () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ originals: "keep", originalsDir: "", bookmarks: true });
+  });
+  it("ajustes guardados por una versión anterior reciben los valores por defecto", () => {
+    expect(sanitizeSettings({ maxPages: 20, maxBytes: null } as Partial<Settings>)).toMatchObject({ originals: "keep", originalsDir: "", bookmarks: true });
+  });
+  it("se conservan los valores guardados válidos", () => {
+    const s = sanitizeSettings({ originals: "move", originalsDir: "D:/Procesados", bookmarks: false });
+    expect(s).toMatchObject({ originals: "move", originalsDir: "D:/Procesados", bookmarks: false });
+  });
+  it("un valor inválido nunca activa copiar o mover: vuelve a «dejar»", () => {
+    for (const bad of ["borrar", "", 1, null, undefined, {}]) {
+      expect(sanitizeSettings({ originals: bad } as unknown as Partial<Settings>).originals).toBe("keep");
+    }
+  });
+  it("carpeta o marcadores con tipo erróneo se descartan", () => {
+    const s = sanitizeSettings({ originalsDir: 5, bookmarks: "si" } as unknown as Partial<Settings>);
+    expect(s.originalsDir).toBe("");
+    expect(s.bookmarks).toBe(true);
+  });
+});

@@ -48,6 +48,9 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, pass
     template: s.template,
     layout: s.layout,
     conflict: s.conflict,
+    originals: s.originals,
+    originalsDir: s.originalsDir,
+    bookmarks: s.bookmarks,
   };
 }
 

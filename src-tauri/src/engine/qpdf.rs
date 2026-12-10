@@ -1,4 +1,5 @@
-use super::{EngineError, Inspected, MergeInput, PdfMerger, PdfReader, Secret};
+use super::{Bookmark, EngineError, Inspected, MergeInput, PdfMerger, PdfReader, Secret};
+use serde_json::{json, Value};
 use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -239,6 +240,29 @@ impl QpdfMerger {
 }
 
 impl PdfMerger for QpdfMerger {
+    fn add_bookmarks(&self, pdf: &Path, marks: &[Bookmark]) -> Result<(), EngineError> {
+        if marks.is_empty() {
+            return Ok(());
+        }
+        if !(cfg!(windows) && pdf.as_os_str().len() >= LONG_PATH_FROM) {
+            return self.write_bookmarks(pdf, marks);
+        }
+        // Ruta de más de 260 caracteres: se trabaja sobre una copia con nombre corto y se devuelve.
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!("vali-marks-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(format!("no se pudo preparar la carpeta temporal: {e}")))?;
+        let short = dir.join("lote.pdf");
+        let result = fs::copy(crate::originals::long(pdf), &short)
+            .map_err(|e| EngineError::Io(format!("no se pudo preparar el lote: {e}")))
+            .and_then(|_| self.write_bookmarks(&short, marks))
+            .and_then(|()| {
+                fs::copy(&short, crate::originals::long(pdf)).map(|_| ()).map_err(|e| EngineError::Io(format!("no se pudo guardar los marcadores: {e}")))
+            });
+        let _ = fs::remove_dir_all(&dir);
+        result
+    }
+
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
         self.merge_cancellable(inputs, output, &AtomicBool::new(false))
     }
@@ -253,7 +277,85 @@ impl PdfMerger for QpdfMerger {
     }
 }
 
+/// JSON de `qpdf --json=2` con las claves pedidas (la salida 3 = solo avisos también vale).
+fn parse_json_output(out: &std::process::Output, what: &str) -> Result<Value, EngineError> {
+    match out.status.code() {
+        Some(0 | 3) => serde_json::from_slice(&out.stdout).map_err(|e| EngineError::Corrupt(format!("qpdf devolvió {what} ilegible: {e}"))),
+        _ => Err(EngineError::Corrupt(format!("qpdf no pudo leer {what}: {}", String::from_utf8_lossy(&out.stderr).trim()))),
+    }
+}
+
 impl QpdfMerger {
+    fn qpdf_json(&self, pdf: &Path, args: &[&str], what: &str) -> Result<Value, EngineError> {
+        let out = self
+            .command()
+            .arg("--json=2")
+            .args(args)
+            .arg(pdf)
+            .output()
+            .map_err(|e| EngineError::Io(format!("no se pudo ejecutar qpdf: {e}")))?;
+        parse_json_output(&out, what)
+    }
+
+    /// Escribe los marcadores en `pdf` con qpdf y los relee para comprobar que quedaron: uno por entrada, con su
+    /// título y apuntando a la página pedida. Si algo falla, `pdf` queda como estaba.
+    fn write_bookmarks(&self, pdf: &Path, marks: &[Bookmark]) -> Result<(), EngineError> {
+        let info = self.qpdf_json(pdf, &["--json-key=pages", "--json-key=qpdf", "--json-object=trailer"], "las páginas")?;
+        let pages: Vec<String> = info["pages"]
+            .as_array()
+            .ok_or_else(|| EngineError::Corrupt("qpdf no listó las páginas".into()))?
+            .iter()
+            .filter_map(|p| p["object"].as_str().map(str::to_owned))
+            .collect();
+        let max_id = info["qpdf"][0]["maxobjectid"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| EngineError::Corrupt("qpdf no dio maxobjectid".into()))?;
+        let root = info["qpdf"][1]["trailer"]["value"]["/Root"]
+            .as_str()
+            .ok_or_else(|| EngineError::Corrupt("el PDF no tiene catálogo".into()))?
+            .to_owned();
+        let root_number = root.split(' ').next().unwrap_or("1");
+        let cat = self.qpdf_json(pdf, &["--json-key=qpdf", &format!("--json-object={root_number}")], "el catálogo")?;
+        let catalog = cat["qpdf"][1][format!("obj:{root}")]["value"].clone();
+        if !catalog.is_object() {
+            return Err(EngineError::Corrupt("el catálogo del PDF no se pudo leer".into()));
+        }
+        let update = outline_update(&root, &catalog, max_id, &pages, marks)?;
+
+        let stem = pdf.as_os_str().to_string_lossy().into_owned();
+        let (json_path, marked) = (PathBuf::from(format!("{stem}.marcadores.json")), PathBuf::from(format!("{stem}.marcadores")));
+        let run = || -> Result<(), EngineError> {
+            let bytes = serde_json::to_vec(&update).map_err(|e| EngineError::Io(e.to_string()))?;
+            fs::write(&json_path, bytes).map_err(|e| EngineError::Io(format!("no se pudo preparar los marcadores: {e}")))?;
+            let out = self
+                .command()
+                .arg(pdf)
+                .arg(format!("--update-from-json={}", json_path.display()))
+                .arg(&marked)
+                .output()
+                .map_err(|e| EngineError::Io(format!("no se pudo ejecutar qpdf: {e}")))?;
+            if !matches!(out.status.code(), Some(0 | 3)) {
+                return Err(EngineError::Corrupt(format!("qpdf no pudo escribir los marcadores: {}", String::from_utf8_lossy(&out.stderr).trim())));
+            }
+            // Releer el resultado: un marcador por documento, con su título y su página.
+            let check = self.qpdf_json(&marked, &["--json-key=outlines"], "los marcadores")?;
+            let found: Vec<(String, u64)> = check["outlines"]
+                .as_array()
+                .map(|a| a.iter().map(|o| (o["title"].as_str().unwrap_or_default().to_owned(), o["destpageposfrom1"].as_u64().unwrap_or(0))).collect())
+                .unwrap_or_default();
+            let expected: Vec<(String, u64)> = marks.iter().map(|m| (m.title.clone(), u64::from(m.page))).collect();
+            if found != expected {
+                return Err(EngineError::Corrupt("los marcadores escritos no coinciden con los pedidos".into()));
+            }
+            fs::rename(&marked, pdf).map_err(|e| EngineError::Io(format!("no se pudo guardar los marcadores: {e}")))
+        };
+        let result = run();
+        let _ = fs::remove_file(&json_path);
+        let _ = fs::remove_file(&marked);
+        result
+    }
+
     /// qpdf no abre rutas de más de 260 caracteres (ni con `\?\`): los originales se enlazan o copian a
     /// una carpeta temporal con nombres cortos, se une allí y el resultado se mueve al destino.
     fn run_staged(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
@@ -335,9 +437,91 @@ impl QpdfMerger {
     }
 }
 
+/// JSON de `--update-from-json` que añade un marcador por entrada de `marks`.
+///
+/// `catalog_ref` es el objeto raíz (`"1 0 R"`) y `catalog` su diccionario actual (qpdf reemplaza el objeto
+/// entero, así que se conservan sus claves); `max_id` el mayor número de objeto del archivo (los nuevos van
+/// después) y `pages` los objetos de página en orden. Los títulos van como cadenas Unicode (`u:`).
+pub fn outline_update(catalog_ref: &str, catalog: &Value, max_id: u32, pages: &[String], marks: &[Bookmark]) -> Result<Value, EngineError> {
+    if marks.is_empty() {
+        return Err(EngineError::Corrupt("no hay marcadores que escribir".into()));
+    }
+    let page_of = |m: &Bookmark| {
+        usize::try_from(m.page)
+            .ok()
+            .and_then(|p| p.checked_sub(1))
+            .and_then(|i| pages.get(i))
+            .ok_or_else(|| EngineError::Corrupt(format!("el marcador «{}» apunta a la página {}, que no existe", m.title, m.page)))
+    };
+    let root_id = max_id + 1;
+    let item_id = |i: usize| root_id + 1 + i as u32;
+    let reference = |id: u32| format!("{id} 0 R");
+    let mut catalog = catalog.clone();
+    catalog["/Outlines"] = reference(root_id).into();
+    let mut objects = serde_json::Map::new();
+    objects.insert(format!("obj:{catalog_ref}"), json!({ "value": catalog }));
+    objects.insert(
+        format!("obj:{}", reference(root_id)),
+        json!({ "value": { "/Type": "/Outlines", "/First": reference(item_id(0)), "/Last": reference(item_id(marks.len() - 1)), "/Count": marks.len() } }),
+    );
+    for (i, m) in marks.iter().enumerate() {
+        let mut item = json!({ "/Title": format!("u:{}", m.title), "/Parent": reference(root_id), "/Dest": [page_of(m)?, "/Fit"] });
+        if i > 0 {
+            item["/Prev"] = reference(item_id(i - 1)).into();
+        }
+        if i + 1 < marks.len() {
+            item["/Next"] = reference(item_id(i + 1)).into();
+        }
+        objects.insert(format!("obj:{}", reference(item_id(i))), json!({ "value": item }));
+    }
+    Ok(json!({ "version": 2, "qpdf": [{ "jsonversion": 2 }, Value::Object(objects)] }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn marks() -> Vec<Bookmark> {
+        vec![Bookmark { title: "Factura ñ 1".into(), page: 1 }, Bookmark { title: "Dos".into(), page: 3 }]
+    }
+
+    fn pages() -> Vec<String> {
+        vec!["3 0 R".into(), "4 0 R".into(), "5 0 R".into()]
+    }
+
+    #[test]
+    fn outline_update_links_one_bookmark_per_document_to_its_first_page() {
+        let catalog = json!({"/Type": "/Catalog", "/Pages": "2 0 R", "/Names": "9 0 R"});
+        let u = outline_update("1 0 R", &catalog, 71, &pages(), &marks()).unwrap();
+        let objs = &u["qpdf"][1];
+        // El catálogo conserva lo que tenía y apunta al árbol de marcadores (objetos nuevos desde maxobjectid + 1).
+        assert_eq!(objs["obj:1 0 R"]["value"]["/Names"], "9 0 R");
+        assert_eq!(objs["obj:1 0 R"]["value"]["/Outlines"], "72 0 R");
+        assert_eq!(objs["obj:72 0 R"]["value"], json!({"/Type": "/Outlines", "/First": "73 0 R", "/Last": "74 0 R", "/Count": 2}));
+        assert_eq!(
+            objs["obj:73 0 R"]["value"],
+            json!({"/Title": "u:Factura ñ 1", "/Parent": "72 0 R", "/Next": "74 0 R", "/Dest": ["3 0 R", "/Fit"]})
+        );
+        assert_eq!(objs["obj:74 0 R"]["value"], json!({"/Title": "u:Dos", "/Parent": "72 0 R", "/Prev": "73 0 R", "/Dest": ["5 0 R", "/Fit"]}));
+        assert_eq!(u["version"], 2);
+    }
+
+    #[test]
+    fn outline_update_with_a_single_bookmark_has_no_prev_or_next() {
+        let u = outline_update("1 0 R", &json!({}), 5, &pages(), &marks()[..1]).unwrap();
+        let item = &u["qpdf"][1]["obj:7 0 R"]["value"];
+        assert!(item.get("/Prev").is_none() && item.get("/Next").is_none(), "{item}");
+        assert_eq!(u["qpdf"][1]["obj:6 0 R"]["value"]["/Count"], 1);
+    }
+
+    #[test]
+    fn outline_update_rejects_pages_outside_the_document_and_empty_lists() {
+        let bad = [Bookmark { title: "x".into(), page: 4 }];
+        assert!(matches!(outline_update("1 0 R", &json!({}), 5, &pages(), &bad), Err(EngineError::Corrupt(_))));
+        let zero = [Bookmark { title: "x".into(), page: 0 }];
+        assert!(outline_update("1 0 R", &json!({}), 5, &pages(), &zero).is_err());
+        assert!(outline_update("1 0 R", &json!({}), 5, &pages(), &[]).is_err());
+    }
 
     fn input(p: &str, pw: Option<&str>) -> MergeInput {
         MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None }

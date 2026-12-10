@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, pickSavePath } from "./api";
 import { ResultBanner } from "./ResultBanner";
-import type { Finished, LeftOut, LotResult } from "./types";
+import type { Finished, LeftOut, LotDoc, LotResult } from "./types";
 
 vi.mock("./api", () => ({
   api: { exportText: vi.fn(), openPath: vi.fn() },
@@ -154,5 +154,60 @@ describe("ResultBanner: pendientes que quedaron fuera", () => {
     withLeft(() => undefined, fin({}));
     expect(screen.getByRole("heading", { name: "No se creó ningún lote" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reintentar pendientes" })).toBeTruthy();
+  });
+});
+
+describe("ResultBanner: originales y marcadores", () => {
+  const withDocs = (originals: Finished["originals"], docs: LotDoc[], extra: Partial<LotResult> = {}): Finished =>
+    fin({ originals, results: [{ ...lot(1, "sealed"), docs, ...extra }] });
+  const d = (name: string, original: LotDoc["original"]): LotDoc => ({ name, path: `C:/in/${name}`, pages: 1, startPage: 1, endPage: 1, size: 10, original });
+  const ok = (name: string) => d(name, { target: `C:/out/Procesados/${name}`, error: null });
+
+  it("dice cuántos originales se movieron y a dónde", () => {
+    show(withDocs({ mode: "move", dir: "C:/out/Procesados" }, [ok("a.pdf"), ok("b.pdf")]));
+    expect(screen.getByText("2 originales movidos a C:/out/Procesados")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
+  });
+  it("singular y copia", () => {
+    show(withDocs({ mode: "copy", dir: "D:/P" }, [ok("a.pdf")]));
+    expect(screen.getByText("1 original copiado a D:/P")).toBeTruthy();
+  });
+  it("con los originales dejados no dice nada de ellos", () => {
+    show(withDocs(null, [d("a.pdf", null)]));
+    expect(screen.queryByText(/original/i)).toBeNull();
+  });
+  it("un fallo parcial es un aviso: lista cuáles se quedaron donde estaban y por qué", () => {
+    const f = withDocs({ mode: "move", dir: "C:/out/Procesados" }, [ok("a.pdf"), d("b.pdf", { target: null, error: "«b.pdf» cambió desde el análisis: no se tocó." })]);
+    show(f);
+    expect(screen.getByRole("heading", { name: "Unión terminada con avisos" })).toBeTruthy();
+    expect(screen.getByText("1 original movido a C:/out/Procesados")).toBeTruthy();
+    expect(screen.getByText(/1 original no se pudo mover y se quedó donde estaba/)).toBeTruthy();
+    const list = screen.getByRole("list", { name: "Originales que no se pudieron mover" });
+    expect(list.textContent).toContain("b.pdf");
+    expect(list.textContent).toContain("cambió desde el análisis");
+  });
+  it("si falló copiar, el verbo es copiar", () => {
+    show(withDocs({ mode: "copy", dir: "D:/P" }, [d("a.pdf", { target: null, error: "sin espacio" })]));
+    expect(screen.getByText(/1 original no se pudo copiar y se quedó donde estaba/)).toBeTruthy();
+  });
+  it("un lote sellado sin marcadores muestra su aviso", () => {
+    show(withDocs(null, [], { warning: "Se unió sin marcadores: qpdf no pudo" }));
+    expect(screen.getByRole("heading", { name: "Unión terminada con avisos" })).toBeTruthy();
+    expect(screen.getByText("Lote 1: Se unió sin marcadores: qpdf no pudo")).toBeTruthy();
+  });
+  it("al cancelar con copiar o mover elegido, avisa de que no se tocó ningún original", () => {
+    render(<ResultBanner finished={fin({ cancelled: true, results: [lot(1, "sealed")] })} dest="C:/out" onNew={() => undefined} originalsMode="move" />);
+    expect(screen.getByText("Los originales no se tocaron.")).toBeTruthy();
+  });
+  it("al cancelar con «dejar» no dice nada de originales", () => {
+    render(<ResultBanner finished={fin({ cancelled: true, results: [lot(1, "sealed")] })} dest="C:/out" onNew={() => undefined} originalsMode="keep" />);
+    expect(screen.queryByText(/original/i)).toBeNull();
+  });
+  it("el reporte lleva el destino de cada original", async () => {
+    vi.mocked(pickSavePath).mockResolvedValue("C:/out/R.csv");
+    show(withDocs({ mode: "move", dir: "C:/out/Procesados" }, [ok("a.pdf")]));
+    await userEvent.click(screen.getByRole("button", { name: "Reporte" }));
+    await waitFor(() => expect(api.exportText).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.exportText).mock.calls[0][1]).toContain("C:/out/Procesados/a.pdf");
   });
 });

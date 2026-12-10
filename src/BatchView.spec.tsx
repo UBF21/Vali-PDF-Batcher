@@ -147,6 +147,42 @@ describe("BatchView", () => {
     expect(mocked.analyzePdfs).not.toHaveBeenCalled();
   });
 });
+describe("BatchView · originales y marcadores", () => {
+  const Harness3 = ({ s }: { s: Settings }) => {
+    const batch = useBatch(s);
+    return <BatchView batch={batch} settings={s} onSettings={() => undefined} />;
+  };
+  const startWith = async (s: Settings) => {
+    render(<Harness3 s={s} />);
+    await drop("C:/in/a.pdf");
+    const unir = await screen.findByRole("button", { name: /Unir/ });
+    await waitFor(() => expect((unir as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(unir);
+    await screen.findByText("Uniendo los lotes");
+  };
+  it("la unión se pide con la opción de originales y los marcadores elegidos", async () => {
+    await startWith({ ...settings, originals: "move", originalsDir: "D:/Procesados", bookmarks: false });
+    expect(mocked.startMerge.mock.calls[0][0]).toMatchObject({ originals: "move", originalsDir: "D:/Procesados", bookmarks: false });
+  });
+  it("el resultado muestra los originales movidos y la carpeta", async () => {
+    await startWith({ ...settings, originals: "move" });
+    const docs = [{ name: "a.pdf", path: "C:/in/a.pdf", pages: 10, startPage: 1, endPage: 10, size: 100, original: { target: "C:/out/Procesados/a.pdf", error: null } }];
+    act(() =>
+      emitFinished({
+        results: [{ n: 1, file: "L.pdf", pages: 10, bytes: 1, status: "sealed", error: null, docs }],
+        cancelled: false,
+        error: null,
+        originals: { mode: "move", dir: "C:/out/Procesados" },
+      }),
+    );
+    expect(await screen.findByText("1 original movido a C:/out/Procesados")).toBeTruthy();
+  });
+  it("cancelar con «mover» elegido avisa de que no se tocó ningún original", async () => {
+    await startWith({ ...settings, originals: "move" });
+    act(() => emitFinished({ results: [], cancelled: true, error: null }));
+    expect(await screen.findByText("Los originales no se tocaron.")).toBeTruthy();
+  });
+});
 describe("BatchView · avisos y progreso", () => {
   const Harness2 = ({ s }: { s: Settings }) => {
     const batch = useBatch(s);

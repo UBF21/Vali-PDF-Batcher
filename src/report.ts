@@ -1,19 +1,106 @@
 import { api, pickSavePath } from "./api";
 import { toCsv } from "./format";
 import { leftOutReason } from "./labels";
-import type { Finished, LeftOut, LotStatus } from "./types";
+import type { Finished, LeftOut, LotDoc, LotResult, LotStatus, OriginalsMode } from "./types";
 
 const STATUS: Record<LotStatus, string> = { sealed: "Sellado", skipped: "Omitido", failed: "Falló" };
 
-/** Filas del CSV: un lote por fila y, después, cada pendiente que quedó fuera (solo su nombre y motivo: nunca ruta ni contraseña). */
-export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][] {
-  const header = ["Lote", "Archivo", "Páginas", "Peso (bytes)", "Estado", "Detalle"];
-  return [
-    header,
-    ...f.results.map((r) => [String(r.n), r.file ?? "", String(r.pages), String(r.bytes), STATUS[r.status], r.error ?? ""]),
-    ...leftOut.map((l) => ["", l.name, "", "", "Pendiente", `${leftOutReason(l.status)}: no se unió`]),
-  ];
+/** Columnas del reporte (spec §8.2, una fila por documento) más los totales del lote. Sin sha256: no se calcula aquí. */
+export const REPORT_HEADER = [
+  "lote",
+  "archivo_salida",
+  "paginas_lote",
+  "peso_lote_bytes",
+  "orden_en_lote",
+  "orden_original",
+  "documento",
+  "ruta_original",
+  "paginas",
+  "pagina_inicio_en_lote",
+  "pagina_fin_en_lote",
+  "peso_bytes",
+  "estado",
+  "nota",
+  "destino_original",
+];
+
+const BLANK = (n: number): string[] => Array<string>(n).fill("");
+
+/** Nota de una fila: el motivo del lote, su aviso y lo que pasó con el original, separados por « · ». */
+function noteOf(r: LotResult, d: LotDoc | undefined): string {
+  const o = d?.original;
+  const parts = [r.error, r.warning, o?.error ? `Original no movido: ${o.error}` : null];
+  return parts.filter((p): p is string => !!p).join(" · ");
 }
+
+/**
+ * Filas del CSV: una por documento de cada lote (con su rango de páginas dentro del lote y el destino de su original)
+ * y, después, una por cada pendiente que quedó fuera (solo su nombre y motivo: nunca ruta ni contraseña).
+ * Un lote sin detalle de documentos (resultado antiguo) ocupa una sola fila.
+ */
+export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][] {
+  let order = 0;
+  const rows: string[][] = [REPORT_HEADER];
+  for (const r of f.results) {
+    const head = [String(r.n), r.file ?? "", String(r.pages), String(r.bytes)];
+    const docs = r.docs ?? [];
+    if (docs.length === 0) {
+      rows.push([...head, ...BLANK(8), STATUS[r.status], noteOf(r, undefined), ""]);
+      continue;
+    }
+    docs.forEach((d, i) => {
+      order += 1;
+      rows.push([
+        ...head,
+        String(i + 1),
+        String(order),
+        d.name,
+        d.path,
+        String(d.pages),
+        String(d.startPage),
+        String(d.endPage),
+        d.size == null ? "" : String(d.size),
+        STATUS[r.status],
+        noteOf(r, d),
+        d.original?.target ?? "",
+      ]);
+    });
+  }
+  for (const l of leftOut) {
+    const row = BLANK(REPORT_HEADER.length);
+    row[REPORT_HEADER.indexOf("documento")] = l.name;
+    row[REPORT_HEADER.indexOf("estado")] = "Pendiente";
+    row[REPORT_HEADER.indexOf("nota")] = `${leftOutReason(l.status)}: no se unió`;
+    rows.push(row);
+  }
+  return rows;
+}
+
+export interface OriginalsSummary {
+  mode: OriginalsMode;
+  dir: string;
+  /** Originales copiados o movidos sin ningún problema. */
+  done: number;
+  /** Los que no se pudieron tratar (o se copiaron pero no se pudieron retirar), con su motivo. */
+  failures: { name: string; error: string }[];
+}
+
+/** Originales que no se pudieron copiar, mover o retirar, con su motivo. */
+const originalFailures = (f: Finished): { name: string; error: string }[] =>
+  f.results.flatMap((r) => r.docs ?? []).filter((d) => d.original?.error).map((d) => ({ name: d.name, error: d.original?.error ?? "" }));
+
+/** Resumen de lo hecho con los originales; null si se dejaron como estaban o no se actuó. */
+export function originalsSummary(f: Finished): OriginalsSummary | null {
+  if (!f.originals) return null;
+  const docs = f.results.flatMap((r) => r.docs ?? []);
+  const failures = originalFailures(f);
+  const done = docs.filter((d) => d.original && !d.original.error && d.original.target).length;
+  return { mode: f.originals.mode, dir: f.originals.dir, done, failures };
+}
+
+/** Lotes sellados que quedaron sin algo accesorio (p. ej. sin marcadores). */
+export const lotWarnings = (f: Finished): string[] =>
+  f.results.filter((r) => r.warning).map((r) => `Lote ${r.n}: ${r.warning}`);
 
 /** Limita una fracción de progreso a [0, 1]; lo no finito cuenta como 0. */
 export const clampPct = (p: number): number => (Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : 0);
@@ -27,7 +114,8 @@ export function bannerState(f: Finished, leftOutCount = 0): BannerState {
   if (f.results.length === 0) return "empty";
   const failed = f.results.some((r) => r.status === "failed");
   if (failed && !f.results.some((r) => r.status === "sealed")) return "error";
-  return failed || leftOutCount > 0 ? "warnings" : "success";
+  const caveats = lotWarnings(f).length > 0 || originalFailures(f).length > 0;
+  return failed || leftOutCount > 0 || caveats ? "warnings" : "success";
 }
 
 /** Motivo del primer lote fallido (el mensaje del motor ya viene sin contraseñas), o null si ninguno falló. */

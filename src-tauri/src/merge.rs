@@ -41,6 +41,15 @@ pub struct MergeRequest {
     pub template: String,
     pub layout: Layout,
     pub conflict: Conflict,
+    /// Qué hacer con los originales de los lotes sellados (spec §5.5). Por defecto, dejarlos.
+    #[serde(default)]
+    pub originals: OriginalsMode,
+    /// Carpeta de «procesados»; vacía = `Procesados` dentro del destino (spec D4).
+    #[serde(default)]
+    pub originals_dir: String,
+    /// Añadir un marcador por documento de origen en cada lote (spec §5.7).
+    #[serde(default)]
+    pub bookmarks: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -72,6 +81,48 @@ pub struct LotResult {
     pub bytes: u64,
     pub status: LotStatus,
     pub error: Option<String>,
+    /// Ruta completa del PDF sellado (para verificarlo antes de tocar sus originales).
+    #[serde(default)]
+    pub output: Option<String>,
+    /// Aviso de un lote sellado que quedó incompleto en algo accesorio (p. ej. sin marcadores).
+    #[serde(default)]
+    pub warning: Option<String>,
+    /// Documentos de origen con su posición dentro del lote y lo que pasó con su original.
+    #[serde(default)]
+    pub docs: Vec<LotDoc>,
+}
+
+/// Un documento de origen dentro de un lote (spec §8.2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LotDoc {
+    pub name: String,
+    pub path: String,
+    pub pages: u32,
+    /// Primera y última página que ocupa en el lote (desde 1).
+    pub start_page: u32,
+    pub end_page: u32,
+    pub size: Option<u64>,
+    /// Qué se hizo con el original; `None` si no se actuó sobre él (dejar, lote no sellado…).
+    #[serde(default)]
+    pub original: Option<OriginalOutcome>,
+}
+
+/// Resultado de copiar o mover un original: el destino si se hizo, el error si no.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OriginalOutcome {
+    pub target: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OriginalsMode {
+    #[default]
+    Keep,
+    Copy,
+    Move,
 }
 
 pub fn unique_path(p: &Path) -> PathBuf {
@@ -89,7 +140,7 @@ pub fn unique_path(p: &Path) -> PathBuf {
 
 /// Mensaje si el archivo ya no está o su tamaño o fecha difieren de los que vio el análisis (spec §13).
 /// Sin tamaño ni fecha esperados no se comprueba nada.
-fn changed_since_analysis(input: &MergeInput) -> Option<String> {
+pub(crate) fn changed_since_analysis(input: &MergeInput) -> Option<String> {
     if input.size.is_none() && input.modified.is_none() {
         return None;
     }
@@ -109,6 +160,41 @@ fn changed_since_analysis(input: &MergeInput) -> Option<String> {
         return Some(format!("«{name}» cambió desde el análisis (se modificó). Vuelve a añadirlo."));
     }
     None
+}
+
+/// Los documentos del lote con las páginas que ocupan dentro de él.
+fn lot_docs(job: &LotJob) -> Vec<LotDoc> {
+    let mut next = 1u32;
+    job.inputs
+        .iter()
+        .map(|i| {
+            let start = next;
+            next += i.pages;
+            LotDoc {
+                name: i.path.file_name().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned()),
+                path: i.path.to_string_lossy().into_owned(),
+                pages: i.pages,
+                start_page: start,
+                end_page: next.saturating_sub(1).max(start),
+                size: i.size.or_else(|| fs::metadata(&i.path).ok().map(|m| m.len())),
+                original: None,
+            }
+        })
+        .collect()
+}
+
+/// Un marcador por documento: su nombre sin extensión, en su primera página dentro del lote.
+fn lot_bookmarks(job: &LotJob) -> Vec<crate::engine::Bookmark> {
+    let mut page = 1u32;
+    job.inputs
+        .iter()
+        .map(|i| {
+            let title = i.path.file_stem().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let mark = crate::engine::Bookmark { title, page };
+            page += i.pages;
+            mark
+        })
+        .collect()
 }
 
 fn size_label(bytes: u64) -> String {
@@ -161,7 +247,19 @@ fn seal_one(
         last: job.last.clone(),
         folder: job.folder.clone(),
     };
-    let fail = |msg: String| LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Failed, error: Some(msg) };
+    let docs = lot_docs(job);
+    let result = |status: LotStatus, file: Option<String>, bytes: u64, error: Option<String>, output: Option<String>, warning: Option<String>| LotResult {
+        n: job.n,
+        file,
+        pages,
+        bytes,
+        status,
+        error,
+        output,
+        warning,
+        docs: docs.clone(),
+    };
+    let fail = |msg: String| result(LotStatus::Failed, None, 0, Some(msg), None, None);
     // Si un original cambió desde el análisis, el lote no se une: el recuento y el nombre serían falsos.
     if let Some(msg) = job.inputs.iter().find_map(changed_since_analysis) {
         return Some(fail(msg));
@@ -182,7 +280,7 @@ fn seal_one(
         match req.conflict {
             Conflict::Rename => target = unique_path(&target),
             Conflict::Skip => {
-                return Some(LotResult { n: job.n, file: None, pages, bytes: 0, status: LotStatus::Skipped, error: None })
+                return Some(result(LotStatus::Skipped, None, 0, None, None, None))
             }
             Conflict::Overwrite => {}
         }
@@ -196,9 +294,18 @@ fn seal_one(
     // Si el motor entra en pánico, el guardián retira el `.part` y la carpeta que creamos.
     let mut guard = PartGuard { part: part.clone(), folder: created_folder.then(|| folder.clone()), armed: true };
     let written = merger.merge_cancellable(&job.inputs, &part, cancel);
+    let mut warning: Option<String> = None;
     // `w` son las páginas realmente escritas (qpdf las cuenta del archivo generado).
     let outcome = match written {
-        Ok(w) if w == pages => fs::rename(&part, &target).map_err(|e| e.to_string()),
+        Ok(w) if w == pages => {
+            // Marcadores (spec §5.7): si no se pueden escribir, el lote se sella igualmente y se avisa.
+            if req.bookmarks {
+                if let Err(e) = merger.add_bookmarks(&part, &lot_bookmarks(job)) {
+                    warning = Some(format!("Se unió sin marcadores: {e}"));
+                }
+            }
+            fs::rename(&part, &target).map_err(|e| e.to_string())
+        }
         Ok(w) => Err(format!("Se esperaban {pages} páginas y se escribieron {w}.")),
         Err(EngineError::Cancelled) => {
             // Cancelado a mitad de lote: no es un fallo ni se informa; no queda nada a medias.
@@ -211,8 +318,9 @@ fn seal_one(
         Ok(()) => {
             let file = target.file_name().map(|f| f.to_string_lossy().into_owned());
             let bytes = fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+            let output = Some(target.to_string_lossy().into_owned());
             sealed_now.insert(target);
-            Some(LotResult { n: job.n, file, pages, bytes, status: LotStatus::Sealed, error: None })
+            Some(result(LotStatus::Sealed, file, bytes, None, output, warning))
         }
         Err(msg) => {
             let _ = fs::remove_file(&part);
@@ -316,7 +424,16 @@ mod tests {
     }
 
     fn req(dest: &Path, lots: Vec<LotJob>, layout: Layout, conflict: Conflict) -> MergeRequest {
-        MergeRequest { lots, dest: dest.to_path_buf(), template: "Lote_{n:3}_p{paginas}".into(), layout, conflict }
+        MergeRequest {
+            lots,
+            dest: dest.to_path_buf(),
+            template: "Lote_{n:3}_p{paginas}".into(),
+            layout,
+            conflict,
+            originals: OriginalsMode::Keep,
+            originals_dir: String::new(),
+            bookmarks: false,
+        }
     }
 
     fn run(r: &MergeRequest, m: &dyn PdfMerger, cancel: &AtomicBool) -> (Vec<LotResult>, Vec<Progress>) {
@@ -639,6 +756,85 @@ mod tests {
         let (res, _) = run(&r, &Failing, &AtomicBool::new(false));
         assert_eq!(res[0].status, LotStatus::Failed);
         assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "quedó una carpeta vacía");
+    }
+
+
+    /// Merger que anota qué marcadores se le piden y sobre qué archivo.
+    #[derive(Default)]
+    struct Marking {
+        calls: std::sync::Mutex<Vec<(String, bool, Vec<crate::engine::Bookmark>)>>,
+        fail: bool,
+    }
+    impl PdfMerger for Marking {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            FakeMerger.merge(i, o)
+        }
+        fn add_bookmarks(&self, pdf: &Path, marks: &[crate::engine::Bookmark]) -> Result<(), EngineError> {
+            self.calls.lock().unwrap().push((pdf.to_string_lossy().into_owned(), pdf.exists(), marks.to_vec()));
+            if self.fail {
+                Err(EngineError::Corrupt("qpdf no pudo".into()))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    fn named_job(n: u32, docs: &[(&str, u32)]) -> LotJob {
+        LotJob {
+            n,
+            inputs: docs.iter().map(|(name, p)| MergeInput { path: format!("C:/x/{name}").into(), password: None, pages: *p, size: None, modified: None }).collect(),
+            first: String::new(),
+            last: String::new(),
+            folder: String::new(),
+        }
+    }
+
+    #[test]
+    fn bookmarks_option_asks_one_mark_per_document_at_its_first_page() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("Factura ñ 1.pdf", 2), ("b.PDF", 3), ("c.pdf", 1)])], Layout::Flat, Conflict::Rename);
+        r.bookmarks = true;
+        let m = Marking::default();
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        let calls = m.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        let (path, existed, marks) = &calls[0];
+        assert!(path.ends_with(".pdf.part") && *existed, "se escribe sobre el .part, antes de sellar: {path}");
+        let got: Vec<(&str, u32)> = marks.iter().map(|b| (b.title.as_str(), b.page)).collect();
+        assert_eq!(got, vec![("Factura ñ 1", 1), ("b", 3), ("c", 6)]);
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        assert_eq!(res[0].warning, None);
+    }
+
+    #[test]
+    fn without_the_option_no_bookmarks_are_requested() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let m = Marking::default();
+        run(&r, &m, &AtomicBool::new(false));
+        assert!(m.calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_bookmark_failure_still_seals_the_lot_but_warns_honestly() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        r.bookmarks = true;
+        let m = Marking { fail: true, ..Default::default() };
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        assert!(res[0].warning.as_deref().is_some_and(|w| w.contains("marcadores") && w.contains("qpdf no pudo")), "{:?}", res[0].warning);
+        assert!(t.path().join("Lote_001_p3.pdf").exists());
+    }
+
+    #[test]
+    fn each_document_reports_its_page_range_inside_the_lot() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![named_job(1, &[("a.pdf", 2), ("b.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        let d: Vec<(&str, u32, u32)> = res[0].docs.iter().map(|d| (d.name.as_str(), d.start_page, d.end_page)).collect();
+        assert_eq!(d, vec![("a.pdf", 1, 2), ("b.pdf", 3, 5)]);
+        assert_eq!(res[0].output.as_deref().map(|p| p.ends_with("Lote_001_p5.pdf")), Some(true));
     }
 
     #[test]

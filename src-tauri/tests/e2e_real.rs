@@ -59,6 +59,9 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str
         template: "Lote_{n:3}_p{paginas}".into(),
         layout: Layout::Flat,
         conflict: Conflict::Rename,
+        originals: Default::default(),
+        originals_dir: String::new(),
+        bookmarks: false,
     }
 }
 

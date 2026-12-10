@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type Settings } from "./types";
+import { DEFAULT_SETTINGS, ORIGINALS_MODES, type Settings } from "./types";
 
 /** El plan necesita al menos un límite; sin ninguno `plan_lots` rechaza todo. */
 export const hasLimit = (s: Pick<Settings, "maxPages" | "maxBytes">): boolean => s.maxPages != null || s.maxBytes != null;
@@ -7,7 +7,14 @@ export const hasLimit = (s: Pick<Settings, "maxPages" | "maxBytes">): boolean =>
 export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): Settings {
   const merged: Settings = { ...DEFAULT_SETTINGS, ...(loaded ?? {}) };
   // Un valor guardado que no sea booleano no cuenta como «ya vio la bienvenida».
-  const s: Settings = { ...merged, onboarded: typeof merged.onboarded === "boolean" ? merged.onboarded : false };
+  const s: Settings = {
+    ...merged,
+    onboarded: typeof merged.onboarded === "boolean" ? merged.onboarded : false,
+    // Un valor desconocido nunca activa copiar o mover: se vuelve a dejar los originales como están.
+    originals: ORIGINALS_MODES.includes(merged.originals) ? merged.originals : DEFAULT_SETTINGS.originals,
+    originalsDir: typeof merged.originalsDir === "string" ? merged.originalsDir : DEFAULT_SETTINGS.originalsDir,
+    bookmarks: typeof merged.bookmarks === "boolean" ? merged.bookmarks : DEFAULT_SETTINGS.bookmarks,
+  };
   return hasLimit(s) ? s : { ...s, maxPages: DEFAULT_SETTINGS.maxPages, maxBytes: DEFAULT_SETTINGS.maxBytes };
 }
 

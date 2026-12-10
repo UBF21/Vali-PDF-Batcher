@@ -120,3 +120,15 @@ describe("buildMergeRequest: contraseñas", () => {
     expect(JSON.stringify(req)).not.toContain("clave-y");
   });
 });
+
+describe("buildMergeRequest · originales y marcadores", () => {
+  const s = { ...DEFAULT_SETTINGS, destination: "C:/out" };
+  it("por defecto deja los originales y pide marcadores", () => {
+    const req = buildMergeRequest(docs, plan, s);
+    expect(req).toMatchObject({ originals: "keep", originalsDir: "", bookmarks: true });
+  });
+  it("envía lo elegido: mover a una carpeta y sin marcadores", () => {
+    const req = buildMergeRequest(docs, plan, { ...s, originals: "move", originalsDir: "D:/Procesados", bookmarks: false });
+    expect(req).toMatchObject({ originals: "move", originalsDir: "D:/Procesados", bookmarks: false });
+  });
+});

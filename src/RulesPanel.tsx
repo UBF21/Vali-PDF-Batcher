@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { limitsFromText, parseSlack } from "./settings";
 import { Info } from "lucide-react";
-import type { Conflict, Layout, OrderKey, Settings } from "./types";
+import type { Conflict, Layout, OrderKey, OriginalsMode, Settings } from "./types";
 import { pickFolder } from "./api";
 
 const ORDERS: [OrderKey, string][] = [
@@ -11,6 +11,12 @@ const ORDERS: [OrderKey, string][] = [
   ["created", "Fecha de creación"],
   ["size", "Tamaño"],
   ["pages", "Páginas"],
+];
+
+const ORIGINALS: [OriginalsMode, string][] = [
+  ["keep", "Dejarlos donde están"],
+  ["copy", "Copiarlos a una carpeta"],
+  ["move", "Moverlos a una carpeta"],
 ];
 
 const LABEL = "grid gap-1 text-xs font-medium text-muted-foreground";
@@ -156,6 +162,58 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
           {s.destination || "Elegir carpeta…"}
         </button>
       </div>
+      <label className={LABEL}>
+        Qué hacer con los originales
+        <select className={field} disabled={disabled} value={s.originals} onChange={(e) => set("originals", e.target.value as OriginalsMode)}>
+          {ORIGINALS.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+      {s.originals !== "keep" && (
+        <div className="grid gap-1 text-xs font-medium text-muted-foreground">
+          Carpeta de originales
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={`Carpeta de originales: ${s.originalsDir || "Procesados, dentro de la carpeta de destino"}`}
+            className={`${field} truncate text-left`}
+            onClick={async () => {
+              const f = await pickFolder();
+              if (f) set("originalsDir", f);
+            }}
+          >
+            {s.originalsDir || "Procesados (dentro de «Guardar en»)"}
+          </button>
+          {s.originalsDir && (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label="Usar la carpeta predeterminada"
+              className="justify-self-start text-xs font-medium text-[var(--brand-text)] underline underline-offset-2 disabled:opacity-50"
+              onClick={() => set("originalsDir", "")}
+            >
+              Usar la predeterminada
+            </button>
+          )}
+          <span className="font-normal">
+            Solo se actúa sobre los documentos de lotes que se sellaron bien; si cancelas o un lote falla, sus originales no se tocan.
+            {s.originals === "move" && " Un original solo se retira de su carpeta cuando su copia está verificada. Nunca se pisa un archivo existente."}
+          </span>
+        </div>
+      )}
+      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 accent-[var(--brand-text)]"
+          disabled={disabled}
+          checked={s.bookmarks}
+          onChange={(e) => set("bookmarks", e.target.checked)}
+        />
+        <span>Añadir marcadores por documento: un marcador por cada documento de origen, en su primera página del lote.</span>
+      </label>
     </aside>
   );
 }

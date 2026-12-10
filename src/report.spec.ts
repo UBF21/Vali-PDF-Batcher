@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bannerState, buildReportRows, clampPct, firstFailure, reportFileName } from "./report";
-import type { Finished, LeftOut } from "./types";
+import { bannerState, buildReportRows, clampPct, firstFailure, originalsSummary, reportFileName } from "./report";
+import type { Finished, LeftOut, LotDoc } from "./types";
 
 describe("reportFileName", () => {
   it("usa la fecha y hora LOCALES (spec §8.1), no las UTC", () => {
@@ -21,12 +21,97 @@ const finished: Finished = {
   ],
 };
 
-describe("buildReportRows", () => {
-  it("lleva cabecera y una fila por lote con su estado en español", () => {
-    const rows = buildReportRows(finished);
-    expect(rows[0]).toEqual(["Lote", "Archivo", "Páginas", "Peso (bytes)", "Estado", "Detalle"]);
-    expect(rows[1]).toEqual(["1", "Lote_001_p48.pdf", "48", "4600000", "Sellado", ""]);
-    expect(rows[2]).toEqual(["2", "", "10", "0", "Falló", "PDF dañado"]);
+const doc = (name: string, startPage: number, endPage: number, over: Partial<LotDoc> = {}): LotDoc => ({
+  name,
+  path: `C:/in/${name}`,
+  pages: endPage - startPage + 1,
+  startPage,
+  endPage,
+  size: 1000 * (endPage - startPage + 1),
+  ...over,
+});
+
+const detailed: Finished = {
+  cancelled: false,
+  error: null,
+  originals: { mode: "move", dir: "C:/out/Procesados" },
+  results: [
+    {
+      n: 1,
+      file: "Lote_001_p5.pdf",
+      pages: 5,
+      bytes: 4_600_000,
+      status: "sealed",
+      error: null,
+      docs: [
+        doc("a.pdf", 1, 2, { original: { target: "C:/out/Procesados/a.pdf", error: null } }),
+        doc("b.pdf", 3, 5, { original: { target: null, error: "«b.pdf» cambió desde el análisis: no se tocó." } }),
+      ],
+    },
+    { n: 2, file: null, pages: 1, bytes: 0, status: "failed", error: "PDF dañado", docs: [doc("c.pdf", 1, 1)] },
+  ],
+};
+
+describe("buildReportRows (spec §8.2: una fila por documento)", () => {
+  const rows = buildReportRows(detailed);
+  const col = (name: string) => rows[0].indexOf(name);
+  it("la cabecera usa las columnas del spec más los totales del lote", () => {
+    expect(rows[0]).toEqual([
+      "lote",
+      "archivo_salida",
+      "paginas_lote",
+      "peso_lote_bytes",
+      "orden_en_lote",
+      "orden_original",
+      "documento",
+      "ruta_original",
+      "paginas",
+      "pagina_inicio_en_lote",
+      "pagina_fin_en_lote",
+      "peso_bytes",
+      "estado",
+      "nota",
+      "destino_original",
+    ]);
+  });
+  it("cada documento tiene su fila con su rango de páginas dentro del lote", () => {
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toEqual(["1", "Lote_001_p5.pdf", "5", "4600000", "1", "1", "a.pdf", "C:/in/a.pdf", "2", "1", "2", "2000", "Sellado", "", "C:/out/Procesados/a.pdf"]);
+    expect(rows[2][col("documento")]).toBe("b.pdf");
+    expect([rows[2][col("pagina_inicio_en_lote")], rows[2][col("pagina_fin_en_lote")]]).toEqual(["3", "5"]);
+    expect([rows[2][col("orden_en_lote")], rows[2][col("orden_original")]]).toEqual(["2", "2"]);
+  });
+  it("un original que no se pudo tocar queda anotado en la nota y sin destino", () => {
+    expect(rows[2][col("nota")]).toContain("Original no movido");
+    expect(rows[2][col("nota")]).toContain("cambió desde el análisis");
+    expect(rows[2][col("destino_original")]).toBe("");
+  });
+  it("el lote fallido lista sus documentos con el motivo y el orden global sigue contando", () => {
+    expect(rows[3].slice(0, 2)).toEqual(["2", ""]);
+    expect(rows[3][col("documento")]).toBe("c.pdf");
+    expect(rows[3][col("orden_original")]).toBe("3");
+    expect(rows[3][col("estado")]).toBe("Falló");
+    expect(rows[3][col("nota")]).toBe("PDF dañado");
+  });
+  it("el aviso del lote (p. ej. sin marcadores) y un original que no se pudo retirar van en la nota, con el destino de la copia", () => {
+    const f: Finished = {
+      ...detailed,
+      originals: { mode: "copy", dir: "C:/out/Procesados" },
+      results: [{ ...detailed.results[0], warning: "Se unió sin marcadores: qpdf no pudo", docs: [doc("a.pdf", 1, 2, { original: { target: "C:/x/a.pdf", error: "«a.pdf» se copió pero no se pudo retirar del origen: en uso" } })] }],
+    };
+    const r = buildReportRows(f);
+    expect(r[1][col("nota")]).toContain("Se unió sin marcadores");
+    expect(r[1][col("nota")]).toContain("no se pudo retirar");
+    expect(r[1][col("destino_original")]).toBe("C:/x/a.pdf");
+  });
+  it("sin detalle de documentos (resultado antiguo) queda una fila por lote", () => {
+    const rows2 = buildReportRows({ cancelled: false, error: null, results: [{ n: 7, file: "L.pdf", pages: 3, bytes: 9, status: "sealed", error: null }] });
+    expect(rows2).toHaveLength(2);
+    expect(rows2[1].slice(0, 4)).toEqual(["7", "L.pdf", "3", "9"]);
+    expect(rows2[1][col("documento")]).toBe("");
+  });
+  it("sin ninguna contraseña en ninguna celda", () => {
+    expect(JSON.stringify(rows).toLowerCase()).not.toContain("password");
   });
 });
 
@@ -104,12 +189,41 @@ describe("pendientes fuera del resultado", () => {
   it("el reporte añade una fila por pendiente con su motivo, sin ruta ni contraseña", () => {
     const rows = buildReportRows(sealedOne, left);
     expect(rows).toHaveLength(4);
-    expect(rows[2]).toEqual(["", "clave.pdf", "", "", "Pendiente", "Protegido: no se unió"]);
-    expect(rows[3]).toEqual(["", "roto.pdf", "", "", "Pendiente", "Dañado: no se unió"]);
+    const blank = (name: string, note: string) => ["", "", "", "", "", "", name, "", "", "", "", "", "Pendiente", note, ""];
+    expect(rows[2]).toEqual(blank("clave.pdf", "Protegido: no se unió"));
+    expect(rows[3]).toEqual(blank("roto.pdf", "Dañado: no se unió"));
     expect(JSON.stringify(rows)).not.toContain("C:/in");
   });
   it("sin pendientes el reporte no cambia", () => {
     expect(buildReportRows(sealedOne)).toEqual(buildReportRows(sealedOne, []));
     expect(buildReportRows(sealedOne)).toHaveLength(2);
+  });
+});
+
+describe("avisos en el estado del resultado", () => {
+  it("un original que no se pudo mover vuelve el éxito un aviso", () => {
+    const f: Finished = { ...sealedOne, results: [{ ...sealedOne.results[0], docs: [doc("a.pdf", 1, 3, { original: { target: null, error: "x" } })] }] };
+    expect(bannerState(f)).toBe("warnings");
+  });
+  it("un lote sellado sin marcadores es un aviso", () => {
+    expect(bannerState({ ...sealedOne, results: [{ ...sealedOne.results[0], warning: "Se unió sin marcadores: x" }] })).toBe("warnings");
+  });
+  it("originales movidos sin problema siguen siendo éxito", () => {
+    const f: Finished = { ...sealedOne, results: [{ ...sealedOne.results[0], docs: [doc("a.pdf", 1, 3, { original: { target: "C:/p/a.pdf", error: null } })] }] };
+    expect(bannerState(f)).toBe("success");
+  });
+});
+
+describe("originalsSummary", () => {
+  it("cuenta movidos y fallidos, con la carpeta", () => {
+    expect(originalsSummary(detailed)).toEqual({ mode: "move", dir: "C:/out/Procesados", done: 1, failures: [{ name: "b.pdf", error: "«b.pdf» cambió desde el análisis: no se tocó." }] });
+  });
+  it("es null si se dejaron los originales", () => {
+    expect(originalsSummary(sealedOne)).toBeNull();
+    expect(originalsSummary({ ...sealedOne, originals: null })).toBeNull();
+  });
+  it("una copia hecha pero cuyo original no se pudo retirar cuenta como fallo y no como movido", () => {
+    const f: Finished = { ...detailed, results: [{ ...detailed.results[0], docs: [doc("a.pdf", 1, 2, { original: { target: "C:/p/a.pdf", error: "en uso" } })] }] };
+    expect(originalsSummary(f)).toMatchObject({ done: 0, failures: [{ name: "a.pdf", error: "en uso" }] });
   });
 });

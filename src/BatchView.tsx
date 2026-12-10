@@ -154,6 +154,7 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
           onNew={batch.reset}
           leftOut={batch.leftOut}
           onRetryPending={batch.retryPending}
+          originalsMode={settings.originals}
         />
       )}
       {phase === "idle" && docs.length === 0 && <DropZone over={over} onAdd={batch.addPaths} />}

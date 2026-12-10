@@ -1,4 +1,4 @@
-import { ArrowDownUp, CopyCheck, FilePlus2, FileSignature, Gauge, LifeBuoy, Lightbulb, Lock, PauseCircle } from "lucide-react";
+import { ArrowDownUp, CopyCheck, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, LifeBuoy, Lightbulb, Lock, PauseCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface DocItem {
@@ -30,7 +30,7 @@ export const DOCS: DocTopic[] = [
     id: "empezar",
     title: "Primeros pasos",
     icon: Lightbulb,
-    lead: "Vali-PDF-Batcher une muchos PDFs en lotes, con un límite de páginas o de peso por lote. Tus PDFs originales no se tocan: los lotes se guardan como archivos nuevos.",
+    lead: "Vali-PDF-Batcher une muchos PDFs en lotes, con un límite de páginas o de peso por lote. Los lotes se guardan como archivos nuevos y, por defecto, tus PDFs originales no se tocan (puedes elegir copiarlos o moverlos al terminar).",
     steps: [
       { title: "Elige tus PDFs o una carpeta", text: "Arrástralos a la ventana o usa «Buscar PDFs» y «Elegir carpeta». Puedes sumar más antes de unir." },
       { title: "Revisa los lotes y los pendientes", text: "La lista muestra qué documentos van en cada lote y cuáles quedan pendientes (protegidos, dañados o sin páginas) y no se unirán. En «Reglas» ajustas límites, orden y nombre." },
@@ -105,6 +105,39 @@ export const DOCS: DocTopic[] = [
     example: { from: "{n:3}_{carpeta}_{fecha}", to: "001_Contratos_2026-12-08", note: "Ejemplo con la plantilla indicada para el primer lote, cuyo primer documento está en la carpeta «Contratos»." },
   },
   {
+    id: "originales",
+    title: "Qué hacer con los originales",
+    icon: FolderInput,
+    lead: "Por defecto los originales se dejan donde están. Si quieres, puedes copiarlos o moverlos a una carpeta cuando la unión termina bien.",
+    points: [
+      { title: "Las tres opciones", text: "En «Reglas», «Qué hacer con los originales»: «Dejarlos donde están» (por defecto), «Copiarlos a una carpeta» y «Moverlos a una carpeta»." },
+      { title: "La carpeta", text: "Por defecto es «Procesados», dentro de la carpeta de «Guardar en». Con «Carpeta de originales» eliges otra (siempre local) y «Usar la predeterminada» vuelve a la de siempre." },
+      { title: "Solo lotes sellados", text: "Solo se actúa sobre los documentos de lotes que se sellaron bien. Si un lote falla o se omite, sus originales no se tocan; los pendientes que quedaron fuera tampoco." },
+      { title: "Cancelar", text: "Los originales se tratan al terminar toda la unión. Si cancelas, o hay un error interno, no se toca ninguno, ni siquiera los de lotes que ya estaban sellados." },
+      { title: "Mover con seguridad", text: "Mover copia el original, comprueba que la copia tiene el mismo tamaño y el mismo contenido y solo entonces lo retira de su carpeta. Nunca se borra un original sin copia verificada." },
+      { title: "Sin pisar nada", text: "Si en la carpeta ya existe un archivo con ese nombre, la copia recibe un sufijo « (2)», « (3)»…; jamás se reemplaza uno existente." },
+      { title: "Si algo cambió", text: "Un documento que cambió de tamaño o de fecha desde que se analizó, o mientras se copiaba, no se toca: se queda donde estaba." },
+      { title: "Fallos parciales", text: "Si un original no se puede copiar o retirar (por ejemplo, otro programa lo tiene abierto), se queda donde estaba, el resto sigue y el resumen lo avisa con el motivo: «Unión terminada con avisos». Si se copió pero no se pudo retirar, la copia verificada se conserva." },
+      { title: "Qué verás", text: "El resumen dice, por ejemplo, «12 originales movidos a» la carpeta usada, y el reporte anota en «destino_original» dónde quedó cada uno." },
+    ],
+    tip: "Las rutas muy largas (más de 260 caracteres) también se manejan. Si dudas, elige «Copiarlos»: así nada sale de su sitio.",
+  },
+  {
+    id: "reporte",
+    title: "Reporte y marcadores",
+    icon: FileSpreadsheet,
+    lead: "«Reporte» guarda un CSV con lo ocurrido con cada documento, y cada lote incluye marcadores para saltar a cada documento de origen.",
+    points: [
+      { title: "El archivo", text: "«Reporte», en el resumen final, pregunta dónde guardarlo. Es un CSV con separador «;» y acentos correctos, listo para abrir en Excel." },
+      { title: "Una fila por documento", text: "Columnas: lote, archivo_salida, paginas_lote, peso_lote_bytes, orden_en_lote, orden_original, documento, ruta_original, paginas, pagina_inicio_en_lote, pagina_fin_en_lote, peso_bytes, estado, nota y destino_original." },
+      { title: "Estado y nota", text: "El estado es Sellado, Omitido, Falló o Pendiente. La nota recoge el motivo de un fallo, el aviso de un lote sin marcadores y un original que no se pudo copiar o retirar." },
+      { title: "Pendientes", text: "Los documentos que quedaron fuera aparecen con su nombre y el motivo, sin ruta. Ninguna contraseña se guarda en el reporte." },
+      { title: "Marcadores", text: "Con «Añadir marcadores por documento» (activada por defecto), cada lote lleva un marcador por documento de origen: su título es el nombre del archivo sin extensión y lleva a su primera página en el lote. Se ven en el panel de marcadores de tu lector de PDF." },
+      { title: "Lo que no se conserva", text: "Los marcadores que ya traía cada PDF no se conservan en el lote: solo quedan los marcadores por documento." },
+      { title: "Si no se pueden escribir", text: "El lote se une igualmente, pero sin marcadores, y el resumen lo avisa («Unión terminada con avisos»)." },
+    ],
+  },
+  {
     id: "contrasenas",
     title: "PDFs con contraseña",
     icon: Lock,
@@ -143,7 +176,7 @@ export const DOCS: DocTopic[] = [
       { title: "Pausar y reanudar", text: "«Pausar» detiene la unión entre un lote y el siguiente: el lote en curso termina antes de que se note la pausa. «Reanudar» continúa." },
       { title: "Cancelar", text: "Detiene la unión. Los lotes ya sellados se conservan; el lote a medias no deja archivos incompletos." },
       { title: "Si la cancelación tarda", text: "Si pasados unos 20 segundos no termina, aparece un aviso y el botón «Cancelar» vuelve a estar disponible para reintentar." },
-      { title: "Tus originales", text: "Pausar, cancelar o un fallo no modifican ni borran tus PDFs originales." },
+      { title: "Tus originales", text: "Pausar, cancelar o un fallo no modifican ni borran tus PDFs originales. Aunque hayas elegido copiarlos o moverlos, al cancelar no se toca ninguno." },
     ],
   },
   {
@@ -156,7 +189,7 @@ export const DOCS: DocTopic[] = [
       { title: "«No se pudieron analizar los archivos»", text: "Usa «Reintentar»; si persiste, «Quitar todo» y vuelve a agregarlos." },
       { title: "Un documento figura como pendiente", text: "«Protegido» pide contraseña (escríbela en su fila; ver el tema de contraseñas), «Dañado» o «No se pudo abrir» indican un archivo ilegible, y «0 páginas» un PDF vacío. Ninguno se une; están en el grupo «Pendientes», arriba de la lista." },
       { title: "Un lote falló", text: "El resumen final indica cuántos se sellaron y cuántos fallaron, con el motivo del primero. Si un original cambió de tamaño o de fecha después de analizarse, ese lote no se une: vuelve a agregar los archivos." },
-      { title: "Resumen final", text: "«Abrir carpeta» muestra la carpeta de salida y «Reporte» guarda un archivo CSV con el resultado de cada lote y los pendientes que quedaron fuera. «Nuevo lote» empieza de cero. Si hubo pendientes fuera, el título es «Unión terminada con avisos» en vez de «Todo unido correctamente»." },
+      { title: "Resumen final", text: "«Abrir carpeta» muestra la carpeta de salida y «Reporte» guarda un archivo CSV con una fila por documento y los pendientes que quedaron fuera (ver «Reporte y marcadores»). Si elegiste copiar o mover los originales, aquí se dice cuántos y a dónde. «Nuevo lote» empieza de cero. Si hubo pendientes fuera, el título es «Unión terminada con avisos» en vez de «Todo unido correctamente»." },
     ],
   },
 ];

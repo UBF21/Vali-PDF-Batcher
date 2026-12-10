@@ -3,6 +3,7 @@ pub mod dupes;
 pub mod engine;
 pub mod merge;
 pub mod models;
+pub mod originals;
 pub mod naming;
 pub mod order;
 pub mod plan;
@@ -147,6 +148,15 @@ struct Finished {
     results: Vec<LotResult>,
     cancelled: bool,
     error: Option<String>,
+    /// Qué se hizo con los originales y dónde; `None` si se dejaron o no hubo nada que hacer.
+    originals: Option<OriginalsSummary>,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+struct OriginalsSummary {
+    mode: merge::OriginalsMode,
+    dir: String,
 }
 
 /// Ejecuta la unión sin dejar escapar un pánico del motor: siempre devuelve un `Finished`.
@@ -166,12 +176,23 @@ fn run_guarded(
         // Si se pidió cancelar pero ya estaban todos los lotes, no se cancelló nada.
         Ok(()) => {
             let cancelled = cancel.load(Ordering::SeqCst) && results.len() < request.lots.len();
-            Finished { results, cancelled, error: None }
+            // Los originales solo se tocan con la corrida completa: cancelar los deja intactos (spec §5.5).
+            let originals = if cancelled {
+                None
+            } else {
+                // Un fallo inesperado aquí no debe impedir que la interfaz reciba el resultado de los lotes.
+                std::panic::catch_unwind(AssertUnwindSafe(|| originals::apply_originals(request, &mut results)))
+                    .ok()
+                    .flatten()
+                    .map(|dir| OriginalsSummary { mode: request.originals, dir: dir.to_string_lossy().into_owned() })
+            };
+            Finished { results, cancelled, error: None, originals }
         }
         Err(_) => Finished {
             results,
             cancelled: false,
             error: Some("La unión se interrumpió por un error interno.".into()),
+            originals: None,
         },
     }
 }
@@ -208,6 +229,10 @@ fn check_request(req: &MergeRequest) -> Result<(), String> {
         if !input.path.is_file() {
             return Err(format!("El documento ya no está: {}", input.path.display()));
         }
+    }
+    // La carpeta de originales solo importa si se van a copiar o mover.
+    if req.originals != merge::OriginalsMode::Keep && !req.originals_dir.trim().is_empty() {
+        check_dest(Path::new(req.originals_dir.trim())).map_err(|e| format!("Carpeta de originales: {e}"))?;
     }
     Ok(())
 }
@@ -401,6 +426,9 @@ mod tests {
             template: "Lote_{n:3}_p{paginas}".into(),
             layout: Layout::Flat,
             conflict: Conflict::Rename,
+            originals: Default::default(),
+            originals_dir: String::new(),
+            bookmarks: false,
         }
     }
 
@@ -533,6 +561,87 @@ mod tests {
         let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(true), &AtomicBool::new(false), &mut |_| {});
         assert!(f.results.is_empty());
         assert!(f.cancelled);
+    }
+
+    /// Dos lotes de un documento real cada uno, en una carpeta de entrada propia.
+    fn two_lot_request(t: &Path, mode: merge::OriginalsMode) -> (MergeRequest, [PathBuf; 2]) {
+        let inp = t.join("in");
+        fs::create_dir_all(&inp).unwrap();
+        let (a, b) = (inp.join("a.pdf"), inp.join("b.pdf"));
+        fs::write(&a, b"%PDF-1.4 A").unwrap();
+        fs::write(&b, b"%PDF-1.4 B").unwrap();
+        let mut r = request(&t.join("salida"));
+        let job = |n: u32, p: &Path| LotJob {
+            n,
+            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None }],
+            first: "x".into(),
+            last: "x".into(),
+            folder: String::new(),
+        };
+        r.lots = vec![job(1, &a), job(2, &b)];
+        r.originals = mode;
+        (r, [a, b])
+    }
+
+    #[test]
+    fn a_finished_run_moves_the_originals_of_sealed_lots_and_says_where() {
+        let t = tempfile::tempdir().unwrap();
+        let (r, [a, b]) = two_lot_request(t.path(), merge::OriginalsMode::Move);
+        let f = run_guarded(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
+        assert!(!a.exists() && !b.exists());
+        assert!(t.path().join("salida").join("Procesados").join("a.pdf").exists());
+        let o = f.originals.expect("resumen de originales");
+        assert_eq!(o.mode, merge::OriginalsMode::Move);
+        assert_eq!(PathBuf::from(&o.dir), t.path().join("salida").join("Procesados"));
+        assert!(f.results.iter().all(|l| l.docs[0].original.as_ref().is_some_and(|x| x.error.is_none())));
+    }
+
+    #[test]
+    fn a_cancelled_run_touches_no_original_not_even_of_sealed_lots() {
+        struct CancelAfterFirst<'a>(&'a AtomicBool);
+        impl PdfMerger for CancelAfterFirst<'_> {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                self.0.store(true, Ordering::SeqCst);
+                FakeMerger.merge(i, o)
+            }
+        }
+        let t = tempfile::tempdir().unwrap();
+        let (r, [a, b]) = two_lot_request(t.path(), merge::OriginalsMode::Move);
+        let cancel = AtomicBool::new(false);
+        let f = run_guarded(&r, &CancelAfterFirst(&cancel), &cancel, &AtomicBool::new(false), &mut |_| {});
+        assert!(f.cancelled && f.results.len() == 1);
+        assert!(a.exists() && b.exists(), "cancelar deja los originales intactos (spec §5.5)");
+        assert!(f.originals.is_none() && !t.path().join("salida").join("Procesados").exists());
+    }
+
+    #[test]
+    fn an_internal_error_touches_no_original() {
+        let t = tempfile::tempdir().unwrap();
+        let (r, [a, b]) = two_lot_request(t.path(), merge::OriginalsMode::Move);
+        let f = run_guarded(&r, &Panicking, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
+        assert!(f.error.is_some() && a.exists() && b.exists() && f.originals.is_none());
+    }
+
+    #[test]
+    fn keep_reports_no_originals_summary() {
+        let t = tempfile::tempdir().unwrap();
+        let (r, [a, _]) = two_lot_request(t.path(), merge::OriginalsMode::Keep);
+        let f = run_guarded(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
+        assert!(f.originals.is_none() && a.exists());
+    }
+
+    #[test]
+    fn check_request_rejects_a_network_originals_folder_only_when_it_is_used() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.originals_dir = "//srv/comparte/x".into();
+        assert_eq!(check_request(&r), Ok(()), "con «dejar» la carpeta no se usa");
+        r.originals = merge::OriginalsMode::Move;
+        assert!(check_request(&r).is_err());
+        r.originals_dir = "relativa".into();
+        assert!(check_request(&r).is_err());
+        r.originals_dir = t.path().join("Procesados").to_string_lossy().into_owned();
+        assert_eq!(check_request(&r), Ok(()));
     }
 
     #[test]

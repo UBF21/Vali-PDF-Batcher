@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { api } from "./api";
 import { formatPages } from "./format";
 import { leftOutReason, pendingLabel } from "./labels";
-import { bannerState, exportReport, firstFailure } from "./report";
-import type { Finished, LeftOut } from "./types";
+import { bannerState, exportReport, firstFailure, lotWarnings, originalsSummary } from "./report";
+import type { Finished, LeftOut, OriginalsMode } from "./types";
 
 const TITLE = {
   error: "La unión no se pudo completar",
@@ -23,9 +23,14 @@ interface ResultBannerProps {
   leftOut?: LeftOut[];
   /** Vuelve a la revisión con solo esos pendientes. */
   onRetryPending?: () => void;
+  /** Opción de originales con la que se lanzó la unión: permite avisar de que una cancelación no tocó nada. */
+  originalsMode?: OriginalsMode;
 }
 
-export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPending }: ResultBannerProps) {
+const PARTICIPLE = { copy: ["copiado", "copiados"], move: ["movido", "movidos"], keep: ["", ""] } as const;
+const INFINITIVE = { copy: "copiar", move: "mover", keep: "" } as const;
+
+export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPending, originalsMode = "keep" }: ResultBannerProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const run = async (task: () => Promise<unknown>, message: string) => {
     setActionError(null);
@@ -44,6 +49,9 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
   // Con un error interno el texto de arriba ya es el motivo; si no, se muestra el del primer lote fallido.
   const reason = finished.error != null ? null : firstFailure(finished);
   const hasResults = finished.results.length > 0;
+  const originals = originalsSummary(finished);
+  const warnings = lotWarnings(finished);
+  const untouched = finished.cancelled && originalsMode !== "keep";
   return (
     <section className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-xs" role="status">
       <Icon className={`size-6 shrink-0 ${tone}`} aria-hidden />
@@ -71,6 +79,39 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
             Antes del fallo se sellaron {sealed.length} {sealed.length === 1 ? "lote" : "lotes"}.
           </p>
         )}
+        {originals && originals.done > 0 && (
+          <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
+            <FolderOpen className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>
+              {originals.done} {originals.done === 1 ? "original" : "originales"} {PARTICIPLE[originals.mode][originals.done === 1 ? 0 : 1]} a {originals.dir}
+            </span>
+          </p>
+        )}
+        {originals && originals.failures.length > 0 && (
+          <div className="mt-1 text-sm text-muted-foreground">
+            <p className="flex items-start gap-2">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+              <span>
+                {originals.failures.length} {originals.failures.length === 1 ? "original no se pudo" : "originales no se pudieron"} {INFINITIVE[originals.mode]} y se{" "}
+                {originals.failures.length === 1 ? "quedó" : "quedaron"} donde {originals.failures.length === 1 ? "estaba" : "estaban"}.
+              </span>
+            </p>
+            <ul aria-label={`Originales que no se pudieron ${INFINITIVE[originals.mode]}`} className="mt-1 flex flex-col gap-1 pl-6">
+              {originals.failures.map((f) => (
+                <li key={f.name} className="break-words">
+                  <span className="font-medium">{f.name}</span>: {f.error}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {warnings.map((w) => (
+          <p key={w} className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <span>{w}</span>
+          </p>
+        ))}
+        {untouched && <p className="mt-1 text-sm text-muted-foreground">Los originales no se tocaron.</p>}
         <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground empty:hidden">
           {actionError && (
             <>

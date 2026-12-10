@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "limites", "orden", "nombre", "contrasenas", "duplicados", "cancelar", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "limites", "orden", "nombre", "originales", "reporte", "contrasenas", "duplicados", "cancelar", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -52,6 +52,35 @@ describe("DOCS", () => {
   it("no describe funciones que aún no existen", () => {
     const text = DOCS.flatMap(allText).join(" ").toLowerCase();
     for (const banned of ["miniatura", "historial", "perfil"]) expect(text, banned).not.toContain(banned);
+  });
+
+  it("la ayuda de originales explica las tres opciones, la carpeta y las garantías de seguridad", () => {
+    const text = allText(topicById("originales")!).join(" ");
+    for (const must of ["Dejarlos donde están", "Copiarlos a una carpeta", "Moverlos a una carpeta", "Procesados", "sellaron", "cancel", "verificad", "sufijo", "cambió"]) {
+      expect(text, must).toContain(must);
+    }
+    // La promesa central: nunca se retira un original sin copia verificada.
+    expect(text).toMatch(/nunca se borra/i);
+  });
+
+  it("la carpeta por defecto que dice la ayuda es la que usa el motor", () => {
+    const rust = readFileSync(new URL("../src-tauri/src/originals.rs", import.meta.url), "utf8");
+    expect(rust).toContain('join("Procesados")');
+  });
+
+  it("la ayuda del reporte describe el CSV real y los marcadores, sin prometer lo que no hay", () => {
+    const text = allText(topicById("reporte")!).join(" ");
+    for (const must of ["Reporte", "Una fila por documento", "pagina_inicio_en_lote", "destino_original", "Añadir marcadores por documento", "primera página", "nombre del archivo"]) {
+      expect(text, must).toContain(must);
+    }
+    // Limitación real: los marcadores que ya traía cada PDF no se conservan.
+    expect(text).toMatch(/no se conservan/i);
+  });
+
+  it("las columnas del CSV que cita la ayuda existen en report.ts", () => {
+    const ts = readFileSync(new URL("./report.ts", import.meta.url), "utf8");
+    const text = allText(topicById("reporte")!).join(" ");
+    for (const col of text.match(/[a-z]+(?:_[a-z]+)+/g) ?? []) expect(ts, col).toContain(`"${col}"`);
   });
 
   it("topicById encuentra un tema o devuelve undefined", () => {

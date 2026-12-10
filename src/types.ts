@@ -2,6 +2,9 @@ export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "
 export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages";
 export type Layout = "flat" | "subfolder";
 export type Conflict = "rename" | "skip" | "overwrite";
+/** Qué hacer con los originales de los lotes sellados (spec §5.5). */
+export type OriginalsMode = "keep" | "copy" | "move";
+export const ORIGINALS_MODES: readonly OriginalsMode[] = ["keep", "copy", "move"];
 
 export interface DocInfo {
   path: string;
@@ -66,6 +69,11 @@ export interface MergeRequest {
   template: string;
   layout: Layout;
   conflict: Conflict;
+  originals: OriginalsMode;
+  /** Carpeta de «procesados»; vacía = `Procesados` dentro del destino. */
+  originalsDir: string;
+  /** Un marcador por documento de origen dentro de cada lote (spec §5.7). */
+  bookmarks: boolean;
 }
 export interface AnalyzeProgress {
   done: number;
@@ -81,6 +89,22 @@ export interface Progress {
   pct: number;
 }
 export type LotStatus = "sealed" | "skipped" | "failed";
+/** Lo que pasó con el original de un documento: su nuevo lugar si se copió o movió, o el motivo si no. */
+export interface OriginalOutcome {
+  target: string | null;
+  error: string | null;
+}
+/** Un documento de origen dentro de un lote (spec §8.2). */
+export interface LotDoc {
+  name: string;
+  path: string;
+  pages: number;
+  /** Primera y última página que ocupa en el lote (desde 1). */
+  startPage: number;
+  endPage: number;
+  size: number | null;
+  original?: OriginalOutcome | null;
+}
 export interface LotResult {
   n: number;
   file: string | null;
@@ -88,11 +112,16 @@ export interface LotResult {
   bytes: number;
   status: LotStatus;
   error: string | null;
+  /** Aviso de un lote sellado que quedó sin algo accesorio (p. ej. sin marcadores). */
+  warning?: string | null;
+  docs?: LotDoc[];
 }
 export interface Finished {
   results: LotResult[];
   cancelled: boolean;
   error: string | null;
+  /** Qué se hizo con los originales y dónde; ausente si se dejaron o no hubo nada que hacer. */
+  originals?: { mode: OriginalsMode; dir: string } | null;
 }
 export interface Settings {
   maxPages: number | null;
@@ -106,6 +135,9 @@ export interface Settings {
   template: string;
   destination: string;
   checkDuplicates: boolean;
+  originals: OriginalsMode;
+  originalsDir: string;
+  bookmarks: boolean;
   /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
   onboarded: boolean;
 }
@@ -121,6 +153,9 @@ export const DEFAULT_SETTINGS: Settings = {
   template: "Lote_{n:3}_p{paginas}",
   destination: "",
   checkDuplicates: false,
+  originals: "keep",
+  originalsDir: "",
+  bookmarks: true,
   onboarded: false,
 };
 
