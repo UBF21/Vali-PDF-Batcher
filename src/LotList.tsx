@@ -1,4 +1,4 @@
-import { CircleAlert, Copy, Eye, FileText, FileX, Lock, TriangleAlert } from "lucide-react";
+import { CircleAlert, Copy, Eye, FileText, FileX, Lock, Trash2, TriangleAlert } from "lucide-react";
 import { buildRows } from "./lots";
 import { formatBytes, formatPages } from "./format";
 import { PasswordField } from "./PendingPasswords";
@@ -101,11 +101,12 @@ export function LotList({
             )}
             <button
               type="button"
-              className="min-h-10 min-w-10 rounded-md px-2 text-xs text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-destructive focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
               onClick={() => onRemove(d.path)}
               aria-label={`Quitar ${d.name}`}
+              title={`Quitar ${d.name}`}
             >
-              Quitar
+              <Trash2 className="size-4" aria-hidden="true" />
             </button>
             {r.kind === "pending" && protectedDoc && onTryPassword && (
               <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />

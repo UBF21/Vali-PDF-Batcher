@@ -52,6 +52,14 @@ describe("LotList", () => {
     await userEvent.click(screen.getByRole("button", { name: "Quitar a.pdf" }));
     expect(onRemove).toHaveBeenCalledWith("C:/in/a.pdf");
   });
+  it("Quitar es un icono de papelera: sin texto visible, con nombre accesible y tooltip", () => {
+    show();
+    const btn = screen.getByRole("button", { name: "Quitar a.pdf" });
+    expect(btn.textContent).toBe("");
+    expect(btn.querySelector("svg")).toBeTruthy();
+    expect(btn.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+    expect(btn.getAttribute("title")).toBe("Quitar a.pdf");
+  });
   it("el botón Quitar tiene objetivo de al menos 40 px y foco visible", () => {
     show();
     const cls = screen.getByRole("button", { name: "Quitar a.pdf" }).className;
