@@ -1,17 +1,11 @@
-import { CircleAlert, Copy, Eye, FileText, FileX, FolderSearch, Lock, Trash2, TriangleAlert } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { buildRows } from "./lots";
 import { formatBytes, formatPages } from "./format";
 import { PasswordField } from "./PendingPasswords";
+import { DetailsButton, DocFlags, isProtected, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
+import { DocThumb } from "./DocThumb";
 import type { DocInfo, DocStatus, Plan } from "./types";
-
-const PENDING_LABEL: Record<string, string> = {
-  needsPassword: "Protegido",
-  wrongPassword: "Protegido",
-  corrupt: "Dañado",
-  unreadable: "No se pudo abrir",
-  zeroPages: "0 páginas",
-};
 
 export function LotList({
   docs,
@@ -23,6 +17,8 @@ export function LotList({
   selected,
   onToggle,
   onReveal,
+  onPreview,
+  passwordFor,
 }: {
   docs: DocInfo[];
   plan: Plan;
@@ -37,6 +33,10 @@ export function LotList({
   onToggle?: (path: string) => void;
   /** Si se da, cada fila ofrece «Abrir ubicación» (el Explorador con el archivo seleccionado). */
   onReveal?: (path: string) => void;
+  /** Si se da, cada fila ofrece ampliar su miniatura y «Detalles» (spec §5.15). `details`: abrir con el panel desplegado. */
+  onPreview?: (path: string, details: boolean) => void;
+  /** Contraseña de sesión de un documento desbloqueado (solo en memoria), para pedir su miniatura. */
+  passwordFor?: (path: string) => string | undefined;
 }) {
   const rows = buildRows(docs, plan);
   return (
@@ -67,7 +67,7 @@ export function LotList({
         }
         const d = r.doc;
         // El ámbar es solo para lo protegido con contraseña; un documento dañado o vacío va en tinta neutra.
-        const protectedDoc = d.status === "needsPassword" || d.status === "wrongPassword";
+        const protectedDoc = isProtected(d);
         return (
           <li
             key={`${d.path}${i}`}
@@ -89,63 +89,25 @@ export function LotList({
                 onCheckedChange={() => onToggle(d.path)}
               />
             )}
-            {r.kind !== "pending" ? (
-              <FileText className="size-4 shrink-0 text-faint" aria-hidden />
-            ) : protectedDoc ? (
-              <Lock className="size-4 shrink-0 text-warn" aria-hidden />
-            ) : (
-              <FileX className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            )}
+            <PreviewTrigger doc={d} onPreview={onPreview}>
+              <DocThumb doc={d} variant="row" password={passwordFor?.(d.path)} />
+            </PreviewTrigger>
             <span className="min-w-0 flex-1 truncate" title={d.path}>
               {d.name}
             </span>
             {r.kind === "pending" ? (
-              <span className={`flex items-center gap-1 text-xs ${protectedDoc ? "text-warn" : "text-muted-foreground"}`}>
-                {protectedDoc ? <TriangleAlert className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
-                {PENDING_LABEL[d.status] ?? "Pendiente"} · no se unirá
-              </span>
+              <PendingStatus doc={d} />
             ) : (
               <>
-                {d.readOnly && (
-                  <span
-                    className="flex items-center gap-1 text-xs text-muted-foreground"
-                    title="Tiene restricciones de permisos; se unirá igualmente"
-                  >
-                    <Eye className="size-3.5" aria-hidden />
-                    Solo lectura
-                  </span>
-                )}
-                {duplicates?.has(d.path) && (
-                  <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Tiene el mismo contenido que un documento anterior">
-                    <Copy className="size-3.5" aria-hidden />
-                    Duplicado
-                  </span>
-                )}
+                <DocFlags doc={d} duplicate={duplicates?.has(d.path) ?? false} />
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {formatPages(d.pages ?? 0)} · {formatBytes(d.size)}
                 </span>
               </>
             )}
-            {onReveal && (
-              <button
-                type="button"
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
-                onClick={() => onReveal(d.path)}
-                aria-label={`Abrir ubicación de ${d.name}`}
-                title={`Abrir ubicación de ${d.name}`}
-              >
-                <FolderSearch className="size-4" aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-destructive focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
-              onClick={() => onRemove(d.path)}
-              aria-label={`Quitar ${d.name}`}
-              title={`Quitar ${d.name}`}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
+            {onPreview && <DetailsButton doc={d} onPreview={onPreview} />}
+            {onReveal && <RevealButton doc={d} onReveal={onReveal} />}
+            <RemoveButton doc={d} onRemove={onRemove} />
             {r.kind === "pending" && protectedDoc && onTryPassword && (
               <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />
             )}

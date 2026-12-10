@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LotList } from "./LotList";
+import { resetThumbService } from "./thumbs";
+
+const mocked = vi.hoisted(() => ({ thumbnail: vi.fn() }));
+vi.mock("./api", () => ({ api: { thumbnail: mocked.thumbnail } }));
 import type { DocInfo, Plan } from "./types";
 
 const doc = (name: string, status: DocInfo["status"] = "ok"): DocInfo => ({
@@ -20,6 +24,13 @@ const plan: Plan = {
   stats: { lots: 1, pages: 10, fill: 1, estBytes: 2048, low: 0, exceeds: 0 },
 };
 
+beforeEach(() => {
+  resetThumbService();
+  URL.createObjectURL = () => "blob:fila";
+  URL.revokeObjectURL = () => undefined;
+  mocked.thumbnail.mockReset();
+  mocked.thumbnail.mockImplementation(() => Promise.resolve(new Uint8Array([1]).buffer));
+});
 afterEach(cleanup);
 const show = (onRemove = () => undefined) => render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={onRemove} />);
 const status = (text: RegExp) => screen.getByText(text).closest("span")!;
@@ -231,5 +242,71 @@ describe("LotList: contraseñas por fila", () => {
   it("sin onTryPassword (modo solo lectura) no hay campos", () => {
     show();
     expect(screen.queryByLabelText("Contraseña de clave.pdf")).toBeNull();
+  });
+});
+
+describe("LotList: miniatura y detalle por fila (spec §5.15)", () => {
+  const withPreview = (over: Partial<Parameters<typeof LotList>[0]> = {}) =>
+    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={() => undefined} onPreview={() => undefined} {...over} />);
+
+  it("cada documento legible lleva su miniatura pequeña con la primera página", async () => {
+    withPreview();
+    await waitFor(() => expect(screen.getByTestId("thumb-a.pdf").getAttribute("data-state")).toBe("ready"));
+    expect(mocked.thumbnail).toHaveBeenCalledWith("C:/in/a.pdf", 120, undefined);
+    // Los pendientes no piden nada: protegidos con candado, dañados y vacíos con su icono.
+    expect(mocked.thumbnail).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("thumb-clave.pdf").getAttribute("data-state")).toBe("locked");
+    expect(screen.getByTestId("thumb-mala.pdf").getAttribute("data-state")).toBe("locked");
+    expect(screen.getByTestId("thumb-roto.pdf").getAttribute("data-state")).toBe("unavailable");
+  });
+
+  it("la miniatura es un botón «Ampliar miniatura de …» que abre la ampliada", async () => {
+    const onPreview = vi.fn();
+    withPreview({ onPreview });
+    const btn = screen.getByRole("button", { name: "Ampliar miniatura de a.pdf" });
+    expect(btn.getAttribute("data-preview-trigger")).toBe("C:/in/a.pdf");
+    expect(btn.className).toContain("focus-visible:ring");
+    await userEvent.click(btn);
+    expect(onPreview).toHaveBeenCalledWith("C:/in/a.pdf", false);
+  });
+
+  it("los pendientes no se amplían (no hay página que mostrar) pero sí tienen «Detalles»", async () => {
+    const onPreview = vi.fn();
+    withPreview({ onPreview });
+    expect(screen.queryByRole("button", { name: "Ampliar miniatura de clave.pdf" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Detalles de clave.pdf" }));
+    expect(onPreview).toHaveBeenCalledWith("C:/in/clave.pdf", true);
+  });
+
+  it("«Detalles» de un documento legible abre la ampliada con el panel de detalle", async () => {
+    const onPreview = vi.fn();
+    withPreview({ onPreview });
+    const btn = screen.getByRole("button", { name: "Detalles de a.pdf" });
+    expect(btn.getAttribute("title")).toBe("Detalles de a.pdf");
+    expect(btn.className).toContain("min-h-10");
+    await userEvent.click(btn);
+    expect(onPreview).toHaveBeenCalledWith("C:/in/a.pdf", true);
+  });
+
+  it("sin onPreview no hay botones de ampliar ni de detalles", () => {
+    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={() => undefined} />);
+    expect(screen.queryByRole("button", { name: /Ampliar miniatura|Detalles de/ })).toBeNull();
+  });
+
+  it("un documento desbloqueado pide su miniatura con la contraseña de la sesión", async () => {
+    const unlocked = [doc("a.pdf"), doc("cifrado.pdf")];
+    const p: Plan = { lots: [{ n: 1, docs: [0, 1], pages: 20, estBytes: 4096, exceeds: false }], pending: [], stats: plan.stats };
+    render(<LotList docs={unlocked} plan={p} maxPages={50} onRemove={() => undefined} passwordFor={(path) => (path.endsWith("cifrado.pdf") ? "clave" : undefined)} />);
+    await waitFor(() => expect(mocked.thumbnail).toHaveBeenCalledTimes(2));
+    expect(mocked.thumbnail).toHaveBeenCalledWith("C:/in/cifrado.pdf", 120, "clave");
+    expect(mocked.thumbnail).toHaveBeenCalledWith("C:/in/a.pdf", 120, undefined);
+  });
+
+  it("si la miniatura falla la fila sigue entera: nombre, acciones y el aviso del motivo", async () => {
+    mocked.thumbnail.mockRejectedValue("PDF dañado: formato inválido");
+    withPreview();
+    await waitFor(() => expect(screen.getByTestId("thumb-a.pdf").getAttribute("data-state")).toBe("error"));
+    expect(screen.getByText("a.pdf")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Quitar a.pdf" })).toBeTruthy();
   });
 });

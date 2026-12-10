@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { BatchView } from "./BatchView";
 import { useBatch } from "./hooks";
+import { resetThumbService } from "./thumbs";
 import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Settings } from "./types";
 
 vi.mock("./api", () => ({
@@ -20,6 +22,8 @@ vi.mock("./api", () => ({
     pauseMerge: vi.fn(),
     findDuplicates: vi.fn(),
     revealPath: vi.fn(),
+    thumbnail: vi.fn(),
+    documentDetails: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -70,6 +74,10 @@ beforeEach(() => {
   vi.mocked(onProgress).mockResolvedValue(() => undefined);
   mocked.pauseMerge.mockResolvedValue(undefined);
   mocked.findDuplicates.mockResolvedValue([]);
+  mocked.thumbnail.mockImplementation(async () => new Uint8Array([1]).buffer);
+  URL.createObjectURL = () => "blob:vista";
+  URL.revokeObjectURL = () => undefined;
+  resetThumbService();
   vi.mocked(onAnalyzeProgress).mockImplementation(async (cb) => {
     emitAnalyze = cb;
     return () => undefined;
@@ -493,5 +501,125 @@ describe("BatchView: resultado con pendientes y reintento", () => {
     act(() => emitFinished(sealed));
     expect(await screen.findByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reintentar pendientes" })).toBeNull();
+  });
+});
+
+describe("BatchView: vistas Lista y Miniaturas (spec §5.15)", () => {
+  const onSettings = vi.fn();
+  function ViewHarness({ view = "list" }: { view?: Settings["view"] }) {
+    const [s, setS] = useState<Settings>({ ...settings, view });
+    const batch = useBatch(s);
+    return <BatchView batch={batch} settings={s} onSettings={(n) => (onSettings(n), setS(n))} />;
+  }
+  const three = async (view: Settings["view"] = "list") => {
+    render(<ViewHarness view={view} />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf");
+    await screen.findByText("c.pdf");
+  };
+  const radio = (name: string) => screen.getByRole("radio", { name });
+
+  it("sin documentos no hay conmutador; con documentos aparece junto a la selección, con «Lista» activa", async () => {
+    render(<ViewHarness />);
+    expect(screen.queryByRole("radiogroup", { name: "Vista" })).toBeNull();
+    await drop("C:/in/a.pdf");
+    await screen.findByText("a.pdf");
+    expect(screen.getByRole("radiogroup", { name: "Vista" })).toBeTruthy();
+    expect(radio("Lista").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Miniaturas").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("«Miniaturas» cambia a la rejilla sobre los mismos datos y guarda la preferencia en los ajustes", async () => {
+    await three();
+    expect(screen.getByRole("list", { name: "Documentos por lote" })).toBeTruthy();
+    await userEvent.click(radio("Miniaturas"));
+    expect(onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ view: "thumbs" }));
+    expect(screen.queryByRole("list", { name: "Documentos por lote" })).toBeNull();
+    expect(screen.getByTestId("lot-grid")).toBeTruthy();
+    for (const n of ["a.pdf", "b.pdf", "c.pdf"]) expect(screen.getByText(n)).toBeTruthy();
+    expect(radio("Miniaturas").getAttribute("aria-checked")).toBe("true");
+    await userEvent.click(radio("Lista"));
+    expect(onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ view: "list" }));
+    expect(screen.getByRole("list", { name: "Documentos por lote" })).toBeTruthy();
+  });
+
+  it("pulsar la vista ya activa no hace nada (no se queda sin vista)", async () => {
+    await three();
+    onSettings.mockClear();
+    await userEvent.click(radio("Lista"));
+    expect(onSettings).not.toHaveBeenCalled();
+    expect(radio("Lista").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("arranca en la vista guardada", async () => {
+    await three("thumbs");
+    expect(screen.getByTestId("lot-grid")).toBeTruthy();
+    expect(radio("Miniaturas").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("la selección y las acciones son las mismas en las dos vistas", async () => {
+    await three("thumbs");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Seleccionar a.pdf" }));
+    expect(screen.getByText("1 seleccionado")).toBeTruthy();
+    await userEvent.click(radio("Lista"));
+    expect(screen.getByRole("checkbox", { name: "Seleccionar a.pdf" }).getAttribute("aria-checked")).toBe("true");
+    await userEvent.click(radio("Miniaturas"));
+    vi.mocked(api.revealPath).mockResolvedValue(undefined);
+    await userEvent.click(screen.getByRole("button", { name: "Abrir ubicación de b.pdf" }));
+    expect(api.revealPath).toHaveBeenCalledWith("C:/in/b.pdf");
+    await userEvent.click(screen.getByRole("button", { name: "Quitar seleccionados" }));
+    await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Quitar b.pdf" }));
+    await waitFor(() => expect(screen.queryByText("b.pdf")).toBeNull());
+  });
+
+  it("la miniatura ampliada se abre con clic, Esc la cierra y el foco vuelve a su botón", async () => {
+    await three();
+    const trigger = screen.getByRole("button", { name: "Ampliar miniatura de b.pdf" });
+    await userEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "b.pdf" });
+    expect(await within(dialog).findByRole("img", { name: "Página 1 de b.pdf" })).toBeTruthy();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(await screen.findByRole("dialog", { name: "c.pdf" })).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ampliar miniatura de c.pdf" })));
+  });
+
+  it("«Detalles» de una tarjeta abre la ampliada con el panel de metadatos", async () => {
+    mocked.documentDetails.mockResolvedValue({
+      pages: 10, pageWidthPt: 595, pageHeightPt: 842, pageFormat: "A4", pdfVersion: "1.7", encrypted: false, encryption: null, locked: false, problem: null, size: 100, modified: 1_700_000_000,
+    });
+    await three("thumbs");
+    await userEvent.click(screen.getByRole("button", { name: "Detalles de a.pdf" }));
+    const panel = await screen.findByRole("region", { name: "Detalles de a.pdf" });
+    expect(await within(panel).findByText("595 × 842 pt (A4)")).toBeTruthy();
+    expect(within(panel).getByText("1.7")).toBeTruthy();
+    expect(mocked.documentDetails).toHaveBeenCalledWith("C:/in/a.pdf", undefined);
+  });
+
+  it("las miniaturas se piden por documento visible y un cifrado desbloqueado la pide con su contraseña", async () => {
+    mocked.analyzePdfs.mockImplementation(async (paths, pw) =>
+      paths.map((p) => {
+        const name = p.split("/").pop()!;
+        if (name === "c.pdf" && pw[p] !== "clave-x") return { path: p, name, size: 100, pages: null, status: "needsPassword" as const, modified: 0 };
+        return doc(name);
+      }),
+    );
+    mocked.planLots.mockImplementation(async (docs) => ({
+      docs,
+      plan: {
+        lots: [{ n: 1, docs: docs.flatMap((d, i) => (d.status === "ok" ? [i] : [])), pages: 20, estBytes: 100, exceeds: false }],
+        pending: docs.flatMap((d, i) => (d.status === "ok" ? [] : [i])),
+        stats: { lots: 1, pages: 20, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+      },
+    }));
+    render(<ViewHarness view="thumbs" />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf");
+    await screen.findByLabelText("Contraseña de c.pdf");
+    await waitFor(() => expect(mocked.thumbnail).toHaveBeenCalledTimes(2));
+    expect(mocked.thumbnail.mock.calls.map((c) => c[0]).sort()).toEqual(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    await userEvent.type(screen.getByLabelText("Contraseña de c.pdf"), "clave-x");
+    await userEvent.click(screen.getByRole("button", { name: "Probar c.pdf" }));
+    await waitFor(() => expect(mocked.thumbnail).toHaveBeenCalledWith("C:/in/c.pdf", 240, "clave-x"));
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Info } from "lucide-react";
 import type { ReactNode } from "react";
@@ -9,13 +9,16 @@ import { Steps } from "./Steps";
 import { DropZone } from "./DropZone";
 import { PlanChart } from "./PlanChart";
 import { LotList } from "./LotList";
+import { LotGrid } from "./LotGrid";
+import { DocPreview, type PreviewTarget } from "./DocPreview";
+import { ViewToggle } from "./ViewToggle";
 import { CommonPassword } from "./PendingPasswords";
 import { RulesPanel } from "./RulesPanel";
 import { RunPanel } from "./RunPanel";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { canStart } from "./lots";
+import { buildRows, canStart } from "./lots";
 import { lotsLabel, pendingLabel, selectedLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
 import type { Settings } from "./types";
@@ -103,6 +106,11 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
       return n;
     });
   const allSelected = docs.length > 0 && selected.size === docs.length;
+  // Miniatura ampliada y panel de detalle (spec §5.15): se recorren los documentos en el orden en que se ven.
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const previewDocs = useMemo(() => (plan ? buildRows(docs, plan).flatMap((r) => (r.kind === "doc" || r.kind === "pending" ? [r.doc] : [])) : []), [docs, plan]);
+  const openPreview = useCallback((path: string, details: boolean) => setPreview({ path, details }), []);
+  const passwordFor = useCallback((path: string) => batch.passwords[path], [batch.passwords]);
   const reveal = async (path: string) => {
     setListError(null);
     try {
@@ -110,6 +118,20 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
     } catch (e) {
       setListError(`No se pudo abrir la ubicación: ${describeError(e)}`);
     }
+  };
+
+  const listProps = {
+    docs,
+    plan: plan!,
+    maxPages: settings.maxPages,
+    onRemove: batch.removePath,
+    duplicates: batch.duplicates,
+    onTryPassword: batch.tryPassword,
+    selected,
+    onToggle: toggle,
+    onReveal: reveal,
+    onPreview: openPreview,
+    passwordFor,
   };
 
   const start = () => {
@@ -224,7 +246,8 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
                       {selected.size > 0 ? selectedLabel(selected.size) : "Seleccionar todo"}
                     </span>
                   </label>
-                  <div className="ml-auto flex items-center gap-2">
+                  <div className="ml-auto flex flex-wrap items-center gap-2">
+                    <ViewToggle value={settings.view} onChange={(view) => onSettings({ ...settings, view })} />
                     {selected.size > 0 && (
                       <Button
                         type="button"
@@ -250,17 +273,8 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
                     {listError}
                   </p>
                 )}
-                <LotList
-                  docs={docs}
-                  plan={plan}
-                  maxPages={settings.maxPages}
-                  onRemove={batch.removePath}
-                  duplicates={batch.duplicates}
-                  onTryPassword={batch.tryPassword}
-                  selected={selected}
-                  onToggle={toggle}
-                  onReveal={reveal}
-                />
+                {settings.view === "thumbs" ? <LotGrid {...listProps} /> : <LotList {...listProps} />}
+                <DocPreview docs={previewDocs} target={preview} onTarget={setPreview} onClose={() => setPreview(null)} passwordFor={passwordFor} />
               </>
       )}
       </div>

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, ORIGINALS_MODES, type Settings } from "./types";
+import { DEFAULT_SETTINGS, ORIGINALS_MODES, VIEW_MODES, type Settings } from "./types";
 
 /** El plan necesita al menos un límite; sin ninguno `plan_lots` rechaza todo. */
 export const hasLimit = (s: Pick<Settings, "maxPages" | "maxBytes">): boolean => s.maxPages != null || s.maxBytes != null;
@@ -14,6 +14,8 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     originals: ORIGINALS_MODES.includes(merged.originals) ? merged.originals : DEFAULT_SETTINGS.originals,
     originalsDir: typeof merged.originalsDir === "string" ? merged.originalsDir : DEFAULT_SETTINGS.originalsDir,
     bookmarks: typeof merged.bookmarks === "boolean" ? merged.bookmarks : DEFAULT_SETTINGS.bookmarks,
+    // Una vista desconocida vuelve a la lista.
+    view: VIEW_MODES.includes(merged.view) ? merged.view : DEFAULT_SETTINGS.view,
     // Lo opcional solo se activa con un booleano verdadero: cualquier otro valor guardado queda apagado.
     summary: merged.summary === true,
     lotMetadata: merged.lotMetadata === true,

@@ -32,3 +32,16 @@ export function formatDuration(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** Fecha y hora locales en español a partir de segundos Unix; «—» si no se conoce (0). */
+export function formatDate(seconds: number): string {
+  if (!seconds) return "—";
+  return new Date(seconds * 1000).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** «595 × 842 pt (A4)»: tamaño de página en puntos con su formato si se reconoció. */
+export function formatPageSize(widthPt: number | null, heightPt: number | null, format: string | null): string {
+  if (widthPt == null || heightPt == null) return "—";
+  const size = `${Math.round(widthPt)} × ${Math.round(heightPt)} pt`;
+  return format ? `${size} (${format})` : size;
+}

@@ -1,0 +1,64 @@
+import { useRef } from "react";
+import { FileText, FileX, Lock } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { THUMB_WIDTH, useInView, useThumb, type ThumbState, type ThumbVariant } from "./thumbs";
+import type { DocInfo } from "./types";
+
+const BOX: Record<ThumbVariant, string> = {
+  // Fila de la lista: 32×44, como la hoja pequeña del diseño.
+  row: "h-11 w-8 shrink-0 rounded-[4px]",
+  // Tarjeta de la rejilla: rellena la hoja que le da la tarjeta.
+  card: "size-full rounded-lg",
+  // Ampliada: la página entera, sin recortar.
+  zoom: "min-h-40 min-w-40 max-w-full rounded-md",
+};
+
+const ICON: Record<ThumbVariant, string> = { row: "size-4", card: "size-8", zoom: "size-12" };
+
+function ThumbContent({ state, variant, alt }: { state: ThumbState; variant: ThumbVariant; alt: string }) {
+  const icon = ICON[variant];
+  switch (state.kind) {
+    case "ready":
+      return (
+        <img
+          src={state.url}
+          alt={alt}
+          draggable={false}
+          decoding="async"
+          className={cn(variant === "zoom" ? "max-h-[62vh] w-auto max-w-full object-contain" : "size-full object-cover object-top")}
+        />
+      );
+    case "loading":
+      return <Skeleton className={cn("size-full rounded-none motion-reduce:animate-none", variant === "zoom" && "h-[56vh] w-[40vh] max-w-full")} />;
+    case "locked":
+      return <Lock role="img" aria-label="Protegido: sin miniatura hasta desbloquear" className={cn("text-warn", icon)} />;
+    case "error":
+    case "unavailable":
+      return <FileX role="img" aria-label="Sin miniatura" className={icon} />;
+    default:
+      return <FileText aria-hidden className={cn("text-faint", icon)} />;
+  }
+}
+
+/**
+ * Miniatura de la primera página de un documento (spec §5.15). Pide la imagen solo cuando está cerca de la
+ * zona visible; mientras carga muestra un esqueleto; si falla, un icono de documento (nunca rompe la lista).
+ * Un protegido sin desbloquear muestra un candado y no pide nada: su miniatura llega al desbloquearlo.
+ */
+export function DocThumb({ doc, variant, password, alt = "" }: { doc: DocInfo; variant: ThumbVariant; password?: string; alt?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const visible = useInView(box, variant === "zoom");
+  const state = useThumb(doc, THUMB_WIDTH[variant], password, visible);
+  return (
+    <div
+      ref={box}
+      data-testid={`thumb-${doc.name}`}
+      data-state={state.kind}
+      title={state.kind === "error" ? `No se pudo generar la miniatura: ${state.message}` : undefined}
+      className={cn("relative flex items-center justify-center overflow-hidden border border-border bg-white text-muted-foreground", BOX[variant])}
+    >
+      <ThumbContent state={state} variant={variant} alt={alt} />
+    </div>
+  );
+}

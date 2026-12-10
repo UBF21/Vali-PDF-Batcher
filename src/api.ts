@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AnalyzeProgress, DocInfo, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
+import type { AnalyzeProgress, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
 
 export const api = {
   expandPaths: (paths: string[]) => invoke<string[]>("expand_paths", { paths }),
@@ -19,6 +19,10 @@ export const api = {
   openPath: (path: string) => invoke<void>("open_path", { path }),
   /** Abre el Explorador en la carpeta del archivo, con el archivo seleccionado. */
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  /** PNG de la primera página (bytes crudos). La contraseña solo se envía para PDFs que el usuario ya desbloqueó. */
+  thumbnail: (path: string, width: number, password?: string) => invoke<ArrayBuffer>("thumbnail", { path, width, password: password ?? null }),
+  /** Metadatos del panel de detalle: páginas, tamaño de página, versión, cifrado, peso y fecha. */
+  documentDetails: (path: string, password?: string) => invoke<DocumentDetails>("document_details", { path, password: password ?? null }),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
   saveStore: (name: string, data: unknown) => invoke<void>("save_store", { name, data }),
 };

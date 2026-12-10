@@ -1,5 +1,6 @@
-use super::{EngineError, Inspected, PdfReader, Secret};
+use super::{EngineError, Inspected, PageInfo, PdfReader, Rendered, Secret};
 use pdfium_render::prelude::*;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
@@ -14,7 +15,11 @@ type Reply = Sender<Result<Inspected, EngineError>>;
 /// Marcadores de primer nivel de un PDF: título y página de destino (desde 1; 0 si no apunta a una página).
 pub type Outline = Vec<(String, u32)>;
 
+/// Trabajo arbitrario para el hilo de PDFium (dibujar, leer detalles…): se ejecuta allí y contesta por su propio canal.
+type Task = Box<dyn FnOnce(&Pdfium) + Send>;
+
 enum Msg {
+    Run(Task),
     Inspect(Job),
     Bookmarks { path: PathBuf, reply: Sender<Result<Outline, EngineError>> },
 }
@@ -64,6 +69,10 @@ impl PdfiumReader {
                 let _ = ready_tx.send(Ok(()));
                 for msg in rx {
                     let job = match msg {
+                        Msg::Run(task) => {
+                            task(&pdfium);
+                            continue;
+                        }
                         Msg::Inspect(job) => job,
                         Msg::Bookmarks { path, reply } => {
                             let result = pdfium.load_pdf_from_file(&path, None).map_err(map_err).map(|doc| {
@@ -98,7 +107,78 @@ impl PdfiumReader {
     }
 }
 
+impl PdfiumReader {
+    /// Ejecuta `work` en el hilo de PDFium y espera el resultado con el plazo del lector. Un pánico dentro del trabajo
+    /// se convierte en error: no debe matar el hilo (y con él todo el motor).
+    fn run<T: Send + 'static>(&self, work: impl FnOnce(&Pdfium) -> Result<T, EngineError> + Send + 'static) -> Result<T, EngineError> {
+        let (reply, rx) = channel();
+        let task: Task = Box::new(move |pdfium| {
+            let result = catch_unwind(AssertUnwindSafe(|| work(pdfium))).unwrap_or_else(|_| Err(EngineError::Corrupt("PDFium falló al procesarlo".into())));
+            let _ = reply.send(result);
+        });
+        self.tx
+            .lock()
+            .map_err(|_| EngineError::Io("lector bloqueado".into()))?
+            .send(Msg::Run(task))
+            .map_err(|_| EngineError::Io("el hilo de PDFium terminó".into()))?;
+        rx.recv_timeout(self.timeout)
+            .map_err(|_| EngineError::Io("PDFium no respondió a tiempo".into()))?
+    }
+}
+
+/// «1.7» a partir de la versión que declara el archivo.
+fn version_text(v: PdfDocumentVersion) -> Option<String> {
+    let n = match v {
+        PdfDocumentVersion::Unset => return None,
+        PdfDocumentVersion::Pdf1_0 => 10,
+        PdfDocumentVersion::Pdf1_1 => 11,
+        PdfDocumentVersion::Pdf1_2 => 12,
+        PdfDocumentVersion::Pdf1_3 => 13,
+        PdfDocumentVersion::Pdf1_4 => 14,
+        PdfDocumentVersion::Pdf1_5 => 15,
+        PdfDocumentVersion::Pdf1_6 => 16,
+        PdfDocumentVersion::Pdf1_7 => 17,
+        PdfDocumentVersion::Pdf2_0 => 20,
+        PdfDocumentVersion::Other(n) => n,
+    };
+    Some(format!("{}.{}", n / 10, n % 10))
+}
+
+fn render_first_page(pdfium: &Pdfium, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
+    use image::{codecs::png::{CompressionType, FilterType, PngEncoder}, ExtendedColorType, ImageEncoder};
+    let doc = pdfium.load_pdf_from_file(path, password).map_err(map_err)?;
+    let page = doc.pages().first().map_err(|_| EngineError::Corrupt("el documento no tiene páginas".into()))?;
+    let target = i32::try_from(width).map_err(|_| EngineError::Io("ancho de miniatura inválido".into()))?;
+    let bitmap = page.render_with_config(&PdfRenderConfig::new().set_target_width(target)).map_err(map_err)?;
+    // Sin canal alfa: el fondo ya es blanco y el PNG pesa menos.
+    let rgb = bitmap.as_image().map_err(map_err)?.to_rgb8();
+    let (w, h) = (rgb.width(), rgb.height());
+    let mut png = Vec::new();
+    PngEncoder::new_with_quality(&mut png, CompressionType::Default, FilterType::Adaptive)
+        .write_image(rgb.as_raw(), w, h, ExtendedColorType::Rgb8)
+        .map_err(|e| EngineError::Io(format!("no se pudo codificar la miniatura: {e}")))?;
+    Ok(Rendered { png, width: w, height: h })
+}
+
 impl PdfReader for PdfiumReader {
+    fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
+        let (path, password) = (path.to_path_buf(), password.map(Secret::from));
+        self.run(move |pdfium| render_first_page(pdfium, &path, password.as_ref().map(Secret::expose), width))
+    }
+
+    fn page_info(&self, path: &Path, password: Option<&str>) -> Result<PageInfo, EngineError> {
+        let (path, password) = (path.to_path_buf(), password.map(Secret::from));
+        self.run(move |pdfium| {
+            let doc = pdfium.load_pdf_from_file(&path, password.as_ref().map(Secret::expose)).map_err(map_err)?;
+            let pages = u32::try_from(doc.pages().len()).map_err(|_| EngineError::Corrupt("número de páginas inválido".into()))?;
+            let (width_pt, height_pt) = match doc.pages().first() {
+                Ok(p) => (p.width().value, p.height().value),
+                Err(_) => (0.0, 0.0),
+            };
+            Ok(PageInfo { pages, width_pt, height_pt, version: version_text(doc.version()) })
+        })
+    }
+
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
         let (reply, rx) = channel();
         let job = Job { path: path.to_path_buf(), password: password.map(Secret::from), reply };

@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "limites", "orden", "nombre", "originales", "reporte", "contrasenas", "duplicados", "cancelar", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "limites", "orden", "nombre", "originales", "reporte", "contrasenas", "duplicados", "cancelar", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -51,7 +51,34 @@ describe("DOCS", () => {
 
   it("no describe funciones que aún no existen", () => {
     const text = DOCS.flatMap(allText).join(" ").toLowerCase();
-    for (const banned of ["miniatura", "historial", "perfil"]) expect(text, banned).not.toContain(banned);
+    for (const banned of ["historial", "perfil"]) expect(text, banned).not.toContain(banned);
+  });
+
+  it("la ayuda de vistas explica la lista, las miniaturas, la ampliada, el detalle y los cifrados", () => {
+    const text = allText(topicById("vistas")!).join(" ");
+    for (const must of [
+      "Lista",
+      "Miniaturas",
+      "recuerda",
+      "Ampliar miniatura",
+      "Detalles",
+      "Esc",
+      "tamaño de página",
+      "versión de PDF",
+      "candado",
+      "contraseña",
+      "no se guarda",
+      "500 MB",
+      "Solo se dibujan las miniaturas",
+    ]) {
+      expect(text, must).toContain(must);
+    }
+  });
+
+  it("la ayuda de vistas no promete nada que el motor no haga: el tope de la caché es el del código", () => {
+    const rust = readFileSync(new URL("../src-tauri/src/thumbs.rs", import.meta.url), "utf8");
+    expect(rust).toContain("DEFAULT_LIMIT: u64 = 500 * 1024 * 1024");
+    expect(rust).toContain("Los PDFs cifrados no se cachean en disco");
   });
 
   it("la ayuda de originales explica las tres opciones, la carpeta y las garantías de seguridad", () => {

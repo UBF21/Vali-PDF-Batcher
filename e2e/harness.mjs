@@ -325,3 +325,35 @@ export const rawInvoke = (cmd, args) =>
     (a) => window.__TAURI_INTERNALS__.invoke(a.cmd, a.args).then((v) => ({ ok: v ?? null }), (e) => ({ error: String(e) })),
     { cmd, args },
   );
+
+/**
+ * Cuenta las llamadas a comandos Tauri concretos SIN impedirlas (a diferencia de `interceptCommands`): sustituye `window.fetch`
+ * y deja pasar todo al backend real. Guarda el comando y sus argumentos, pero de la contraseña solo si venía (`hasPassword`):
+ * nunca su valor. Recargar la página lo deshace. Devuelve `{ calls(), reset() }`.
+ */
+export async function trackCommands(commands) {
+  await page.evaluate((cmds) => {
+    const realFetch = window.__realFetchTrack ?? window.fetch.bind(window);
+    window.__realFetchTrack = realFetch;
+    window.__tracked = [];
+    window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      const m = new RegExp("ipc[.]localhost/([^?#]+)").exec(url);
+      if (m && cmds.includes(decodeURIComponent(m[1]))) {
+        let args = {};
+        try {
+          args = JSON.parse(typeof init?.body === "string" ? init.body : "{}") ?? {};
+        } catch {
+          /* cuerpo binario */
+        }
+        const { password, ...rest } = args;
+        window.__tracked.push({ cmd: decodeURIComponent(m[1]), ...rest, hasPassword: !!password });
+      }
+      return realFetch(input, init);
+    };
+  }, commands);
+  return {
+    calls: () => page.evaluate(() => window.__tracked ?? []),
+    reset: () => page.evaluate(() => { window.__tracked = []; }),
+  };
+}

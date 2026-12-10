@@ -432,6 +432,8 @@ export function useBatch(settings: Settings) {
     duplicates,
     analysisFailed,
     ready,
+    /** Contraseñas de sesión de los documentos desbloqueados (solo memoria): para pedir su miniatura. */
+    passwords,
     addPaths,
     removePath,
     removePaths,

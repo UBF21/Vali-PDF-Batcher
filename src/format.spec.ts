@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDuration, formatPages, toCsv } from "./format";
+import { formatBytes, formatDate, formatDuration, formatPages, formatPageSize, toCsv } from "./format";
 
 describe("toCsv", () => {
   it("separa con punto y coma y cierra filas con CRLF", () => {
@@ -51,5 +51,26 @@ describe("formatDuration", () => {
   it("mm:ss", () => {
     expect(formatDuration(0)).toBe("00:00");
     expect(formatDuration(83_000)).toBe("01:23");
+  });
+});
+
+describe("formatDate", () => {
+  it("fecha y hora legibles en español a partir de segundos Unix", () => {
+    const t = formatDate(1_700_000_000);
+    expect(t).toMatch(/2023/);
+    expect(t).toMatch(/\d{1,2}:\d{2}/);
+  });
+  it("sin fecha conocida, un guion", () => {
+    expect(formatDate(0)).toBe("—");
+  });
+});
+
+describe("formatPageSize", () => {
+  it("puntos redondeados con el formato entre paréntesis", () => {
+    expect(formatPageSize(595.3, 841.9, "A4")).toBe("595 × 842 pt (A4)");
+    expect(formatPageSize(200, 200, null)).toBe("200 × 200 pt");
+  });
+  it("sin tamaño, un guion", () => {
+    expect(formatPageSize(null, null, null)).toBe("—");
   });
 });

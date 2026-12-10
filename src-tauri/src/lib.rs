@@ -10,6 +10,7 @@ pub mod order;
 pub mod plan;
 pub mod report;
 pub mod sample;
+pub mod thumbs;
 pub mod scan;
 
 use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader, Secret};
@@ -135,6 +136,44 @@ async fn create_sample_pdfs(engines: State<'_, Engines>) -> Result<sample::Sampl
 struct OrderedPlan {
     docs: Vec<DocInfo>,
     plan: Plan,
+}
+
+/// Miniatura PNG de la primera página (spec §5.15). Va como bytes crudos, no como lista JSON de números.
+/// La contraseña solo la trae el frontend para un PDF que ya desbloqueó: con ella no se usa la caché de disco.
+#[tauri::command]
+async fn thumbnail(
+    engines: State<'_, Engines>,
+    cache: State<'_, Arc<thumbs::ThumbCache>>,
+    path: String,
+    width: u32,
+    password: Option<Secret>,
+) -> Result<tauri::ipc::Response, String> {
+    let reader = engines.get()?.reader;
+    let cache = Arc::clone(&cache);
+    let png = tauri::async_runtime::spawn_blocking(move || {
+        thumbs::thumbnail(reader.as_ref(), &cache, Path::new(&path), width, password.as_ref().map(Secret::expose))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(png))
+}
+
+/// Metadatos del panel de detalle de un documento (spec §5.15).
+#[tauri::command]
+async fn document_details(engines: State<'_, Engines>, path: String, password: Option<Secret>) -> Result<thumbs::DocumentDetails, String> {
+    let reader = engines.get()?.reader;
+    tauri::async_runtime::spawn_blocking(move || thumbs::document_details(reader.as_ref(), Path::new(&path), password.as_ref().map(Secret::expose)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Contadores de la caché de miniaturas (dibujadas, aciertos, archivos y bytes en disco).
+#[tauri::command]
+async fn thumb_stats(cache: State<'_, Arc<thumbs::ThumbCache>>) -> Result<thumbs::CacheStats, String> {
+    let cache = Arc::clone(&cache);
+    tauri::async_runtime::spawn_blocking(move || cache.stats()).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -417,11 +456,14 @@ pub fn run() {
                 eprintln!("motores PDF no disponibles: {e}");
             }
             app.manage(Engines(engines));
+            // Caché de miniaturas (spec §12.6): en la carpeta de datos de la app, con tope de 500 MB.
+            let thumbs_dir = app.path().app_data_dir().map_or_else(|_| std::env::temp_dir().join("vali-thumbs"), |d| d.join("thumbs"));
+            app.manage(Arc::new(thumbs::ThumbCache::new(thumbs_dir, thumbs::DEFAULT_LIMIT)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, cancel_merge, pause_merge, export_text,
-            open_path, reveal_path, check_template, create_sample_pdfs,
+            open_path, reveal_path, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));

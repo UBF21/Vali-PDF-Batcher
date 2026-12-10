@@ -170,3 +170,20 @@ describe("resumen y metadatos del lote (lote B2)", () => {
     expect(applySettingsEdit(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, summary: true, lotMetadata: true })).toMatchObject({ summary: true, lotMetadata: true });
   });
 });
+
+describe("vista de la lista (spec §5.15)", () => {
+  it("por defecto es la lista", () => {
+    expect(DEFAULT_SETTINGS.view).toBe("list");
+    expect(sanitizeSettings(null).view).toBe("list");
+    expect(sanitizeSettings({ maxPages: 10 }).view).toBe("list");
+  });
+  it("recuerda «miniaturas» y «lista»", () => {
+    expect(sanitizeSettings({ view: "thumbs" }).view).toBe("thumbs");
+    expect(sanitizeSettings({ view: "list" }).view).toBe("list");
+  });
+  it("un valor guardado desconocido vuelve a la lista", () => {
+    for (const bad of ["grid", "", null, 3, true, undefined]) {
+      expect(sanitizeSettings({ view: bad } as unknown as Partial<Settings>).view).toBe("list");
+    }
+  });
+});

@@ -39,8 +39,52 @@ pub struct Inspected {
     pub pages: u32,
 }
 
+/// Primera página de un PDF dibujada como imagen PNG (spec §5.15).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rendered {
+    pub png: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Lo que PDFium sabe del documento y de su primera página, para el panel de detalle.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageInfo {
+    pub pages: u32,
+    /// Tamaño de la primera página en puntos (1 pt = 1/72 pulgada), ya con su rotación.
+    pub width_pt: f32,
+    pub height_pt: f32,
+    /// Versión declarada del PDF («1.7»); `None` si el archivo no la indica.
+    pub version: Option<String>,
+}
+
+/// Cifrado del archivo según qpdf.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EncryptionInfo {
+    /// Algoritmo legible («AES-256», «AES-128», «RC4 de 128 bits», «RC4 de 40 bits»); `None` si qpdf no lo da.
+    pub label: Option<String>,
+}
+
 pub trait PdfReader: Send + Sync {
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError>;
+
+    /// Dibuja la primera página con `width` píxeles de ancho. Los dobles de prueba sin motor no lo soportan.
+    fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
+        let _ = (path, password, width);
+        Err(EngineError::Io("este lector no dibuja páginas".into()))
+    }
+
+    /// Páginas, tamaño de la primera página y versión del PDF.
+    fn page_info(&self, path: &Path, password: Option<&str>) -> Result<PageInfo, EngineError> {
+        let _ = (path, password);
+        Err(EngineError::Io("este lector no da detalles".into()))
+    }
+
+    /// `Some` si el archivo está cifrado (con o sin contraseña dada); `None` si no lo está o no se pudo saber.
+    fn encryption(&self, path: &Path, password: Option<&str>) -> Option<EncryptionInfo> {
+        let _ = (path, password);
+        None
+    }
 
     /// El documento abre pero tiene restricciones de permisos (copiar, imprimir, modificar).
     fn is_restricted(&self, _path: &Path) -> bool {
@@ -55,6 +99,18 @@ impl<T: PdfReader + ?Sized> PdfReader for &T {
 
     fn is_restricted(&self, path: &Path) -> bool {
         (**self).is_restricted(path)
+    }
+
+    fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
+        (**self).render_first_page(path, password, width)
+    }
+
+    fn page_info(&self, path: &Path, password: Option<&str>) -> Result<PageInfo, EngineError> {
+        (**self).page_info(path, password)
+    }
+
+    fn encryption(&self, path: &Path, password: Option<&str>) -> Option<EncryptionInfo> {
+        (**self).encryption(path, password)
     }
 }
 

@@ -1,4 +1,4 @@
-import { ArrowDownUp, CopyCheck, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, LifeBuoy, Lightbulb, Lock, PauseCircle } from "lucide-react";
+import { ArrowDownUp, CopyCheck, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, LayoutGrid, LifeBuoy, Lightbulb, Lock, PauseCircle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface DocItem {
@@ -57,6 +57,24 @@ export const DOCS: DocTopic[] = [
       { title: "Abrir ubicación", text: "El icono de carpeta de cada fila abre el Explorador de Windows con ese PDF seleccionado. Es útil para comprobar de dónde viene un documento o revisar uno dañado." },
       { title: "Pendientes arriba", text: "Los documentos que no se pueden unir (protegidos, dañados, sin páginas) aparecen en el grupo «Pendientes», encima de los lotes, para que los veas antes de unir." },
       { title: "Si no aparece nada", text: "Aparece el aviso «No se encontraron archivos PDF en lo que seleccionaste.» cuando lo elegido no contiene ninguno." },
+    ],
+  },
+  {
+    id: "vistas",
+    title: "Vistas y miniaturas",
+    icon: LayoutGrid,
+    lead: "La lista de documentos se puede ver como filas o como una rejilla con la primera página de cada PDF. Es solo otra forma de verlos: los lotes, el orden y la unión son los mismos.",
+    points: [
+      { title: "Cambiar de vista", text: "Encima de la lista, junto a «Seleccionar todo», están «Lista» y «Miniaturas». La aplicación recuerda tu elección la próxima vez que la abras." },
+      { title: "Vista Lista", text: "Cada fila lleva una miniatura pequeña de la primera página, a la izquierda del nombre." },
+      { title: "Vista Miniaturas", text: "Una tarjeta por documento, agrupadas por lote bajo la misma línea de corte que en la lista, con los pendientes arriba. Cada tarjeta muestra su orden dentro del lote, sus páginas, su peso y las páginas que ocupa en el lote; las hojas apiladas detrás indican un documento más largo." },
+      { title: "Las mismas acciones", text: "La casilla de selección, «Quitar», «Abrir ubicación», «Detalles» y la contraseña de los protegidos funcionan igual en las dos vistas. En las tarjetas los botones aparecen al pasar el ratón o al enfocarlas con el teclado." },
+      { title: "Carga diferida", text: "Solo se dibujan las miniaturas que estás viendo (y las que están a punto de verse), unas pocas a la vez, así una lista de cientos de PDFs se abre sin esperar. Mientras llega una, se ve un esqueleto; si alguna no se puede dibujar, la fila o la tarjeta muestra un icono de documento y sigue funcionando." },
+      { title: "Ampliar miniatura", text: "Pulsa una miniatura («Ampliar miniatura de…») para ver la primera página en grande. Con las flechas ← y → pasas al documento anterior o al siguiente; con Esc, o con «Cerrar», vuelves a la lista y el foco regresa a la miniatura." },
+      { title: "Detalles", text: "El botón «Detalles» de cada documento, o el de la ampliada, abre un panel con las páginas, el tamaño de página (por ejemplo 595 × 842 pt, A4), la versión de PDF, si está cifrado y con qué algoritmo, el peso, la fecha de modificación y la ubicación. Un documento dañado muestra el motivo en vez de datos." },
+      { title: "Protegidos con contraseña", text: "Un PDF protegido muestra un candado y no tiene miniatura hasta que lo desbloqueas: escribe su contraseña en la lista y la miniatura aparece. La contraseña solo vive en la memoria de esta sesión. Sin contraseña, «Detalles» enseña solo lo que se sabe sin abrir el PDF: peso, fecha y tipo de cifrado." },
+      { title: "Los cifrados no se guardan", text: "La miniatura de un PDF que desbloqueaste no se guarda en el disco: se dibuja de nuevo cada vez, para que nadie pueda verla sin la contraseña." },
+      { title: "Caché de miniaturas", text: "Las miniaturas de los PDFs sin contraseña se guardan en la carpeta de datos de la aplicación (thumbs), hasta 500 MB; al llenarse se descartan las menos usadas. Si un archivo cambia, se vuelve a dibujar." },
     ],
   },
   {

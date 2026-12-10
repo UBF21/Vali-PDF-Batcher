@@ -1,4 +1,4 @@
-use super::{Bookmark, EngineError, Inspected, MergeInput, PdfMerger, PdfReader, Secret};
+use super::{Bookmark, EncryptionInfo, EngineError, Inspected, MergeInput, PageInfo, PdfMerger, PdfReader, Rendered, Secret};
 use serde_json::{json, Value};
 use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
@@ -151,6 +151,42 @@ impl<R: PdfReader> PdfReader for WithRestrictions<R> {
         self.inner.inspect(path, password)
     }
 
+    fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
+        self.inner.render_first_page(path, password, width)
+    }
+
+    fn page_info(&self, path: &Path, password: Option<&str>) -> Result<PageInfo, EngineError> {
+        self.inner.page_info(path, password)
+    }
+
+    fn encryption(&self, path: &Path, password: Option<&str>) -> Option<EncryptionInfo> {
+        if !declares_encryption(path) {
+            return None;
+        }
+        // La contraseña va en un archivo de argumentos (no en la línea de comandos) y se borra al terminar.
+        let mut args = vec!["--show-encryption".to_string()];
+        if let Some(p) = password {
+            args.push(format!("--password={p}"));
+        }
+        args.push(path.to_string_lossy().into_owned());
+        let file = ArgsFile::create(&args);
+        args.iter_mut().for_each(Zeroize::zeroize);
+        let file = file.ok()?;
+        let mut cmd = Command::new(&self.exe);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.args(file.command_line()).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        // Con la contraseña mal puesta qpdf sale con 2 pero igualmente describe el cifrado.
+        if !matches!(out.status.code(), Some(0 | 2 | 3)) || text.contains("not encrypted") {
+            return None;
+        }
+        Some(EncryptionInfo { label: Some(encryption_label(&text)).filter(|l| !l.is_empty()) })
+    }
+
     fn is_restricted(&self, path: &Path) -> bool {
         // Solo se lanza qpdf si el archivo declara un diccionario de cifrado.
         if !declares_encryption(path) {
@@ -167,6 +203,20 @@ impl<R: PdfReader> PdfReader for WithRestrictions<R> {
         };
         let text = String::from_utf8_lossy(&out.stdout);
         matches!(out.status.code(), Some(0 | 3)) && !text.contains("not encrypted") && text.contains("not allowed")
+    }
+}
+
+/// Algoritmo de cifrado a partir de la salida de `qpdf --show-encryption`.
+fn encryption_label(text: &str) -> String {
+    let field = |name: &str| text.lines().find_map(|l| l.trim().strip_prefix(name)).map(|v| v.trim().to_string());
+    let method = field("stream encryption method:");
+    let revision = field("R =").and_then(|r| r.parse::<u32>().ok());
+    match (method.as_deref(), revision) {
+        (Some("AESv3"), _) | (_, Some(5 | 6)) => "AES-256".into(),
+        (Some("AESv2"), _) => "AES-128".into(),
+        (_, Some(2)) => "RC4 de 40 bits".into(),
+        (Some("RC4"), _) | (_, Some(3)) => "RC4 de 128 bits".into(),
+        _ => String::new(),
     }
 }
 

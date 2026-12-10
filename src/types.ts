@@ -6,6 +6,10 @@ export type Conflict = "rename" | "skip" | "overwrite";
 export type OriginalsMode = "keep" | "copy" | "move";
 export const ORIGINALS_MODES: readonly OriginalsMode[] = ["keep", "copy", "move"];
 
+/** Cómo se muestra la lista de documentos: filas o rejilla de miniaturas (spec §5.15). */
+export type ViewMode = "list" | "thumbs";
+export const VIEW_MODES: readonly ViewMode[] = ["list", "thumbs"];
+
 export interface DocInfo {
   path: string;
   name: string;
@@ -181,6 +185,8 @@ export interface Settings {
   lotMetadata: boolean;
   /** Hoja índice al inicio de cada lote. */
   indexSheet: boolean;
+  /** Vista de la lista de documentos: filas o miniaturas. */
+  view: ViewMode;
   /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
   onboarded: boolean;
 }
@@ -202,6 +208,7 @@ export const DEFAULT_SETTINGS: Settings = {
   summary: false,
   lotMetadata: false,
   indexSheet: false,
+  view: "list",
   onboarded: false,
 };
 
@@ -223,4 +230,25 @@ export interface LeftOut {
   path: string;
   name: string;
   status: DocStatus;
+}
+
+/** Metadatos del panel de detalle de un documento (spec §5.15); espejo de `thumbs::DocumentDetails`. */
+export interface DocumentDetails {
+  pages: number | null;
+  /** Tamaño de la primera página en puntos (1/72 de pulgada). */
+  pageWidthPt: number | null;
+  pageHeightPt: number | null;
+  /** Formato reconocido («A4», «Carta»…), con «horizontal» si va apaisada. */
+  pageFormat: string | null;
+  pdfVersion: string | null;
+  encrypted: boolean;
+  /** Algoritmo de cifrado («AES-256»…) si se conoce. */
+  encryption: string | null;
+  /** Cifrado y sin la contraseña correcta: no se pudo leer el contenido. */
+  locked: boolean;
+  /** Por qué no se pudo leer (dañado, ilegible). */
+  problem: string | null;
+  size: number;
+  /** Fecha de modificación en segundos Unix. */
+  modified: number;
 }
