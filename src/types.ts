@@ -136,6 +136,8 @@ export interface LotDoc {
 export interface LotResult {
   n: number;
   file: string | null;
+  /** Ruta completa del PDF sellado. */
+  output?: string | null;
   pages: number;
   bytes: number;
   status: LotStatus;

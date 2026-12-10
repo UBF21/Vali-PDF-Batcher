@@ -3,30 +3,67 @@ import { limitsFromText, parseSlack } from "./settings";
 import { Info } from "lucide-react";
 import type { Conflict, Layout, OrderKey, OriginalsMode, Settings } from "./types";
 import { pickFolder } from "./api";
-
-const ORDERS: [OrderKey, string][] = [
-  ["natural", "Natural (doc2 antes que doc10)"],
-  ["name", "Alfabético"],
-  ["modified", "Fecha de modificación"],
-  ["created", "Fecha de creación"],
-  ["size", "Tamaño"],
-  ["pages", "Páginas"],
-];
-
-const ORIGINALS: [OriginalsMode, string][] = [
-  ["keep", "Dejarlos donde están"],
-  ["copy", "Copiarlos a una carpeta"],
-  ["move", "Moverlos a una carpeta"],
-];
+import { CONFLICT_OPTIONS, LAYOUT_OPTIONS, ORDER_OPTIONS, ORIGINALS_OPTIONS } from "./labels";
 
 const LABEL = "grid gap-1 text-xs font-medium text-muted-foreground";
+const FIELD =
+  "h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-50";
 
-export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (n: Settings) => void; disabled: boolean }) {
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...s, [k]: v });
-  // Borradores de texto: permiten vaciar un campo para reescribirlo sin aplicar un estado sin límites.
+/** Selector rápido de perfil (spec §7.5): lo que ofrece, cuál está activo y si las reglas ya no coinciden con él. */
+export interface PanelProfiles {
+  options: { id: string; name: string }[];
+  activeId: string;
+  modified: boolean;
+  onApply: (id: string) => void;
+}
+
+function ProfilePicker({ profiles, disabled }: { profiles: PanelProfiles; disabled: boolean }) {
+  return (
+    <label className={LABEL}>
+      Perfil
+      <select className={FIELD} disabled={disabled} value={profiles.activeId} onChange={(e) => profiles.onApply(e.target.value)}>
+        {profiles.options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.id === profiles.activeId && profiles.modified ? `${o.name} (modificado)` : o.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+interface RulesPanelProps {
+  s: Settings;
+  onChange: (n: Settings) => void;
+  disabled: boolean;
+  profiles?: PanelProfiles;
+}
+
+/**
+ * Textos de los campos de límites y holgura. Parten de los ajustes y vuelven a ellos cuando estos cambian desde fuera
+ * (p. ej. al aplicar un perfil); mientras el usuario escribe algo que aún no cambia los ajustes, no se pisa.
+ */
+function useLimitDrafts(s: Settings) {
   const [pagesText, setPagesText] = useState(s.maxPages?.toString() ?? "");
   const [mbText, setMbText] = useState(s.maxBytes ? String(Math.round(s.maxBytes / 1048576)) : "");
   const [slackText, setSlackText] = useState(String(s.slackPercent));
+  const [seen, setSeen] = useState({ pages: s.maxPages, bytes: s.maxBytes, slack: s.slackPercent });
+  if (seen.pages !== s.maxPages || seen.bytes !== s.maxBytes || seen.slack !== s.slackPercent) {
+    setSeen({ pages: s.maxPages, bytes: s.maxBytes, slack: s.slackPercent });
+    const typed = limitsFromText(pagesText, mbText);
+    if (!typed || typed.maxPages !== s.maxPages || typed.maxBytes !== s.maxBytes) {
+      setPagesText(s.maxPages?.toString() ?? "");
+      setMbText(s.maxBytes ? String(Math.round(s.maxBytes / 1048576)) : "");
+    }
+    if (parseSlack(slackText) !== s.slackPercent) setSlackText(String(s.slackPercent));
+  }
+  return { pagesText, setPagesText, mbText, setMbText, slackText, setSlackText };
+}
+
+export function RulesPanel({ s, onChange, disabled, profiles }: RulesPanelProps) {
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...s, [k]: v });
+  // Borradores de texto: permiten vaciar un campo para reescribirlo sin aplicar un estado sin límites.
+  const { pagesText, setPagesText, mbText, setMbText, slackText, setSlackText } = useLimitDrafts(s);
   const noLimit = limitsFromText(pagesText, mbText) === null;
   const editLimits = (pages: string, mb: string) => {
     setPagesText(pages);
@@ -35,11 +72,11 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
     // Sin ningún límite no se cambia nada: App conserva los últimos límites válidos.
     if (limits) onChange({ ...s, ...limits });
   };
-  const field =
-    "h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-50";
+  const field = FIELD;
   return (
     <aside className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-xs" aria-label="Reglas">
       <h2 className="text-sm font-semibold">Reglas</h2>
+      {profiles && <ProfilePicker profiles={profiles} disabled={disabled} />}
       <label className={LABEL}>
         Máx. páginas por lote
         <input
@@ -113,7 +150,7 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
       <label className={LABEL}>
         Orden
         <select className={field} disabled={disabled} value={s.order} onChange={(e) => set("order", e.target.value as OrderKey)}>
-          {ORDERS.map(([v, l]) => (
+          {ORDER_OPTIONS.map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>
@@ -123,8 +160,11 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
       <label className={LABEL}>
         Salida
         <select className={field} disabled={disabled} value={s.layout} onChange={(e) => set("layout", e.target.value as Layout)}>
-          <option value="flat">Todos en una carpeta</option>
-          <option value="subfolder">Subcarpeta por lote</option>
+          {LAYOUT_OPTIONS.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
         </select>
       </label>
       <label className={LABEL}>
@@ -143,9 +183,11 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
       <label className={LABEL}>
         Si el archivo ya existe
         <select className={field} disabled={disabled} value={s.conflict} onChange={(e) => set("conflict", e.target.value as Conflict)}>
-          <option value="rename">Renombrar con sufijo</option>
-          <option value="skip">Omitir</option>
-          <option value="overwrite">Sobrescribir</option>
+          {CONFLICT_OPTIONS.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
         </select>
       </label>
       <div className={LABEL}>
@@ -165,7 +207,7 @@ export function RulesPanel({ s, onChange, disabled }: { s: Settings; onChange: (
       <label className={LABEL}>
         Qué hacer con los originales
         <select className={field} disabled={disabled} value={s.originals} onChange={(e) => set("originals", e.target.value as OriginalsMode)}>
-          {ORIGINALS.map(([v, l]) => (
+          {ORIGINALS_OPTIONS.map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>

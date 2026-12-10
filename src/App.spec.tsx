@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { api, onAnalyzeProgress, onFinished, onProgress, pickFolder } from "./api";
-import { DEFAULT_SETTINGS, type Settings } from "./types";
+import { rulesOf } from "./profiles";
+import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Settings } from "./types";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 vi.mock("./api", () => ({
@@ -17,6 +19,9 @@ vi.mock("./api", () => ({
     planLots: vi.fn(),
     checkTemplate: vi.fn(),
     findDuplicates: vi.fn(),
+    startMerge: vi.fn(),
+    openPath: vi.fn(),
+    revealPath: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -26,12 +31,22 @@ vi.mock("./api", () => ({
   pickSavePath: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
+// El manejador de «soltar archivos» queda a mano para cargar documentos en las pruebas.
+const dnd = vi.hoisted(() => ({ handler: null as null | ((e: { payload: unknown }) => void) }));
 vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ onDragDropEvent: async () => () => undefined }),
+  getCurrentWebview: () => ({
+    onDragDropEvent: async (cb: (e: { payload: unknown }) => void) => {
+      dnd.handler = cb;
+      return () => undefined;
+    },
+  }),
 }));
 
 const mocked = vi.mocked(api);
-const stored = (s: Partial<Settings>) => mocked.loadStore.mockResolvedValue({ ...DEFAULT_SETTINGS, ...s });
+let emitFinished: (f: Finished) => void;
+/** Ajustes guardados y, si se quiere, el contenido de los almacenes de perfiles e historial. */
+const stored = (s: Partial<Settings>, other: { profiles?: unknown; history?: unknown } = {}) =>
+  mocked.loadStore.mockImplementation(async (name: string) => (name === "settings" ? { ...DEFAULT_SETTINGS, ...s } : name === "profiles" ? (other.profiles ?? null) : (other.history ?? null)) as never);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -48,8 +63,13 @@ beforeEach(() => {
   };
   mocked.saveStore.mockResolvedValue(undefined);
   mocked.checkTemplate.mockResolvedValue(undefined);
+  mocked.startMerge.mockResolvedValue(undefined);
+  mocked.findDuplicates.mockResolvedValue([]);
   vi.mocked(onProgress).mockResolvedValue(() => undefined);
-  vi.mocked(onFinished).mockResolvedValue(() => undefined);
+  vi.mocked(onFinished).mockImplementation(async (cb) => {
+    emitFinished = cb;
+    return () => undefined;
+  });
   vi.mocked(onAnalyzeProgress).mockResolvedValue(() => undefined);
 });
 afterEach(cleanup);
@@ -127,5 +147,134 @@ describe("App", () => {
     expect(state()).toBe("collapsed");
     await user.click(screen.getByRole("button", { name: "Plegar o expandir el menú" }));
     expect(state()).toBe("expanded");
+  });
+});
+
+// --- Perfiles e historial (lote D) --------------------------------------------------------------
+
+const doc = (name: string): DocInfo => ({ path: `C:/in/${name}`, name, size: 100, pages: 10, status: "ok", modified: 1700000000 });
+const planOf = (docs: DocInfo[]): OrderedPlan => ({
+  docs,
+  plan: {
+    lots: [{ n: 1, docs: docs.map((_, i) => i), pages: docs.length * 10, estBytes: 100, exceeds: false }],
+    pending: [],
+    stats: { lots: 1, pages: docs.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+  },
+});
+const profilesRaw = { schemaVersion: 1, activeId: "default", profiles: [{ id: "f", name: "Facturas", rules: rulesOf({ ...DEFAULT_SETTINGS, maxPages: 20, order: "size" }), updatedAt: 1 }] };
+const lastSaved = (name: string) => mocked.saveStore.mock.calls.filter((c) => c[0] === name).at(-1)?.[1] as Record<string, unknown> | undefined;
+const sealed1: Finished = {
+  results: [{ n: 1, file: "C:/out/Lote_001.pdf", pages: 10, bytes: 100, status: "sealed", error: null, docs: [{ name: "a.pdf", path: "C:/in/a.pdf", pages: 10, startPage: 1, endPage: 10, size: 100 }] }],
+  cancelled: false,
+  error: null,
+};
+
+async function loadDocs() {
+  mocked.expandPaths.mockImplementation(async (p) => p);
+  mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => doc(p.split("/").pop()!)));
+  mocked.planLots.mockImplementation(async (docs) => planOf(docs));
+  await screen.findByRole("heading", { name: "Nuevo lote" });
+  await waitFor(() => expect(dnd.handler).not.toBeNull());
+  act(() => dnd.handler!({ payload: { type: "drop", paths: ["C:/in/a.pdf"] } }));
+  await screen.findByRole("button", { name: /^Unir/ });
+  await waitFor(() => expect((screen.getByRole("button", { name: /^Unir/ }) as HTMLButtonElement).disabled).toBe(false));
+}
+const limitField = () => screen.getByRole("textbox", { name: "Máx. páginas por lote" }) as HTMLInputElement;
+
+describe("App: perfiles e historial", () => {
+  it("Ctrl+3 abre Perfiles y Ctrl+4 abre Historial", async () => {
+    stored({ onboarded: true });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Nuevo lote" });
+    await user.keyboard("{Control>}3{/Control}");
+    expect(await screen.findByRole("heading", { level: 1, name: "Perfiles" })).toBeTruthy();
+    await user.keyboard("{Control>}4{/Control}");
+    expect(await screen.findByRole("heading", { level: 1, name: "Historial" })).toBeTruthy();
+    await user.keyboard("{Control>}1{/Control}");
+    expect(await screen.findByRole("heading", { name: "Nuevo lote" })).toBeTruthy();
+  });
+
+  it("crear un perfil desde las reglas actuales lo guarda en el almacén de perfiles", async () => {
+    stored({ onboarded: true, maxPages: 33 });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Nuevo lote" });
+    await user.keyboard("{Control>}3{/Control}");
+    await user.type(await screen.findByRole("textbox", { name: "Nombre del perfil nuevo" }), "Mi perfil");
+    await user.click(screen.getByRole("button", { name: "Crear desde las reglas actuales" }));
+    await waitFor(() => expect(lastSaved("profiles")).toMatchObject({ schemaVersion: 1, profiles: [{ name: "Mi perfil", rules: { maxPages: 33 } }] }));
+  });
+
+  it("aplicar un perfil sin lote cambia las reglas guardadas, conserva el destino y vuelve a Lotes", async () => {
+    stored({ onboarded: true, destination: "C:/mio" }, { profiles: profilesRaw });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Nuevo lote" });
+    await user.keyboard("{Control>}3{/Control}");
+    await user.click(await screen.findByRole("button", { name: /Facturas/ }));
+    await user.click(screen.getByRole("button", { name: "Aplicar al lote" }));
+    expect(await screen.findByRole("heading", { name: "Nuevo lote" })).toBeTruthy();
+    await waitFor(() => expect(lastSaved("settings")).toMatchObject({ maxPages: 20, order: "size", destination: "C:/mio" }));
+    expect(lastSaved("profiles")).toMatchObject({ activeId: "f" });
+  });
+
+  it("con un lote cargado, aplicar un perfil pide confirmación y respeta «Cancelar»", async () => {
+    stored({ onboarded: true, destination: "C:/mio" }, { profiles: profilesRaw });
+    const user = userEvent.setup();
+    renderApp();
+    await loadDocs();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Perfil" }), "f");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Facturas");
+    expect(dialog.textContent).toMatch(/1 documento/);
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(limitField().value).toBe("50");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Perfil" }), "f");
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Aplicar perfil" }));
+    await waitFor(() => expect(limitField().value).toBe("20"));
+  });
+
+  it("al terminar una unión se registra en el historial con su resultado y se ve en Ctrl+4", async () => {
+    stored({ onboarded: true, destination: "C:/out" });
+    const user = userEvent.setup();
+    renderApp();
+    await loadDocs();
+    await user.click(screen.getByRole("button", { name: /^Unir/ }));
+    act(() => emitFinished(sealed1));
+    await waitFor(() =>
+      expect(lastSaved("history")).toMatchObject({ schemaVersion: 1, entries: [{ outcome: "ok", destination: "C:/out", profile: { name: "Predeterminado" }, totals: { lots: 1, pages: 10 } }] }),
+    );
+    expect(JSON.stringify(lastSaved("history"))).not.toContain("a.pdf");
+    await user.keyboard("{Control>}4{/Control}");
+    expect(within(await screen.findByRole("list", { name: "Ejecuciones" })).getByText("Correcta")).toBeTruthy();
+  });
+
+  it("si no se puede guardar el historial la unión sigue mostrando su resultado y solo se avisa", async () => {
+    stored({ onboarded: true, destination: "C:/out" });
+    mocked.saveStore.mockImplementation(async (name) => {
+      if (name === "history") throw "disco lleno";
+    });
+    const user = userEvent.setup();
+    renderApp();
+    await loadDocs();
+    await user.click(screen.getByRole("button", { name: /^Unir/ }));
+    act(() => emitFinished(sealed1));
+    expect(await screen.findByText("Todo unido correctamente")).toBeTruthy();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  });
+
+  it("datos dañados en los almacenes no impiden abrir la app ni las vistas", async () => {
+    mocked.loadStore.mockImplementation(async (name: string) => {
+      if (name === "settings") return { ...DEFAULT_SETTINGS, onboarded: true } as never;
+      throw "dañado";
+    });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Nuevo lote" });
+    await user.keyboard("{Control>}3{/Control}");
+    expect((await screen.findByRole("status")).textContent).toMatch(/dañado/);
+    await user.keyboard("{Control>}4{/Control}");
+    expect(await screen.findByText(/Todavía no hay uniones registradas/)).toBeTruthy();
   });
 });

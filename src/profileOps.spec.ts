@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { activateProfile, createProfile, duplicateProfile, removeProfile, renameProfile, replaceRules } from "./profileOps";
+import { DEFAULT_PROFILE_ID, defaultRules, rulesOf, type ProfilesData } from "./profiles";
+import { DEFAULT_SETTINGS } from "./types";
+
+const rules = rulesOf({ ...DEFAULT_SETTINGS, maxPages: 7 });
+const base: ProfilesData = { profiles: [{ id: "a", name: "A", rules: defaultRules(), updatedAt: 1 }], activeId: DEFAULT_PROFILE_ID };
+
+describe("operaciones sobre perfiles", () => {
+  it("crear añade y activa; un nombre inválido devuelve los mismos datos y el motivo", () => {
+    const r = createProfile(base, "  Nuevo ", rules);
+    expect(r.error).toBeNull();
+    expect(r.data.profiles.at(-1)).toMatchObject({ name: "Nuevo", rules });
+    expect(r.data.activeId).toBe(r.data.profiles.at(-1)!.id);
+    const bad = createProfile(base, "a", rules);
+    expect(bad.data).toBe(base);
+    expect(bad.error).toMatch(/ya existe/i);
+  });
+
+  it("renombrar rechaza el predeterminado y los duplicados", () => {
+    expect(renameProfile(base, DEFAULT_PROFILE_ID, "X").error).toMatch(/no se puede/i);
+    expect(renameProfile(base, "a", "Predeterminado").error).toMatch(/ya existe/i);
+    expect(renameProfile(base, "a", "B").data.profiles[0].name).toBe("B");
+  });
+
+  it("duplicar activa la copia; un id desconocido no cambia nada", () => {
+    const d = duplicateProfile(base, "a");
+    expect(d.profiles.map((p) => p.name)).toEqual(["A", "A (copia)"]);
+    expect(d.activeId).toBe(d.profiles[1].id);
+    expect(duplicateProfile(base, "zzz")).toBe(base);
+  });
+
+  it("borrar y reemplazar reglas ignoran el predeterminado y ids desconocidos", () => {
+    expect(removeProfile(base, DEFAULT_PROFILE_ID)).toBe(base);
+    expect(removeProfile(base, "zzz")).toBe(base);
+    expect(replaceRules(base, DEFAULT_PROFILE_ID, rules)).toBe(base);
+    expect(replaceRules(base, "a", rules).profiles[0].rules).toEqual(rules);
+  });
+
+  it("activar solo cambia si el perfil existe y es otro", () => {
+    expect(activateProfile(base, "a").activeId).toBe("a");
+    expect(activateProfile(base, "zzz")).toBe(base);
+    expect(activateProfile(base, DEFAULT_PROFILE_ID)).toBe(base);
+  });
+});

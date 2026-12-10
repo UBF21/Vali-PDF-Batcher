@@ -27,6 +27,18 @@ export function useTemplateCheck(template: string, overwrite: boolean): string |
   return result?.key === key ? result.error : null;
 }
 
+/** Avisa al historial de la unión que acaba de terminar; lo que falle aquí no afecta a la unión. */
+function reportRun(f: Finished, runRef: { current: { startedAt: number; settings: Settings; leftOut: LeftOut[] } | null }, cb?: (f: Finished, run: RunInfo) => void) {
+  const run = runRef.current;
+  runRef.current = null;
+  if (!cb || !run) return;
+  try {
+    cb(f, { ...run, durationMs: Math.max(0, Date.now() - run.startedAt) });
+  } catch {
+    // El registro es accesorio: no debe tumbar el resultado de la unión.
+  }
+}
+
 export type Phase = "idle" | "running" | "finished";
 interface Analysis {
   paths: string[];
@@ -41,7 +53,16 @@ interface Planned {
 }
 export type Batch = ReturnType<typeof useBatch>;
 
-export function useBatch(settings: Settings) {
+/** Lo que se sabe de una unión al terminar: cuándo empezó, cuánto tardó, con qué reglas y qué pendientes quedaron fuera. */
+export interface RunInfo {
+  startedAt: number;
+  durationMs: number;
+  settings: Settings;
+  leftOut: LeftOut[];
+}
+
+/** `onRunFinished` se llama una vez por unión terminada (también con avisos, fallo o cancelación); un fallo suyo nunca rompe la unión. */
+export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: RunInfo) => void) {
   const [paths, setPaths] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [planned, setPlanned] = useState<Planned | null>(null);
@@ -61,6 +82,10 @@ export function useBatch(settings: Settings) {
   // Contraseñas aceptadas (ruta → contraseña). SOLO en memoria de la sesión (§6.5): nunca a ajustes, store, historial ni reporte.
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const runningRef = useRef(false);
+  // Datos de la unión en curso y callback vigente: el listener de eventos se registra una sola vez.
+  const runRef = useRef<{ startedAt: number; settings: Settings; leftOut: LeftOut[] } | null>(null);
+  const onRunRef = useRef(onRunFinished);
+  onRunRef.current = onRunFinished;
   // Documentos ya analizados por ruta: quitar un archivo no obliga a reanalizar los demás.
   const docCache = useRef(new Map<string, DocInfo>());
   // Grupos de duplicados por conjunto de rutas: no se repite la llamada si la lista no cambió.
@@ -214,6 +239,7 @@ export function useBatch(settings: Settings) {
       onFinished((f) => {
         if (cancelled) return;
         runningRef.current = false;
+        reportRun(f, runRef, onRunRef.current);
         setFinished(f);
         if (f.error) setError(f.error);
         setPhase("finished");
@@ -357,7 +383,9 @@ export function useBatch(settings: Settings) {
     if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
     const o = ordered;
     runningRef.current = true;
-    setLeftOut(o.plan.pending.map((i) => ({ path: o.docs[i].path, name: o.docs[i].name, status: o.docs[i].status })));
+    const left = o.plan.pending.map((i) => ({ path: o.docs[i].path, name: o.docs[i].name, status: o.docs[i].status }));
+    runRef.current = { startedAt: Date.now(), settings, leftOut: left };
+    setLeftOut(left);
     setError(null);
     setProgress(null);
     setFinished(null);

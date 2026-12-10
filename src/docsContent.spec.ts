@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "limites", "orden", "nombre", "originales", "reporte", "contrasenas", "duplicados", "cancelar", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "cancelar", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -49,9 +49,11 @@ describe("DOCS", () => {
     for (const v of VARIABLES) expect(text, v).toContain(`{${v}`);
   });
 
-  it("no describe funciones que aún no existen", () => {
+  it("documenta los perfiles y el historial, que ya existen", () => {
     const text = DOCS.flatMap(allText).join(" ").toLowerCase();
-    for (const banned of ["historial", "perfil"]) expect(text, banned).not.toContain(banned);
+    for (const required of ["historial", "perfil"]) expect(text, required).toContain(required);
+    expect(topicById("perfiles")?.title).toBe("Perfiles de reglas");
+    expect(topicById("historial")?.title).toBe("Historial");
   });
 
   it("la ayuda de vistas explica la lista, las miniaturas, la ampliada, el detalle y los cifrados", () => {
@@ -166,5 +168,56 @@ describe("tema «Reporte y marcadores» (lote B2)", () => {
   });
   it("ya no dice que los marcadores de origen se pierden", () => {
     expect(text()).not.toContain("no se conservan en el lote");
+  });
+});
+
+describe("temas de perfiles e historial (lote D)", () => {
+  const text = (id: string) => allText(topicById(id)!).join(" ");
+
+  it("los atajos Ctrl+3 y Ctrl+4 están en Primeros pasos y coinciden con navigation.ts", () => {
+    const keys = topicById("empezar")!.shortcuts!;
+    expect(keys).toContainEqual(["Ctrl + 3", "Ir a Perfiles"]);
+    expect(keys).toContainEqual(["Ctrl + 4", "Ir a Historial"]);
+    const nav = readFileSync(new URL("./navigation.ts", import.meta.url), "utf8");
+    expect(nav).toContain('["batch", "docs", "profiles", "history"]');
+  });
+
+  it("perfiles: qué guardan, qué no, el predeterminado, crear, aplicar con confirmación, activo/modificado y dónde viven", () => {
+    for (const must of [
+      "Predeterminado", "Crear desde las reglas actuales", "Aplicar al lote", "Perfil", "modificado", "Renombrar", "Duplicar", "Eliminar",
+      "Actualizar con las reglas actuales", "confirmación", "contraseñas", "dañado", "versión más nueva", "Ctrl + 3", "60 caracteres",
+    ]) {
+      expect(text("perfiles"), must).toContain(must);
+    }
+    // Lo que nunca se guarda en un perfil.
+    expect(text("perfiles")).toMatch(/no guarda[^.]*contraseñas/i);
+    expect(text("perfiles")).toMatch(/Guardar en/);
+  });
+
+  it("perfiles: lo que dice que guarda es lo que guarda el código", () => {
+    const ts = readFileSync(new URL("./profiles.ts", import.meta.url), "utf8");
+    expect(ts).toContain("export const MAX_NAME = 60");
+    const keys = ts.split("RULE_KEYS = [")[1].split("] as const")[0];
+    for (const key of ["maxPages", "maxBytes", "slackPercent", "order", "layout", "template", "conflict", "originals", "bookmarks", "indexSheet", "lotMetadata", "summary", "checkDuplicates"]) {
+      expect(keys, key).toContain(`"${key}"`);
+    }
+    for (const key of ["destination", "view", "onboarded"]) expect(keys, key).not.toContain(key);
+  });
+
+  it("historial: qué registra, resultados, acciones, límite y garantías", () => {
+    for (const must of [
+      "Correcta", "Con avisos", "Fallida", "Cancelada", "Abrir carpeta de destino", "Abrir ubicación", "Ver reporte", "Borrar esta ejecución",
+      "Vaciar historial", "200", "más antiguas", "contraseñas", "Ctrl + 4", "dañado", "duración", "pendientes",
+    ]) {
+      expect(text("historial"), must).toContain(must);
+    }
+    expect(text("historial")).toMatch(/también.*(avisos|cancel)/i);
+  });
+
+  it("historial: el límite por defecto y las opciones que dice la ayuda son los del código", () => {
+    const ts = readFileSync(new URL("./history.ts", import.meta.url), "utf8");
+    expect(ts).toContain("DEFAULT_HISTORY_LIMIT = 200");
+    expect(ts).toContain("[50, 100, 200, 500, 1000]");
+    expect(text("historial")).toContain("50, 100, 200, 500 o 1000");
   });
 });

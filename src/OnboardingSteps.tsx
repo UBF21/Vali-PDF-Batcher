@@ -128,7 +128,9 @@ export function StartStep({ destination, onPickDestination, onFinish }: StepProp
         </div>
       </div>
       <SampleCard onFinish={onFinish} />
-      <p className="text-xs text-muted-foreground">La sección «Ayuda» del menú explica cada función cuando la necesites.</p>
+      <p className="text-xs text-muted-foreground">
+        Guarda tus reglas en «Perfiles» (Ctrl + 3) y reabre tus uniones en «Historial» (Ctrl + 4). La sección «Ayuda» del menú explica cada función cuando la necesites.
+      </p>
     </div>
   );
 }

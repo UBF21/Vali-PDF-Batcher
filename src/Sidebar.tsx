@@ -1,4 +1,4 @@
-import { BookOpen, FolderInput, Merge } from "lucide-react";
+import { BookOpen, FolderInput, History, Merge, Tags } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -12,7 +12,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-export type View = "batch" | "docs";
+export type View = "batch" | "docs" | "profiles" | "history";
 
 interface Props {
   view: View;
@@ -20,10 +20,12 @@ interface Props {
   running: boolean;
 }
 
-/** Secciones en el mismo orden que Ctrl+1, Ctrl+2 (ver navigation.ts). */
+/** Secciones en el mismo orden que Ctrl+1 a Ctrl+4 (ver navigation.ts). */
 const ITEMS: { id: View; label: string; icon: typeof FolderInput; keys: string }[] = [
   { id: "batch", label: "Lotes", icon: FolderInput, keys: "Ctrl 1" },
   { id: "docs", label: "Ayuda", icon: BookOpen, keys: "Ctrl 2" },
+  { id: "profiles", label: "Perfiles", icon: Tags, keys: "Ctrl 3" },
+  { id: "history", label: "Historial", icon: History, keys: "Ctrl 4" },
 ];
 
 function Brand() {

@@ -13,7 +13,7 @@ import { LotGrid } from "./LotGrid";
 import { DocPreview, type PreviewTarget } from "./DocPreview";
 import { ViewToggle } from "./ViewToggle";
 import { CommonPassword } from "./PendingPasswords";
-import { RulesPanel } from "./RulesPanel";
+import { RulesPanel, type PanelProfiles } from "./RulesPanel";
 import { RunPanel } from "./RunPanel";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
@@ -75,9 +75,11 @@ interface BatchViewProps {
   onSettings: (s: Settings) => void;
   /** Botón del menú lateral para el encabezado (lo aporta App, que es quien tiene la barra). */
   menuButton?: ReactNode;
+  /** Selector rápido de perfil del panel de reglas (spec §7.5). */
+  profiles?: PanelProfiles;
 }
 
-export function BatchView({ batch, settings, onSettings, menuButton }: BatchViewProps) {
+export function BatchView({ batch, settings, onSettings, menuButton, profiles }: BatchViewProps) {
   const { phase, plan, docs } = batch;
   const [runKey, setRunKey] = useState(0);
   const over = useDropTarget(batch.addPaths);
@@ -278,7 +280,7 @@ export function BatchView({ batch, settings, onSettings, menuButton }: BatchView
               </>
       )}
       </div>
-      <RulesPanel s={settings} onChange={onSettings} disabled={phase === "running"} />
+      <RulesPanel s={settings} onChange={onSettings} disabled={phase === "running"} profiles={profiles} />
       </div>
       {phase === "idle" && plan && (
         <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-xs">

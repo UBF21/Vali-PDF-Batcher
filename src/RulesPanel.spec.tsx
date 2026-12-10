@@ -71,3 +71,22 @@ describe("RulesPanel · originales y marcadores (static)", () => {
     expect(checkedFor(html({ ...DEFAULT_SETTINGS, bookmarks: false }), "Añadir marcadores por documento")).toBe(false);
   });
 });
+
+describe("RulesPanel · perfil activo (spec §7.5)", () => {
+  const profiles = { options: [{ id: "default", name: "Predeterminado" }, { id: "f", name: "Facturas" }], activeId: "f", modified: false, onApply: () => undefined };
+  const withProfiles = (p = profiles) => renderToStaticMarkup(<RulesPanel s={DEFAULT_SETTINGS} onChange={() => undefined} disabled={false} profiles={p} />);
+
+  it("sin perfiles no muestra el selector (el panel sigue igual)", () => {
+    expect(html(DEFAULT_SETTINGS)).not.toContain("Perfil");
+  });
+  it("con perfiles muestra el selector con el activo elegido", () => {
+    const out = withProfiles();
+    expect(out).toContain("Perfil");
+    expect(out).toContain("Predeterminado");
+    expect(out).toMatch(/<option value="f" selected[^>]*>Facturas<\/option>/);
+  });
+  it("si las reglas ya no coinciden con el perfil lo dice", () => {
+    expect(withProfiles({ ...profiles, modified: true })).toContain("Facturas (modificado)");
+    expect(withProfiles()).not.toContain("modificado");
+  });
+});

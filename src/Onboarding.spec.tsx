@@ -89,3 +89,14 @@ describe("Onboarding", () => {
     expect(onFinish).not.toHaveBeenCalledWith(true);
   });
 });
+
+describe("Onboarding · secciones de perfiles e historial", () => {
+  it("el último paso las menciona con sus atajos, además de la Ayuda", async () => {
+    render(<Onboarding open destination="" onPickDestination={() => undefined} onFinish={() => undefined} />);
+    for (let i = 0; i < 2; i++) await userEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toMatch(/Perfiles.*Ctrl \+ 3/);
+    expect(dialog.textContent).toMatch(/Historial.*Ctrl \+ 4/);
+    expect(dialog.textContent).toContain("«Ayuda»");
+  });
+});

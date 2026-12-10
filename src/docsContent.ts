@@ -1,4 +1,4 @@
-import { ArrowDownUp, CopyCheck, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, LayoutGrid, LifeBuoy, Lightbulb, Lock, PauseCircle } from "lucide-react";
+import { ArrowDownUp, CopyCheck, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, History, LayoutGrid, LifeBuoy, Lightbulb, Lock, PauseCircle, Tags } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface DocItem {
@@ -39,6 +39,8 @@ export const DOCS: DocTopic[] = [
     shortcuts: [
       ["Ctrl + 1", "Ir a Lotes"],
       ["Ctrl + 2", "Ir a Ayuda"],
+      ["Ctrl + 3", "Ir a Perfiles"],
+      ["Ctrl + 4", "Ir a Historial"],
       ["Ctrl + B", "Plegar o expandir el menú lateral"],
     ],
     tip: "Si es tu primera vez, usa «Probar con un ejemplo»: crea unos PDFs de práctica (uno cifrado y uno dañado) y los carga por ti. No toca tus archivos.",
@@ -159,6 +161,43 @@ export const DOCS: DocTopic[] = [
       { title: "Metadatos del lote", text: "Con «Añadir nombre del lote y fecha como metadatos del PDF» (desactivada por defecto), cada PDF unido guarda en sus propiedades las claves personalizadas ValiLote (el nombre del lote) y ValiFecha (la fecha de la unión). Si no se pueden escribir, el lote se une igualmente sin metadatos y se avisa." },
       { title: "Si no se pueden escribir los marcadores", text: "El lote se une igualmente, pero sin marcadores, y el resumen lo avisa («Unión terminada con avisos»)." },
     ],
+  },
+  {
+    id: "perfiles",
+    title: "Perfiles de reglas",
+    icon: Tags,
+    lead: "Un perfil guarda un conjunto de reglas con un nombre para volver a usarlo con un clic. Siempre existe el perfil «Predeterminado», con las reglas de fábrica.",
+    points: [
+      { title: "Dónde están", text: "En «Perfiles» (Ctrl + 3, en la barra lateral). A la izquierda, la lista y el campo para crear uno; a la derecha, las reglas del perfil elegido y sus acciones." },
+      { title: "Qué guarda un perfil", text: "Los límites de páginas y de peso, la holgura, cuándo «excede», el orden y su sentido, la salida (todos en una carpeta o subcarpeta por lote), el nombre del lote, qué hacer si el archivo ya existe, los originales y su carpeta, los marcadores, la hoja índice, los metadatos, el resumen de la corrida y «Verificar duplicados»." },
+      { title: "Qué no guarda", text: "Un perfil no guarda contraseñas ni la lista de documentos, y tampoco la carpeta de «Guardar en» ni la vista (Lista o Miniaturas): eso es de cada sesión y de cada equipo." },
+      { title: "Crear desde las reglas actuales", text: "Ajusta las reglas en «Lotes», ve a «Perfiles», escribe un nombre y pulsa «Crear desde las reglas actuales». El nombre debe tener entre 1 y 60 caracteres y no repetir otro (sin distinguir mayúsculas ni acentos, y tampoco «Predeterminado»); si no sirve, se explica el motivo y lo que escribiste se conserva." },
+      { title: "Aplicar al lote", text: "«Aplicar al lote» pone las reglas del perfil en el panel y vuelve a «Lotes»; solo cambian las reglas, no el destino ni la vista. También puedes elegirlo en el selector «Perfil» de arriba del panel de reglas. Si ya hay documentos cargados se pide confirmación, porque los lotes se recalculan; mientras se une no se puede aplicar ninguno." },
+      { title: "Perfil activo y «modificado»", text: "La aplicación recuerda el último perfil que aplicaste y lo marca «Activo». Si después cambias alguna regla, aparece «modificado»: el perfil guardado no cambia hasta que lo actualices." },
+      { title: "Actualizar, renombrar, duplicar y eliminar", text: "«Actualizar con las reglas actuales» reemplaza las reglas del perfil por las del panel; «Renombrar» cambia solo el nombre; «Duplicar» crea «… (copia)» con las mismas reglas (también sirve con «Predeterminado»); «Eliminar» pide confirmación y no toca tus archivos ni las reglas del panel." },
+      { title: "El perfil Predeterminado", text: "Siempre está disponible y no se puede renombrar, eliminar ni sobrescribir; si quieres variarlo, duplícalo." },
+      { title: "Dónde se guardan", text: "En la carpeta de datos de la aplicación, en tu equipo. Si el archivo estuviera dañado, se avisa y se empieza solo con «Predeterminado»; si lo guardó una versión más nueva de la aplicación, puedes verlo pero los cambios no se guardan." },
+    ],
+    shortcuts: [["Ctrl + 3", "Ir a Perfiles"]],
+    tip: "Un perfil por tipo de trabajo (por ejemplo «Facturas del mes» con 50 páginas y marcadores) te ahorra repasar el panel cada vez.",
+  },
+  {
+    id: "historial",
+    title: "Historial",
+    icon: History,
+    lead: "Cada unión que termina queda registrada para reabrir su carpeta y su reporte. El registro es local y no guarda contraseñas ni el contenido de tus documentos.",
+    points: [
+      { title: "Dónde está", text: "En «Historial» (Ctrl + 4, en la barra lateral): a la izquierda las ejecuciones, de la más reciente a la más antigua, y a la derecha el detalle de la elegida." },
+      { title: "Qué se registra", text: "La fecha y la hora, el perfil usado (con «modificado» si las reglas ya no coincidían) y las reglas, la carpeta de destino, la duración, cuántos lotes, documentos y páginas, y el resultado: Correcta, Con avisos, Fallida o Cancelada. Cada lote queda con su archivo de salida, su estado y su aviso o motivo; los pendientes, con su causa." },
+      { title: "También con avisos, fallo o cancelación", text: "Se registra toda unión que termina, aunque haya terminado con avisos, haya fallado o la hayas cancelado. Si la unión ni siquiera llega a empezar (por ejemplo, un dato no válido), no hay nada que registrar." },
+      { title: "Qué no se guarda", text: "Ninguna contraseña, ni el contenido de los PDFs, ni los nombres ni las rutas de tus documentos de origen: solo cuántos fueron. De los pendientes se guarda el nombre y la causa." },
+      { title: "Buscar y filtrar", text: "El campo «Buscar en el historial» busca en el perfil, el destino, los archivos de salida y los pendientes; «Resultado» deja solo las correctas, con avisos, fallidas o canceladas." },
+      { title: "Abrir carpeta, ubicación y reporte", text: "«Abrir carpeta de destino» abre el Explorador en esa carpeta; «Abrir ubicación», junto a cada lote, lo abre con su archivo seleccionado; «Ver reporte» muestra el CSV del reporte en su carpeta. Si el archivo o la carpeta ya no están, se avisa sin más." },
+      { title: "Borrar una ejecución o vaciar todo", text: "«Borrar esta ejecución» y «Vaciar historial» piden confirmación y solo eliminan el registro: los lotes, los reportes y tus originales no se tocan." },
+      { title: "Cuántas se conservan", text: "Por defecto las 200 más recientes; en «Ejecuciones que se conservan» puedes elegir 50, 100, 200, 500 o 1000. Al pasar el límite se descartan las más antiguas, y bajar el límite por debajo de lo que ya hay pide confirmación porque borra las más antiguas." },
+      { title: "Si no se puede guardar", text: "Si el historial no se puede escribir en el disco, aparece un aviso y la unión no se ve afectada: su resultado se muestra igual. Si el archivo estuviera dañado se avisa y se empieza con un historial vacío; si lo guardó una versión más nueva, puedes verlo pero los cambios no se guardan." },
+    ],
+    shortcuts: [["Ctrl + 4", "Ir a Historial"]],
   },
   {
     id: "contrasenas",

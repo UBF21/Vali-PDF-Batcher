@@ -675,3 +675,64 @@ describe("useBatch: quitar varios", () => {
     expect(mocked.analyzePdfs).not.toHaveBeenCalled();
   });
 });
+
+describe("useBatch: aviso al terminar una unión (para el historial)", () => {
+  const withCallback = (onRun: (f: Finished, run: unknown) => void) => renderHook(() => useBatch(settings, onRun));
+  async function started(onRun: (f: Finished, run: unknown) => void) {
+    const h = withCallback(onRun);
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    return h;
+  }
+
+  it("al terminar entrega el resultado con las reglas de la unión, el inicio y la duración", async () => {
+    const onRun = vi.fn();
+    vi.spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValue(5500);
+    await started(onRun);
+    act(() => emitFinished(finished));
+    expect(onRun).toHaveBeenCalledTimes(1);
+    expect(onRun.mock.calls[0][0]).toEqual(finished);
+    expect(onRun.mock.calls[0][1]).toMatchObject({ startedAt: 1000, durationMs: 4500, settings, leftOut: [] });
+    vi.restoreAllMocks();
+  });
+
+  it("también avisa si se cancela o falla", async () => {
+    const onRun = vi.fn();
+    await started(onRun);
+    act(() => emitFinished({ ...finished, cancelled: true }));
+    expect(onRun.mock.calls[0][0].cancelled).toBe(true);
+  });
+
+  it("los pendientes que quedaron fuera viajan con su causa y sin contraseñas", async () => {
+    const onRun = vi.fn();
+    mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => ({ ...doc(p.split("/").pop()!), status: p.includes("p.pdf") ? ("needsPassword" as const) : ("ok" as const) })));
+    mocked.planLots.mockImplementation(async (docs) => ({
+      docs,
+      plan: { lots: [{ n: 1, docs: [0], pages: 10, estBytes: 100, exceeds: false }], pending: [1], stats: { lots: 1, pages: 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 } },
+    }));
+    const h = withCallback(onRun);
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf", "C:/in/p.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    act(() => emitFinished(finished));
+    expect(onRun.mock.calls[0][1].leftOut).toEqual([{ path: "C:/in/p.pdf", name: "p.pdf", status: "needsPassword" }]);
+  });
+
+  it("un fallo del callback no rompe la unión", async () => {
+    const h = await started(() => {
+      throw new Error("boom");
+    });
+    act(() => emitFinished(finished));
+    expect(h.result.current.phase).toBe("finished");
+  });
+
+  it("sin callback todo sigue igual", async () => {
+    const h = setup();
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    act(() => emitFinished(finished));
+    expect(h.result.current.phase).toBe("finished");
+  });
+});

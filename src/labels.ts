@@ -1,4 +1,4 @@
-import type { DocStatus } from "./types";
+import type { Conflict, DocStatus, Layout, OrderKey, OriginalsMode } from "./types";
 
 /** "1 lote" / "3 lotes". */
 export const lotsLabel = (n: number): string => `${n} ${n === 1 ? "lote" : "lotes"}`;
@@ -19,3 +19,30 @@ const LEFT_OUT: Record<DocStatus, string> = {
 };
 /** Motivo por el que un pendiente quedó fuera de la unión. */
 export const leftOutReason = (s: DocStatus): string => LEFT_OUT[s];
+
+/** Opciones de los desplegables del panel de reglas (y los nombres con que un perfil las resume). */
+export const ORDER_OPTIONS = [
+  ["natural", "Natural (doc2 antes que doc10)"],
+  ["name", "Alfabético"],
+  ["modified", "Fecha de modificación"],
+  ["created", "Fecha de creación"],
+  ["size", "Tamaño"],
+  ["pages", "Páginas"],
+] as const satisfies readonly (readonly [OrderKey, string])[];
+
+export const ORIGINALS_OPTIONS = [
+  ["keep", "Dejarlos donde están"],
+  ["copy", "Copiarlos a una carpeta"],
+  ["move", "Moverlos a una carpeta"],
+] as const satisfies readonly (readonly [OriginalsMode, string])[];
+
+export const LAYOUT_OPTIONS = [
+  ["flat", "Todos en una carpeta"],
+  ["subfolder", "Subcarpeta por lote"],
+] as const satisfies readonly (readonly [Layout, string])[];
+
+export const CONFLICT_OPTIONS = [
+  ["rename", "Renombrar con sufijo"],
+  ["skip", "Omitir"],
+  ["overwrite", "Sobrescribir"],
+] as const satisfies readonly (readonly [Conflict, string])[];

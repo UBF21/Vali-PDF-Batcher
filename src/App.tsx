@@ -1,15 +1,21 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { pickFolder } from "./api";
-import { BatchView } from "./BatchView";
-import { DocsView } from "./DocsView";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { useBatch } from "./hooks";
 import { MenuButton } from "./MenuButton";
 import { shortcutsFor } from "./navigation";
 import { Onboarding } from "./Onboarding";
+import { rulesOf, sameRules } from "./profiles";
+import type { PanelProfiles } from "./RulesPanel";
 import { useShortcuts } from "./shortcuts";
 import { AppSidebar, type View } from "./Sidebar";
 import { useAppSettings } from "./useAppSettings";
+import { useApplyProfile } from "./useApplyProfile";
+import { useHistory } from "./useHistory";
+import { useProfiles } from "./useProfiles";
+import { useRunRecorder } from "./useRunRecorder";
 import { useSample } from "./useSample";
+import { ViewSwitch } from "./ViewSwitch";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 /** Bienvenida de primera vez (o pedida desde la ayuda); al terminar se guarda onboarded=true. */
@@ -28,11 +34,21 @@ export default function App() {
   const [view, setView] = useState<View>("batch");
   // La barra lateral arranca plegada a íconos; se despliega con el botón del encabezado o con Ctrl B.
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const batch = useBatch(settings);
+  const profiles = useProfiles();
+  const history = useHistory();
+  const batch = useBatch(settings, useRunRecorder(profiles, history));
   const goToBatch = useCallback(() => setView("batch"), []);
+  const apply = useApplyProfile({ settings, update, profiles, batch, goToBatch });
   const trySample = useSample({ destination: settings.destination, updateSettings: patch, batch, goToBatch });
   const welcome = useWelcome({ ready, onboarded: settings.onboarded, markDone: () => patch({ onboarded: true }), trySample });
   useShortcuts(shortcutsFor(setView));
+  const rules = useMemo(() => rulesOf(settings), [settings]);
+  const panelProfiles: PanelProfiles = {
+    options: profiles.all.map((p) => ({ id: p.id, name: p.name })),
+    activeId: profiles.active.id,
+    modified: !sameRules(profiles.active.rules, rules),
+    onApply: apply.request,
+  };
 
   if (!ready) return null;
   const pickDestination = async () => {
@@ -46,12 +62,34 @@ export default function App() {
       <SidebarInset className="min-h-0 overflow-hidden border bg-card">
         <div
           key={view}
-          className={`flex min-h-0 flex-1 animate-rise flex-col motion-reduce:animate-none ${view === "docs" ? "overflow-hidden" : "overflow-x-hidden overflow-y-auto"}`}
+          className={`flex min-h-0 flex-1 animate-rise flex-col motion-reduce:animate-none ${view === "batch" ? "overflow-x-hidden overflow-y-auto" : "overflow-hidden"}`}
         >
-          {view === "batch" && <BatchView batch={batch} settings={settings} onSettings={update} menuButton={<MenuButton />} />}
-          {view === "docs" && <DocsView leading={<MenuButton />} onShowWelcome={welcome.showAgain} onTrySample={trySample} />}
+          <ViewSwitch
+            view={view}
+            batch={batch}
+            settings={settings}
+            onSettings={update}
+            profiles={profiles}
+            panelProfiles={panelProfiles}
+            rules={rules}
+            onApplyProfile={apply.request}
+            history={history}
+            menu={<MenuButton />}
+            onShowWelcome={welcome.showAgain}
+            onTrySample={trySample}
+          />
         </div>
       </SidebarInset>
+      <ConfirmDialog
+        open={apply.pending !== null}
+        onOpenChange={(open) => !open && apply.cancel()}
+        title={`¿Aplicar el perfil «${apply.pending?.name ?? ""}»?`}
+        description={`Hay ${apply.pending?.docs ?? 0} ${apply.pending?.docs === 1 ? "documento cargado" : "documentos cargados"}: los lotes se recalcularán con las reglas del perfil. Tus archivos, el destino y las contraseñas escritas no cambian.`}
+        keep="Cancelar"
+        confirm="Aplicar perfil"
+        destructive={false}
+        onConfirm={apply.confirm}
+      />
       {welcome.show && <Onboarding open destination={settings.destination} onPickDestination={pickDestination} onFinish={welcome.finish} />}
     </SidebarProvider>
   );

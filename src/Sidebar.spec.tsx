@@ -36,13 +36,19 @@ function setup(view: View = "batch", running = false, open = true) {
 }
 
 describe("AppSidebar", () => {
-  it("solo ofrece Lotes y Ayuda (aún no hay historial ni perfiles)", () => {
+  it("ofrece Lotes, Ayuda, Perfiles e Historial, en el orden de Ctrl+1 a Ctrl+4", () => {
     setup();
     const names = screen.getAllByRole("button").map((b) => b.textContent?.trim());
-    expect(names).toContain("Lotes");
-    expect(names).toContain("Ayuda");
-    expect(screen.queryByText("Historial")).toBeNull();
-    expect(screen.queryByText("Perfiles")).toBeNull();
+    expect(names.filter((n) => ["Lotes", "Ayuda", "Perfiles", "Historial"].includes(n ?? ""))).toEqual(["Lotes", "Ayuda", "Perfiles", "Historial"]);
+  });
+
+  it("marca como activas las vistas de perfiles e historial y navega a ellas", async () => {
+    const { user, onNavigate } = setup("profiles");
+    expect(screen.getByRole("button", { name: "Perfiles" }).getAttribute("data-active")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Historial" }));
+    expect(onNavigate).toHaveBeenCalledWith("history");
+    await user.click(screen.getByRole("button", { name: "Perfiles" }));
+    expect(onNavigate).toHaveBeenLastCalledWith("profiles");
   });
 
   it("marca como activa la vista actual", () => {
@@ -68,5 +74,7 @@ describe("AppSidebar", () => {
     setup("batch", false, false);
     expect(screen.getByRole("button", { name: "Lotes" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ayuda" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Perfiles" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Historial" })).toBeTruthy();
   });
 });
