@@ -5,7 +5,9 @@ export const hasLimit = (s: Pick<Settings, "maxPages" | "maxBytes">): boolean =>
 
 /** Ajustes cargados de disco: completa con valores por defecto y nunca deja ambos límites vacíos. */
 export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): Settings {
-  const s: Settings = { ...DEFAULT_SETTINGS, ...(loaded ?? {}) };
+  const merged: Settings = { ...DEFAULT_SETTINGS, ...(loaded ?? {}) };
+  // Un valor guardado que no sea booleano no cuenta como «ya vio la bienvenida».
+  const s: Settings = { ...merged, onboarded: typeof merged.onboarded === "boolean" ? merged.onboarded : false };
   return hasLimit(s) ? s : { ...s, maxPages: DEFAULT_SETTINGS.maxPages, maxBytes: DEFAULT_SETTINGS.maxBytes };
 }
 

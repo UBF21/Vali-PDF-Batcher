@@ -4,6 +4,23 @@ import { DEFAULT_SETTINGS, type Settings } from "./types";
 
 const base: Settings = { ...DEFAULT_SETTINGS, maxPages: 30, maxBytes: null };
 
+describe("onboarded (bienvenida de primera vez)", () => {
+  it("por defecto es false", () => {
+    expect(DEFAULT_SETTINGS.onboarded).toBe(false);
+  });
+  it("ajustes guardados antes de existir el campo se completan con false", () => {
+    const old = { maxPages: 20, maxBytes: null } as Partial<Settings>;
+    expect(sanitizeSettings(old).onboarded).toBe(false);
+    expect(sanitizeSettings(null).onboarded).toBe(false);
+  });
+  it("se conserva el true guardado", () => {
+    expect(sanitizeSettings({ onboarded: true }).onboarded).toBe(true);
+  });
+  it("un valor que no es booleano se descarta", () => {
+    expect(sanitizeSettings({ onboarded: "si" } as unknown as Partial<Settings>).onboarded).toBe(false);
+  });
+});
+
 describe("holgura y «excede»", () => {
   it("por defecto sigue el spec: excede solo por encima del límite completo", () => {
     expect(DEFAULT_SETTINGS.exceedsIgnoresSlack).toBe(true);

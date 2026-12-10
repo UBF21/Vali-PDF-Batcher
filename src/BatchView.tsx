@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Info } from "lucide-react";
+import type { ReactNode } from "react";
 import { pickPdfs } from "./api";
 import { PageHeader } from "./PageHeader";
 import { Steps } from "./Steps";
@@ -62,7 +63,15 @@ function blockedReason(batch: Batch, settings: Settings, templateError: string |
   return null;
 }
 
-export function BatchView({ batch, settings, onSettings }: { batch: Batch; settings: Settings; onSettings: (s: Settings) => void }) {
+interface BatchViewProps {
+  batch: Batch;
+  settings: Settings;
+  onSettings: (s: Settings) => void;
+  /** Botón del menú lateral para el encabezado (lo aporta App, que es quien tiene la barra). */
+  menuButton?: ReactNode;
+}
+
+export function BatchView({ batch, settings, onSettings, menuButton }: BatchViewProps) {
   const { phase, plan, docs } = batch;
   const [runKey, setRunKey] = useState(0);
   const over = useDropTarget(batch.addPaths);
@@ -89,7 +98,7 @@ export function BatchView({ batch, settings, onSettings }: { batch: Batch; setti
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
-      <PageHeader title="Nuevo lote" subtitle="Une tus PDFs en lotes con límite de páginas o de peso">
+      <PageHeader title="Nuevo lote" subtitle="Une tus PDFs en lotes con límite de páginas o de peso" leading={menuButton}>
         <Steps phase={phase} hasRows={docs.length > 0} />
       </PageHeader>
       <div aria-live="polite" className="empty:hidden">

@@ -106,6 +106,8 @@ export interface Settings {
   template: string;
   destination: string;
   checkDuplicates: boolean;
+  /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
+  onboarded: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   maxPages: 50,
@@ -119,4 +121,18 @@ export const DEFAULT_SETTINGS: Settings = {
   template: "Lote_{n:3}_p{paginas}",
   destination: "",
   checkDuplicates: false,
+  onboarded: false,
 };
+
+/** PDFs de práctica que crea el motor (`create_sample_pdfs`). */
+export interface SampleSet {
+  paths: string[];
+  /** Contraseña del PDF cifrado de práctica; la define el motor. */
+  password: string;
+  /** Nombre del PDF cifrado. */
+  encrypted: string;
+  /** Nombre del PDF que no se puede abrir. */
+  damaged: string;
+  /** Carpeta de salida sugerida si el usuario aún no eligió destino. */
+  destination: string;
+}

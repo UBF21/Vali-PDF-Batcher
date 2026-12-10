@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AnalyzeProgress, DocInfo, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress } from "./types";
+import type { AnalyzeProgress, DocInfo, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
 
 export const api = {
   expandPaths: (paths: string[]) => invoke<string[]>("expand_paths", { paths }),
@@ -14,6 +14,7 @@ export const api = {
   cancelMerge: () => invoke<void>("cancel_merge"),
   pauseMerge: (paused: boolean) => invoke<void>("pause_merge", { paused }),
   findDuplicates: (paths: string[]) => invoke<string[][]>("find_duplicates", { paths }),
+  createSamplePdfs: () => invoke<SampleSet>("create_sample_pdfs"),
   exportText: (path: string, content: string) => invoke<void>("export_text", { path, content }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
