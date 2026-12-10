@@ -21,6 +21,12 @@ describe("PlanChart", () => {
     const line = screen.getByTestId("limit-line");
     expect(line.getAttribute("aria-label")).toBe("Límite: 50 páginas");
   });
+  it("usa el singular con un solo lote", () => {
+    const one: Plan = { ...plan, lots: [plan.lots[0]], stats: { ...plan.stats, lots: 1 } };
+    render(<PlanChart plan={one} maxPages={50} />);
+    expect(screen.getByText(/^1 lote ·/)).toBeTruthy();
+    expect(screen.queryByText(/1 lotes/)).toBeNull();
+  });
   it("sin límite no dibuja la línea", () => {
     render(<PlanChart plan={plan} maxPages={null} />);
     expect(screen.queryByTestId("limit-line")).toBeNull();

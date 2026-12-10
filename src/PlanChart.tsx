@@ -9,7 +9,7 @@ export function PlanChart({ plan, maxPages }: { plan: Plan; maxPages: number | n
       <figcaption className="mb-2 flex justify-between gap-4 text-xs text-muted-foreground tabular-nums">
         <span>Lotes · límite {limit} págs</span>
         <span>
-          {plan.stats.lots} lotes · {Math.round(plan.stats.fill * 100)} % aprovechado
+          {plan.stats.lots} {plan.stats.lots === 1 ? "lote" : "lotes"} · {Math.round(plan.stats.fill * 100)} % aprovechado
         </span>
       </figcaption>
       <div className="relative flex h-14 items-end gap-1.5">

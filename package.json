@@ -8,6 +8,7 @@
         "build": "tsc --noEmit && vite build",
         "tauri": "tauri",
         "test": "vitest run",
+        "e2e:ui": "node --test --test-concurrency=1 --test-timeout=240000 e2e/*.e2e.mjs",
         "e2e:engine": "cargo test --manifest-path src-tauri/Cargo.toml --test e2e",
         "e2e:real": "cargo test --manifest-path src-tauri/Cargo.toml --test engine_binaries --test engine_spike --test e2e_real -- --nocapture",
         "corpus": "cargo test --manifest-path src-tauri/Cargo.toml --test e2e_real write_demo_corpus -- --ignored --nocapture"

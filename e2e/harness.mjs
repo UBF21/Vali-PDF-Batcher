@@ -1,0 +1,213 @@
+// Arnés compartido del e2e de interfaz: lanza la app real (Tauri + WebView2), siembra datos y ofrece utilidades.
+// Requiere `pnpm dev` (Vite) y el binario de depuración compilado (`cargo build` en src-tauri).
+// Los datos reales de la app se respaldan antes de cada archivo de pruebas y se restauran al terminar.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, before, beforeEach } from "node:test";
+import { chromium } from "playwright-core";
+
+export const ROOT = path.resolve(import.meta.dirname, "..");
+const DEV_URL = process.env.E2E_DEV_URL ?? "http://localhost:1420";
+const CDP_PORT = Number(process.env.E2E_CDP_PORT ?? 9334);
+// E2E_EXE apunta a un binario ya construido (p. ej. el instalado): usa su interfaz embebida en vez de Vite.
+const CUSTOM_EXE = process.env.E2E_EXE;
+const EXE = CUSTOM_EXE ?? path.join(ROOT, "src-tauri", "target", "debug", "Vali-PDF-Batcher.exe");
+const APP_URL = CUSTOM_EXE ? "http://tauri.localhost" : DEV_URL;
+export const QPDF = path.join(path.dirname(EXE), "qpdf.exe");
+
+export const APPDATA = path.join(process.env.APPDATA ?? "", "vali.pdf.batcher");
+export const WORK = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-e2e-"));
+export const DEST = path.join(WORK, "destino");
+const FIX = path.join(WORK, "fixtures");
+const BACKUP = path.join(WORK, "appdata-backup");
+export const SHOTS = path.join(ROOT, "docs", "design", "screenshots");
+/** Contraseña inventada solo para las pruebas. */
+export const TEST_PASSWORD = "clave-e2e";
+
+const BASE_SETTINGS = { destination: DEST, onboarded: true };
+
+/** Ventana de la app; es un enlace vivo: se asigna al lanzar. */
+export let page;
+let app;
+let browser;
+let seq = 0;
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const exists = (...p) => fs.existsSync(path.join(...p));
+export const listDir = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
+
+export async function waitFor(fn, what, ms = 20000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch (e) {
+      last = e;
+    }
+    await sleep(150);
+  }
+  throw new Error(`Tiempo agotado esperando: ${what}${last ? ` (${last.message})` : ""}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// PDFs de prueba (mismos que genera el motor: válidos para qpdf y PDFium)
+// ---------------------------------------------------------------------------------------------
+
+export function buildPdf(label, pages) {
+  const pageId = (i) => 4 + i;
+  const contentId = (i) => 4 + pages + i;
+  const objs = [
+    [1, "<< /Type /Catalog /Pages 2 0 R >>"],
+    [2, `<< /Type /Pages /Kids [${Array.from({ length: pages }, (_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages} >>`],
+    [3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"],
+  ];
+  for (let i = 0; i < pages; i++) {
+    objs.push([pageId(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId(i)} 0 R >>`]);
+  }
+  for (let i = 0; i < pages; i++) {
+    const text = `BT /F1 24 Tf 60 760 Td (${label} p${i + 1}) Tj ET`;
+    objs.push([contentId(i), `<< /Length ${text.length} >>\nstream\n${text}\nendstream`]);
+  }
+  let out = "%PDF-1.4\n";
+  const offsets = [];
+  for (const [id, body] of objs) {
+    offsets.push(Buffer.byteLength(out));
+    out += `${id} 0 obj\n${body}\nendobj\n`;
+  }
+  const xref = Buffer.byteLength(out);
+  const size = objs.length + 1;
+  out += `xref\n0 ${size}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out);
+}
+
+/** Escribe `bytes` cifrados con qpdf (la salida 3 de qpdf son solo avisos). */
+function writeEncrypted(dir, name, bytes, password) {
+  const target = path.join(dir, name);
+  const plain = path.join(dir, `tmp_${name}`);
+  fs.writeFileSync(plain, bytes);
+  try {
+    execFileSync(QPDF, ["--encrypt", password, password, "256", "--", plain, target], { stdio: "ignore" });
+  } catch (e) {
+    if (e.status !== 3) throw e;
+  }
+  fs.rmSync(plain);
+  return target;
+}
+
+function writeSpec(dir, { name, pages, encrypt, damage }) {
+  const bytes = buildPdf(name.replace(/.pdf$/i, ""), pages);
+  if (encrypt) return writeEncrypted(dir, name, bytes, encrypt);
+  const target = path.join(dir, name);
+  fs.writeFileSync(target, damage ? bytes.subarray(0, Math.floor(bytes.length / 2)) : bytes);
+  return target;
+}
+
+/** Crea una carpeta de entrada propia de la prueba con los PDFs indicados: `{ name, pages, encrypt?, damage? }`. */
+export function makeInput(specs) {
+  const dir = path.join(WORK, `entrada-${++seq}`);
+  fs.mkdirSync(dir, { recursive: true });
+  return specs.map((spec) => writeSpec(dir, spec));
+}
+
+export function writeStore(name, value) {
+  fs.mkdirSync(APPDATA, { recursive: true });
+  fs.writeFileSync(path.join(APPDATA, `${name}.json`), JSON.stringify(value));
+}
+
+function killApp() {
+  if (!app?.pid) return;
+  try {
+    execFileSync("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" });
+  } catch {
+    /* ya había cerrado */
+  }
+}
+
+const reachable = (url) => fetch(url, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+
+async function launch() {
+  if (!CUSTOM_EXE) assert.ok(await reachable(DEV_URL), `Vite no está corriendo en ${DEV_URL} (ejecuta \`pnpm dev\`)`);
+  assert.ok(fs.existsSync(EXE), `Falta el binario: ${EXE} (ejecuta cargo build en src-tauri)`);
+  app = spawn(EXE, [], {
+    stdio: "ignore",
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`,
+      WEBVIEW2_USER_DATA_FOLDER: path.join(WORK, "webview"),
+    },
+  });
+  const cdp = `http://127.0.0.1:${CDP_PORT}`;
+  await waitFor(() => reachable(`${cdp}/json/version`), "puerto de depuración de WebView2", 40000);
+  browser = await chromium.connectOverCDP(cdp);
+  page = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith(APP_URL)), "la ventana de la app");
+  page.setDefaultTimeout(15000);
+  // La app guarda sus ajustes iniciales al arrancar: se espera a que se asiente antes de sembrar.
+  await sleep(1500);
+}
+
+/** Registra el ciclo de vida de la app para el archivo de pruebas que lo llama. */
+export function useApp() {
+  before(async () => {
+    if (fs.existsSync(APPDATA)) fs.renameSync(APPDATA, BACKUP);
+    await launch();
+  });
+
+  after(async () => {
+    await browser?.close().catch(() => {});
+    killApp();
+    await sleep(1500);
+    // Primero se devuelven los datos reales de la app; borrar el temporal es solo limpieza.
+    fs.rmSync(APPDATA, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    if (fs.existsSync(BACKUP)) fs.renameSync(BACKUP, APPDATA);
+    try {
+      fs.rmSync(WORK, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch (e) {
+      process.stderr.write(`No se pudo borrar ${WORK}: ${e.code ?? e.message}\n`);
+    }
+  });
+
+  beforeEach((t) => {
+    t.after(async () => {
+      if (t.passed !== false) return;
+      const dir = path.join(ROOT, "e2e", "artifacts");
+      fs.mkdirSync(dir, { recursive: true });
+      await page.screenshot({ path: path.join(dir, `${t.name.replace(/\W+/g, "_").slice(0, 60)}.png`) }).catch(() => {});
+    });
+  });
+}
+
+/** Restablece datos y recarga: cada prueba arranca de un estado conocido. */
+export async function resetApp(settings = {}) {
+  fs.rmSync(DEST, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  writeStore("settings", { ...BASE_SETTINGS, ...settings });
+  writeStore("profiles", []);
+  writeStore("history", []);
+  await page.reload();
+  await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
+}
+
+/** Captura de referencia para docs/design/screenshots (se versiona: es evidencia de la interfaz real). */
+export async function shot(name) {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await sleep(400); // deja terminar las animaciones de entrada
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+}
+
+/** Emite el evento nativo de soltar archivos sobre la ventana. */
+export async function drop(paths) {
+  // La app registra su escucha de «soltar» de forma asíncrona: se le da margen.
+  await sleep(350);
+  await page.evaluate(
+    (p) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: p, position: { x: 20, y: 20 } } }),
+    paths,
+  );
+}
+
+export const joinButton = () => page.getByRole("button", { name: /^Unir/ });
+export const menuButton = (name) => page.locator("[data-sidebar=menu-button]").filter({ hasText: name });
