@@ -6,6 +6,7 @@ pub mod models;
 pub mod naming;
 pub mod order;
 pub mod plan;
+pub mod sample;
 pub mod scan;
 
 use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader, Secret};
@@ -113,6 +114,17 @@ async fn find_duplicates(paths: Vec<String>) -> Result<Vec<Vec<String>>, String>
     tauri::async_runtime::spawn_blocking(move || dupes::find_duplicates(&paths))
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Crea los PDFs de práctica de la bienvenida en una carpeta temporal.
+#[tauri::command]
+async fn create_sample_pdfs(engines: State<'_, Engines>) -> Result<sample::SampleSet, String> {
+    let qpdf = engines.get()?.qpdf;
+    check_qpdf(&qpdf)?;
+    let dir = std::env::temp_dir().join(sample::FOLDER);
+    tauri::async_runtime::spawn_blocking(move || sample::create(&dir, &qpdf))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[derive(serde::Serialize)]
@@ -335,7 +347,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, cancel_merge, pause_merge, export_text,
-            open_path, check_template,
+            open_path, check_template, create_sample_pdfs,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
