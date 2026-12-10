@@ -169,17 +169,19 @@ impl<R: PdfReader> PdfReader for WithRestrictions<R> {
     }
 }
 
-/// ¿Aparece `/Encrypt` en los últimos 1 MiB del archivo (donde está el tráiler)? Filtro barato.
+/// ¿Aparece `/Encrypt` en el primer o el último MiB del archivo? El tráiler está al final, salvo en los
+/// PDFs linealizados, donde el de la primera página está al principio. Filtro barato antes de lanzar qpdf.
 fn declares_encryption(path: &Path) -> bool {
     use std::io::{Seek, SeekFrom};
     const WINDOW: u64 = 1 << 20;
+    const NEEDLE: &[u8] = b"/Encrypt";
     let Ok(mut f) = fs::File::open(path) else { return false };
     let len = f.metadata().map_or(0, |m| m.len());
-    if f.seek(SeekFrom::Start(len.saturating_sub(WINDOW))).is_err() {
-        return false;
-    }
-    let mut tail = Vec::new();
-    f.take(WINDOW).read_to_end(&mut tail).is_ok() && tail.windows(8).any(|w| w == b"/Encrypt")
+    let mut window = |start: u64| -> bool {
+        let mut buf = Vec::new();
+        f.seek(SeekFrom::Start(start)).is_ok() && (&mut f).take(WINDOW).read_to_end(&mut buf).is_ok() && buf.windows(NEEDLE.len()).any(|w| w == NEEDLE)
+    };
+    window(0) || (len > WINDOW && window(len.saturating_sub(WINDOW)))
 }
 
 pub struct QpdfMerger {
@@ -432,6 +434,21 @@ mod tests {
         let m = QpdfMerger::new(PathBuf::from("no-existe-qpdf.exe"));
         let err = m.merge_cancellable(&[input("a.pdf", None)], Path::new("o.pdf.part"), &AtomicBool::new(true)).unwrap_err();
         assert_eq!(err, EngineError::Cancelled);
+    }
+
+    #[test]
+    fn encryption_is_found_in_the_head_or_tail_of_a_large_file() {
+        let t = tempfile::tempdir().unwrap();
+        let filler = vec![b'x'; 3 << 20];
+        let write = |name: &str, head: &[u8], tail: &[u8]| {
+            let p = t.path().join(name);
+            fs::write(&p, [head, &filler, tail].concat()).unwrap();
+            p
+        };
+        // PDFs linealizados: el tráiler con /Encrypt está al principio, a más de 1 MiB del final.
+        assert!(declares_encryption(&write("cabeza.pdf", b"%PDF-1.7 trailer << /Encrypt 9 0 R >>", b"%%EOF")));
+        assert!(declares_encryption(&write("cola.pdf", b"%PDF-1.7", b"trailer << /Encrypt 9 0 R >> %%EOF")));
+        assert!(!declares_encryption(&write("plano.pdf", b"%PDF-1.7", b"%%EOF")));
     }
 
     #[test]

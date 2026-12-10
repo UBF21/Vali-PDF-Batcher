@@ -77,3 +77,11 @@ Sin hacer (son hitos posteriores del spec, no del M1): duplicados por contenido 
 
 Implementadas con pruebas: `{carpeta}`, `pause_merge` (entre lotes; cancelar la interrumpe), evento `analyze-progress`, duplicados por contenido (`find_duplicates`, SHA-256 solo entre archivos del mismo tamaño; ajuste «Verificar duplicados», por defecto apagado; aviso y «Quitar duplicados», nunca se descarta solo), y «solo lectura» (`readOnly`, `qpdf --show-encryption`, prueba con PDF real; se une igualmente).
 Límites: la detección de solo lectura solo mira PDFs con `/Encrypt` en el último MiB; sin vista previa en vivo del nombre, `{carpeta}` está en la ayuda de la plantilla; la UI de pausa/duplicados/progreso no se ha visto en la ventana real, solo con pruebas de componente.
+
+### Cuarta tanda (verificación y límites)
+
+- Solo lectura: ahora se mira también el primer MiB (PDFs linealizados), no solo el último.
+- «Quitar duplicados» ya no vuelve a leer archivos: si la lista es un subconjunto de otra ya verificada, los grupos se derivan de la caché.
+- Corpus real: `engine_real` con 11 facturas PDF reales del equipo (`VALI_CORPUS`): lee, une y PDFium relee las páginas esperadas.
+- Instalador: se reconstruyó con el código actual, se instaló en silencio (por usuario, carpeta temporal), se comprobó el contenido (`Vali-PDF-Batcher.exe`, `qpdf.exe`, `resources\pdfium.dll`, DLL de VC++, licencias), la app instalada arrancó 8 s con ventana y sin errores en stderr, y se desinstaló sin dejar carpeta, registro ni accesos directos.
+- Sigue sin verificar: G5 (antivirus), el aspecto de la ventana (la sesión estaba bloqueada al capturar) y PDFs reales con cifrado o dañados.

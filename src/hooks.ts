@@ -60,7 +60,7 @@ export function useBatch(settings: Settings) {
   // Documentos ya analizados por ruta: quitar un archivo no obliga a reanalizar los demás.
   const docCache = useRef(new Map<string, DocInfo>());
   // Grupos de duplicados por conjunto de rutas: no se repite la llamada si la lista no cambió.
-  const dupCache = useRef(new Map<string, string[][]>());
+  const dupCache = useRef(new Map<string, { paths: Set<string>; groups: string[][] }>());
   const analyzed = useMemo(() => analysis?.docs ?? [], [analysis]);
   const ordered = planned?.ordered ?? null;
 
@@ -123,14 +123,25 @@ export function useBatch(settings: Settings) {
     const key = JSON.stringify(okPaths);
     const cached = dupCache.current.get(key);
     if (cached) {
-      setDupGroups({ key, groups: cached });
+      setDupGroups({ key, groups: cached.groups });
       return;
+    }
+    // Si la lista es un subconjunto de otra ya verificada (p. ej. tras quitar duplicados), el contenido
+    // no ha cambiado: los grupos se derivan sin volver a leer los archivos.
+    const wanted = new Set(okPaths);
+    for (const prev of dupCache.current.values()) {
+      if (okPaths.every((p) => prev.paths.has(p))) {
+        const groups = prev.groups.map((g) => g.filter((p) => wanted.has(p))).filter((g) => g.length > 1);
+        dupCache.current.set(key, { paths: wanted, groups });
+        setDupGroups({ key, groups });
+        return;
+      }
     }
     let alive = true;
     api
       .findDuplicates(okPaths)
       .then((groups) => {
-        dupCache.current.set(key, groups);
+        dupCache.current.set(key, { paths: new Set(okPaths), groups });
         if (alive) setDupGroups({ key, groups });
       })
       .catch((e) => alive && setDupError(describeError(e)));

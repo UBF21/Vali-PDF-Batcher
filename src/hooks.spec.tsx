@@ -399,6 +399,23 @@ describe("useBatch: duplicados por contenido", () => {
     expect(mocked.findDuplicates).toHaveBeenCalledTimes(1);
     expect(h.result.current.duplicates.size).toBe(1);
   });
+  it("tras quitar duplicados no vuelve a llamar: la lista restante ya estaba verificada", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    const h = await loadedDup(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    await waitFor(() => expect(h.result.current.duplicates.size).toBe(1));
+    act(() => h.result.current.removeDuplicates());
+    await waitFor(() => expect(h.result.current.paths).toEqual(["C:/in/a.pdf", "C:/in/c.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(mocked.findDuplicates).toHaveBeenCalledTimes(1);
+    expect(h.result.current.duplicates.size).toBe(0);
+  });
+  it("un archivo nuevo sí vuelve a verificar", async () => {
+    mocked.findDuplicates.mockResolvedValue([]);
+    const h = await loadedDup(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    await waitFor(() => expect(mocked.findDuplicates).toHaveBeenCalledTimes(1));
+    await act(async () => h.result.current.addPaths(["C:/in/c.pdf"]));
+    await waitFor(() => expect(mocked.findDuplicates).toHaveBeenCalledTimes(2));
+  });
   it("activar el ajuste después también verifica", async () => {
     mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
     const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);
