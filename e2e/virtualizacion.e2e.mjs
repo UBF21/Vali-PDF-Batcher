@@ -15,7 +15,6 @@ const scroller = () => page.locator(VIEWPORT).first();
 const scrollTo = (top) => page.evaluate(([sel, y]) => { document.querySelector(sel).scrollTop = y; }, [VIEWPORT, top]);
 const scrollMax = () => page.evaluate((sel) => { const e = document.querySelector(sel); return e.scrollHeight - e.clientHeight; }, VIEWPORT);
 const painted = () => page.evaluate(() => document.querySelectorAll("[data-row-list][data-virtual] [data-row]").length);
-const percentile = (xs, p) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * p))];
 
 /** Escucha en la página los eventos de progreso reales del backend (con sus marcas de tiempo). */
 async function listenProgress() {
@@ -79,41 +78,7 @@ describe("lista virtualizada con 500 documentos (spec §12.8) y progreso limitad
     await page.getByText(path.basename(files[0]), { exact: true }).waitFor();
   });
 
-  /** Desplaza la lista a `speed` px/s durante 3 s (de arriba abajo) y devuelve el tiempo de cada fotograma. */
-  const sweep = (speed) =>
-    page.evaluate(
-      async ([sel, v]) => {
-        const el = document.querySelector(sel);
-        el.scrollTop = 0;
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const frames = [];
-        let last = performance.now();
-        const start = last;
-        await new Promise((resolve) => {
-          const tick = (t) => {
-            frames.push(t - last);
-            last = t;
-            el.scrollTop = ((t - start) / 1000) * v;
-            t - start < 3000 ? requestAnimationFrame(tick) : resolve();
-          };
-          requestAnimationFrame(tick);
-        });
-        return frames.slice(2);
-      },
-      [VIEWPORT, speed],
-    );
-  const stats = (r) => ({ n: r.length, mean: r.reduce((a, b) => a + b, 0) / r.length, p95: percentile(r, 0.95), max: Math.max(...r) });
-  const fmt = (s) => `${s.n} fotogramas, media ${s.mean.toFixed(1)} ms (${(1000 / s.mean).toFixed(0)} fps), p95 ${s.p95.toFixed(1)} ms, máx ${s.max.toFixed(1)} ms`;
-
-  it("60 fps: desplazar a la velocidad de una rueda rápida (3000 px/s, unas 58 filas por segundo) mantiene el fotograma dentro del presupuesto", async () => {
-    for (const speed of [1500, 6000]) note(`  ${speed} px/s: ${fmt(stats(await sweep(speed)))}`);
-    const s = stats(await sweep(3000));
-    note(`  3000 px/s: ${fmt(s)}`);
-    assert.ok(s.n > 60, `hubo fotogramas suficientes (${s.n})`);
-    // Se mide la app de desarrollo (React en modo dev, ~2-3 veces más lento que el de producción): el umbral es de 40 fps, no de 60.
-    assert.ok(s.mean <= 25, `media por fotograma ≤ 25 ms (≥ 40 fps en el build de desarrollo): ${s.mean.toFixed(1)}`);
-    assert.ok(s.p95 <= 50, `p95 ≤ 50 ms: ${s.p95.toFixed(1)}`);
-  });
+  // Los 60 fps se miden en el build de producción en e2e/rendimiento-lista.e2e.mjs: aquí (React en modo desarrollo) no se asevera ninguna cifra.
 
   it("la selección sobrevive a desplazar (aunque la fila se desmonte), «Seleccionar todo» cuenta 500 y se puede vaciar", async () => {
     await scrollTo(0);

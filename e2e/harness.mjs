@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, beforeEach } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright-core";
 
 export const ROOT = path.resolve(import.meta.dirname, "..");
@@ -16,6 +17,7 @@ const CDP_PORT = Number(process.env.E2E_CDP_PORT ?? 9334);
 const CUSTOM_EXE = process.env.E2E_EXE;
 const EXE = CUSTOM_EXE ?? path.join(ROOT, "src-tauri", "target", "debug", "Vali-PDF-Batcher.exe");
 const APP_URL = CUSTOM_EXE ? "http://tauri.localhost" : DEV_URL;
+export const RELEASE_EXE = path.join(ROOT, "src-tauri", "target", "release", "Vali-PDF-Batcher.exe");
 export const QPDF = path.join(path.dirname(EXE), "qpdf.exe");
 
 export const APPDATA = path.join(process.env.APPDATA ?? "", "vali.pdf.batcher");
@@ -133,10 +135,13 @@ function killApp() {
 
 const reachable = (url) => fetch(url, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
 
-async function launch() {
-  if (!CUSTOM_EXE) assert.ok(await reachable(DEV_URL), `Vite no está corriendo en ${DEV_URL} (ejecuta \`pnpm dev\`)`);
-  assert.ok(fs.existsSync(EXE), `Falta el binario: ${EXE} (ejecuta cargo build en src-tauri)`);
-  app = spawn(EXE, [], {
+async function launch(opts = {}) {
+  const exe = opts.exe ?? EXE;
+  const embedded = Boolean(opts.exe) || Boolean(CUSTOM_EXE);
+  const appUrl = embedded ? "http://tauri.localhost" : APP_URL;
+  if (!embedded) assert.ok(await reachable(DEV_URL), `Vite no está corriendo en ${DEV_URL} (ejecuta \`pnpm dev\`)`);
+  assert.ok(fs.existsSync(exe), `Falta el binario: ${exe} (ejecuta cargo build en src-tauri)`);
+  app = spawn(exe, [], {
     stdio: "ignore",
     env: {
       ...process.env,
@@ -147,7 +152,7 @@ async function launch() {
   const cdp = `http://127.0.0.1:${CDP_PORT}`;
   await waitFor(() => reachable(`${cdp}/json/version`), "puerto de depuración de WebView2", 40000);
   browser = await chromium.connectOverCDP(cdp);
-  page = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith(APP_URL)), "la ventana de la app");
+  page = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith(appUrl)), "la ventana de la app");
   page.setDefaultTimeout(15000);
   await installDialogStub();
   // La app guarda sus ajustes iniciales al arrancar: se espera a que se asiente antes de sembrar.
@@ -155,10 +160,11 @@ async function launch() {
 }
 
 /** Registra el ciclo de vida de la app para el archivo de pruebas que lo llama. */
-export function useApp() {
+/** `opts.exe`: binario con la interfaz embebida (p. ej. el de `target/release`, que lleva el build de producción); sin él, el de depuración con Vite. */
+export function useApp(opts = {}) {
   before(async () => {
     if (fs.existsSync(APPDATA)) fs.renameSync(APPDATA, BACKUP);
-    await launch();
+    await launch(opts);
   });
 
   after(async () => {
@@ -377,4 +383,42 @@ export async function trackCommands(commands) {
     calls: () => page.evaluate(() => window.__tracked ?? []),
     reset: () => page.evaluate(() => { window.__tracked = []; }),
   };
+}
+
+/** Quita el módulo de notificaciones sustituido: la app usa el plugin real y el aviso llega de verdad a Windows. Recarga la página. */
+export async function useRealNotifications() {
+  await page.unroute(/plugin-notification/);
+  await page.reload();
+  await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
+}
+
+/** AppUserModelID con el que Windows atribuye los avisos: el instalado usa el identificador del paquete; el binario de depuración, PowerShell. */
+export const POWERSHELL_AUMID = String.raw`{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe`;
+export const APP_AUMID = "vali.pdf.batcher";
+
+/**
+ * Avisos REALES que el servicio de notificaciones de Windows (WPN) ha recibido para un AppUserModelID: se leen de su base de datos
+ * (wpndatabase.db de %LOCALAPPDATA%, en copia: Windows la mantiene abierta). Devuelve `[{ id, texts }]`, de más antiguo a más nuevo.
+ * (La API `ToastNotificationHistory` no sirve aquí: devuelve vacío para apps de escritorio sin paquete.)
+ */
+export function toastHistory(appId) {
+  const dir = path.join(process.env.LOCALAPPDATA ?? "", "Microsoft", "Windows", "Notifications");
+  const copy = path.join(WORK, "wpn-copy");
+  fs.mkdirSync(copy, { recursive: true });
+  for (const ext of ["", "-wal", "-shm"]) {
+    const src = path.join(dir, `wpndatabase.db${ext}`);
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(copy, `wpndatabase.db${ext}`));
+  }
+  const db = new DatabaseSync(path.join(copy, "wpndatabase.db"));
+  try {
+    const rows = db
+      .prepare("SELECT n.Id AS id, n.Payload AS payload FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE h.PrimaryId = ? AND n.Type = 'toast' ORDER BY n.Id")
+      .all(appId);
+    return rows.map((r) => {
+      const xml = Buffer.from(r.payload).toString("utf8");
+      return { id: Number(r.id), texts: [...xml.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]) };
+    });
+  } finally {
+    db.close();
+  }
 }

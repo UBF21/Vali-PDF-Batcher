@@ -77,7 +77,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 5.20 paleta de comandos | `CommandPalette.tsx`, `paletteCommands.ts` | U (4+3+1); E `ventana-teclado` (192) | Cumplido | lote E |
 | 5.20 interfaz en español, preparada para i18n | `labels.ts` | U | Parcial | Español sí; no hay capa de i18n |
 | 5.20 modo claro/oscuro/sistema | `theme.ts`, `ThemeToggle.tsx` | U; E `tema-movimiento` (170-179) | Cumplido | lote E; contraste AA medido en cada vista |
-| 5.20 notificación de Windows | `tauri-plugin-notification`, `notify.ts`, ajuste `notifyOnFinish` | U `notify.spec`; E `ajustes` (módulo sustituido por un registro, foco forzado) | Parcial | lote F: la decisión (solo sin foco, desactivable) está probada; el aviso real de Windows es NV (guía manual 7.5) |
+| 5.20 notificación de Windows | `tauri-plugin-notification`, `notify.ts`, ajuste `notifyOnFinish` | U `notify.spec`; E `ajustes` (decisión, módulo sustituido); E `notificacion-real` (plugin y backend reales, sin sustituir nada) | Cumplido | e2e `notificacion-real`: la app termina una unión real con la ventana sin foco y el servicio de notificaciones de Windows (WPN, `wpndatabase.db`) recibe el aviso «Unión terminada» / «1 lote unido.» (el binario de depuración se atribuye al AppUserModelID de PowerShell). Atribución instalada: el instalador NSIS generado (`target/release/nsis/x64/installer.nsi` + `shell.nsh`) fija el AppUserModelID `vali.pdf.batcher` (= `identifier`, el que usa el plugin en la app instalada) en los accesos directos; no se pudo ejecutar el instalador aquí (la ejecución fue denegada), por eso la comprobación visual del banner y de la atribución instalada queda en la guía manual 7.5 |
 
 ## §6. Contraseñas
 
@@ -141,7 +141,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 12.6 miniaturas y caché | `thumbs.rs` | U; E | Cumplido | |
 | 12.7 persistencia JSON atómica | `settings`, `profiles`, `history` | U | Cumplido | |
 | 12.8 plan de 1000 documentos, 100 archivos en menos de 5 s | `plan.rs`, `e2e_real.rs` | los G4 son `ignored` | Parcial | G4 de 100 y 500 documentos no ejecutados en este lote |
-| 12.8 60 fps con 500 filas virtualizadas | `LotList` virtualizada, filas `memo` | E `virtualizacion`: a 3000 px/s en el build de desarrollo ≈ 54 fps (media 18,5 ms, p95 33 ms); el umbral del e2e es 40 fps | Parcial | lote F: los 60 fps no están demostrados; React en modo desarrollo cuesta ~2-3 veces más; falta medir con la app instalada (guía manual 7.7) |
+| 12.8 60 fps con 500 filas virtualizadas | `LotList` virtualizada, filas `memo` | E `rendimiento-lista` (build de producción: `target/release`, interfaz empaquetada, 500 facturas reales, desplazamiento sostenido 3 s): 1500, 3000 (3 pasadas) y 6000 px/s: 179 fotogramas, media 16,67 ms (60,0 fps), p95 16,8 a 17,2 ms, máx 17,4 ms; umbral del e2e: media ≥ 58 fps y p95 ≤ 20 ms | Cumplido | Medido en producción, sin optimizaciones adicionales ni umbral rebajado; en desarrollo (React en modo dev) daba ≈ 54 fps y ya no se asevera allí. Es el techo del monitor (60 Hz): todo fotograma llegó a tiempo |
 | 12.8 memoria pico menor de 1 GB con PDFs de 100 MB | n/a | n/a | NV | Requiere corpus grande y medición manual |
 
 ## §13. Errores y casos límite
@@ -159,7 +159,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | Documento enorme | `merge.rs` | `e2e_real` (miles de páginas) | Parcial | Se une; no hay aviso de tiempo |
 | Cierre de la app durante la ejecución | `closeGuard.ts`, `ConfirmDialog` en `App` | U `closeGuard.spec`; E `cierre-union` (cerrar con el comando real de la ventana, «Seguir uniendo», «Cancelar y cerrar»: se conservan los lotes sellados, sin `.part`, originales intactos, la app termina) | Cumplido | lote F; la X de la barra de título real: NV (guía manual 7.5) |
 | Rutas de red o unidades desconectadas | `check_request` | E `errores` | Cumplido | |
-| OneDrive «solo en la nube» | `cloud.rs`, estado `cloudOnly`, `analyze.rs`, `merge.rs`, aviso en `BatchView` | U Rust (5); U `BatchView.spec`, `DocActions.spec`; E `nube` (atributo «sin conexión» real sobre facturas reales: aviso, pendiente, no se une, no se pide miniatura, también si pasa a la nube tras analizar) | Parcial | lote F: detecta OFFLINE, RECALL_ON_OPEN y RECALL_ON_DATA_ACCESS sin leer el archivo; la descarga real desde OneDrive es NV (guía manual 7.6) |
+| OneDrive «solo en la nube» | `cloud.rs`, estado `cloudOnly`, `analyze.rs`, `merge.rs`, aviso en `BatchView` | U Rust (5, con los tres atributos); U Rust `cloud_placeholders` (marcadores de posición REALES de la API de archivos en la nube de Windows: detección sin leer, hidratación real al leer); U `BatchView.spec`, `DocActions.spec`; E `nube` (atributo `attrib +O`); E `nube-onedrive` (opt-in E2E_ONEDRIVE=1, OneDrive real con PDFs sintéticos; sin demostrar aquí); E `nube-real` (marcadores reales de un proveedor de pruebas: aviso, pendiente, no se descargan al analizar ni al unir, y tras descargarlos de verdad se unen) | Parcial | OneDrive REAL no se pudo demostrar: se reintentó con sesión iniciada (`UserEmail` presente, `LastSignInResult` 0). Con PDFs sintéticos en `OneDrive\vali-pdf-batcher-prueba-nube` (borrada al terminar, verificado), pasados más de 10 minutos OneDrive no los había marcado ni sincronizado (atributos 0x20, sin reparse point) y `attrib +U -P` solo puso UNPINNED (0x100020) sin liberar espacio ni RECALL_ON_*; el e2e `nube-onedrive` (E2E_ONEDRIVE=1) falló tras 180 s con esos atributos. La sesión de Windows estaba bloqueada y el asistente de primer uso de OneDrive probablemente pendiente; hay que repetirlo con OneDrive ya sincronizando (guía manual 7.6) La app NO descarga por su cuenta: deja el archivo pendiente |
 | Plan vacío | `canStart` | U; E | Cumplido | |
 
 ## §14. Seguridad y privacidad
@@ -221,7 +221,7 @@ Orden manual, paleta Ctrl+K, chips de límites, destino «Unidos», pegar rutas,
 
 ## Lote F (cierre de lo viable)
 
-Destello de lotes (§4.5), exportar el plan como CSV (§5.20), notificación de Windows (§5.20, con la salvedad de arriba), pantalla Ajustes (§7.1), límite de 30 eventos de progreso por segundo (§12.5), lista virtualizada (§12.8, 60 fps sin demostrar), confirmación de cierre durante una unión (§13), aviso y exclusión de archivos solo en la nube (§13) e interruptor «Incluir subcarpetas» (§5.1). Un archivo solo en la nube es un nuevo estado de documento (`cloudOnly`): va a pendientes, sale en `Pendientes_…csv` y en el historial.
+Destello de lotes (§4.5), exportar el plan como CSV (§5.20), notificación de Windows (§5.20, con la salvedad de arriba), pantalla Ajustes (§7.1), límite de 30 eventos de progreso por segundo (§12.5), lista virtualizada (§12.8, 60 fps demostrados en producción), confirmación de cierre durante una unión (§13), aviso y exclusión de archivos solo en la nube (§13) e interruptor «Incluir subcarpetas» (§5.1). Un archivo solo en la nube es un nuevo estado de documento (`cloudOnly`): va a pendientes, sale en `Pendientes_…csv` y en el historial.
 
 ## Viable pero no implementado
 

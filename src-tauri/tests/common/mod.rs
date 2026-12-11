@@ -3,6 +3,8 @@
 //! Los binarios están excluidos de git (ver docs/spike-motor-pdf.md): si faltan, `engines()` devuelve
 //! `None` y cada prueba se salta sin fallar, para que CI o una máquina nueva no se pongan en rojo.
 #![allow(dead_code)]
+#[cfg(windows)]
+pub mod cloud_provider;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

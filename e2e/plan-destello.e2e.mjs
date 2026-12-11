@@ -152,7 +152,7 @@ describe("exportar el plan como CSV (spec §5.20)", { skip }, () => {
     const out = path.join(WORK, "plan-pendientes.csv");
     await stubDialogs({ save: out });
     await page.getByRole("button", { name: "Exportar plan" }).click();
-    await waitFor(() => fs.existsSync(out), "el CSV escrito", 15000);
+    await waitFor(() => fs.existsSync(out) && fs.statSync(out).size > 0, "el CSV escrito", 15000);
     const rows = parseCsv(out).slice(1);
     const pending = rows.find((r) => r[2] === "factura_cortada.pdf");
     assert.ok(pending, "el dañado figura");
