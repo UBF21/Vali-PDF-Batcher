@@ -1,0 +1,90 @@
+import { FolderOpen, FolderSearch, SlidersHorizontal, Tag } from "lucide-react";
+import { api, pickFolder } from "./api";
+import type { Settings } from "./types";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+interface Props {
+  settings: Settings;
+  onSettings: (s: Settings) => void;
+  disabled: boolean;
+  /** ¿El panel de reglas está visible? */
+  rulesOpen: boolean;
+  onToggleRules: () => void;
+  /** Aviso de un fallo al abrir la carpeta (lo muestra quien tiene la zona de mensajes). */
+  onError?: (message: string) => void;
+}
+
+function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "settings" | "onSettings" | "disabled">) {
+  const empty = settings.destination.trim() === "";
+  const choose = async () => {
+    const dir = await pickFolder();
+    if (dir) onSettings({ ...settings, destination: dir });
+  };
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      onClick={choose}
+      title={settings.destination || undefined}
+      className={cn("h-12 min-w-64 flex-1 justify-start gap-3 rounded-xl bg-card px-3 text-left font-normal", empty && "border-dashed")}
+    >
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+        <FolderOpen className="size-4" aria-hidden />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className="text-xs text-muted-foreground">Guardar en</span>
+        <span className="truncate font-medium">{empty ? "Elegir carpeta…" : settings.destination}</span>
+      </span>
+      {!empty && <span className="text-xs font-medium text-[var(--brand-text)]">Cambiar</span>}
+    </Button>
+  );
+}
+
+/**
+ * Barra horizontal sobre la lista (como la del descompresor de zips): dónde se guardará (elegir, cambiar y abrir la
+ * carpeta), cómo se llamará cada lote y el botón «Reglas» que muestra u oculta el panel de la derecha.
+ * El destino y el nombre viven solo aquí: la sección «Salida» del panel no los repite (conserva la edición del nombre).
+ */
+export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onToggleRules, onError }: Props) {
+  const hasDest = settings.destination.trim() !== "";
+  const openDest = () => api.openPath(settings.destination).catch((e) => onError?.(`No se pudo abrir la carpeta: ${String(e)}`));
+  const editName = () => onSettings({ ...settings, rulesPanelOpen: true, rulesOpen: ["output"] });
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-t px-6 py-3 max-[900px]:px-4">
+      <DestinationButton settings={settings} onSettings={onSettings} disabled={disabled} />
+      {hasDest && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button type="button" variant="outline" size="icon-lg" className="size-12 rounded-xl" aria-label="Abrir la carpeta de destino" onClick={openDest}>
+              <FolderSearch aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Abrir la carpeta de destino</TooltipContent>
+        </Tooltip>
+      )}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button type="button" variant="outline" disabled={disabled} onClick={editName} aria-label={`Cómo se llaman los lotes: ${settings.template}`} className="h-12 min-w-44 max-w-72 justify-start gap-3 rounded-xl bg-card px-3 text-left font-normal max-[1100px]:max-w-52">
+            <Tag className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="text-xs text-muted-foreground">Nombre del lote</span>
+              <span className="truncate font-mono text-xs">{settings.template}</span>
+            </span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Editar el nombre en Reglas · Salida</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button type="button" variant={rulesOpen ? "secondary" : "outline"} className="h-12 rounded-xl px-4" aria-pressed={rulesOpen} aria-controls="reglas-cuerpo" aria-label="Mostrar u ocultar las reglas" onClick={onToggleRules}>
+            <SlidersHorizontal aria-hidden /> Reglas
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{rulesOpen ? "Ocultar las reglas" : "Mostrar las reglas"}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}

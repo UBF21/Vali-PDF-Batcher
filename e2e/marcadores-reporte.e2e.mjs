@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { DEST, joinButton, page, pagesOf, qpdf, shot, stubDialogs, TEST_PASSWORD, useApp, waitFor, WORK } from "./harness.mjs";
+import { DEST, joinButton, page, pagesOf, qpdf, shot, stubDialogs, TEST_PASSWORD, useApp, waitFor, WORK, choose } from "./harness.mjs";
 import { copies, corpus, heading, lotFiles, load, outline, parseCsv, PROCESADOS, runAndWait, sha, stem, variants } from "./lote-b.mjs";
 
 useApp();
@@ -22,7 +22,7 @@ describe("marcadores por documento (spec §5.7, §8.3)", { skip }, () => {
     const docs = [a, two, c];
     const names = docs.map(stem).sort((x, y) => x.localeCompare(y, "es", { numeric: true }));
     await load(docs);
-    assert.equal(await page.getByRole("checkbox", { name: /Añadir marcadores por documento/ }).isChecked(), true, "activada por defecto");
+    assert.equal(await page.getByRole("switch", { name: /Añadir marcadores por documento/ }).isChecked(), true, "activada por defecto");
     await runAndWait();
     await heading("Todo unido correctamente").waitFor();
     const out = path.join(DEST, lotFiles()[0]);
@@ -65,7 +65,7 @@ describe("marcadores por documento (spec §5.7, §8.3)", { skip }, () => {
   it("con la casilla desmarcada el lote no lleva marcadores", async () => {
     const files = copies([0, 1]);
     await load(files);
-    await page.getByRole("checkbox", { name: /Añadir marcadores por documento/ }).uncheck();
+    await page.getByRole("switch", { name: /Añadir marcadores por documento/ }).uncheck();
     await runAndWait();
     await heading("Todo unido correctamente").waitFor();
     assert.deepEqual(outline(path.join(DEST, lotFiles()[0])), []);
@@ -80,7 +80,7 @@ describe("reporte CSV (spec §5.7, §8.2)", { skip }, () => {
     const pageCount = new Map(files.map((f) => [f, pagesOf(f)])); // antes de mover: luego ya no están
     await load([...files, locked, broken]);
     await page.getByLabel("Máx. páginas por lote").fill("2");
-    await page.getByLabel("Qué hacer con los originales").selectOption("move");
+    await choose("Qué hacer con los originales", "Moverlos a una carpeta");
     await runAndWait();
     await heading("Unión terminada con avisos").waitFor();
 

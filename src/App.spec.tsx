@@ -8,6 +8,7 @@ import { api, onAnalyzeProgress, onFinished, onProgress, pickFolder } from "./ap
 import { rulesOf } from "./profiles";
 import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Settings } from "./types";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { pickOption } from "./testUi";
 
 vi.mock("./api", () => ({
   api: {
@@ -176,10 +177,52 @@ async function loadDocs() {
   await screen.findByRole("heading", { name: "Nuevo lote" });
   await waitFor(() => expect(dnd.handler).not.toBeNull());
   act(() => dnd.handler!({ payload: { type: "drop", paths: ["C:/in/a.pdf"] } }));
-  await screen.findByRole("button", { name: /^Unir/ });
+  // Con todo el conjunto de pruebas en paralelo la CPU va justa: más margen que el 1 s por defecto.
+  await screen.findByRole("button", { name: /^Unir/ }, { timeout: 5000 });
   await waitFor(() => expect((screen.getByRole("button", { name: /^Unir/ }) as HTMLButtonElement).disabled).toBe(false));
 }
 const limitField = () => screen.getByRole("textbox", { name: "Máx. páginas por lote" }) as HTMLInputElement;
+
+describe("App: destino por defecto y tema", () => {
+  it("sin destino elegido, al cargar PDFs propone «Unidos» junto a ellos y lo guarda (spec §5.4)", async () => {
+    stored({ onboarded: true, destination: "" });
+    renderApp();
+    await loadDocs();
+    await waitFor(() => expect(mocked.saveStore).toHaveBeenCalledWith("settings", expect.objectContaining({ destination: "C:/in/Unidos" })));
+  });
+  it("con un destino ya elegido no lo cambia", async () => {
+    stored({ onboarded: true, destination: "D:/mio" });
+    renderApp();
+    await loadDocs();
+    expect(mocked.saveStore).not.toHaveBeenCalledWith("settings", expect.objectContaining({ destination: "C:/in/Unidos" }));
+  });
+  it("Ctrl+K abre la paleta de comandos y Intro ejecuta el comando elegido", async () => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+    stored({ onboarded: true });
+    renderApp();
+    await screen.findByRole("heading", { name: "Nuevo lote" });
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Paleta de comandos" })).toBeTruthy();
+    await userEvent.keyboard("ayuda{Enter}");
+    expect(await screen.findByRole("heading", { level: 1, name: /Ayuda/i })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Paleta de comandos" })).toBeNull());
+  });
+  it("migra el tema guardado en los ajustes a next-themes y lo borra de ellos", async () => {
+    stored({ onboarded: true, theme: "dark" });
+    renderApp();
+    await screen.findByRole("heading", { name: "Nuevo lote" });
+    expect(screen.getByRole("button", { name: "Apariencia" })).toBeTruthy();
+    await waitFor(() => expect(mocked.saveStore).toHaveBeenCalledWith("settings", expect.objectContaining({ theme: "system" })));
+  });
+  it("recuerda si la barra lateral está plegada o expandida", async () => {
+    window.localStorage.setItem("vali.sidebar", "1");
+    stored({ onboarded: true });
+    renderApp();
+    await screen.findByRole("heading", { name: "Nuevo lote" });
+    expect(document.querySelector("[data-slot=sidebar-wrapper] [data-state]")?.getAttribute("data-state")).toBe("expanded");
+    window.localStorage.removeItem("vali.sidebar");
+  });
+});
 
 describe("App: perfiles e historial", () => {
   it("Ctrl+3 abre Perfiles y Ctrl+4 abre Historial", async () => {
@@ -220,17 +263,18 @@ describe("App: perfiles e historial", () => {
   });
 
   it("con un lote cargado, aplicar un perfil pide confirmación y respeta «Cancelar»", async () => {
-    stored({ onboarded: true, destination: "C:/mio" }, { profiles: profilesRaw });
+    // El simulacro de matchMedia dice «ventana angosta»: el panel se parte desplegado.
+    stored({ onboarded: true, destination: "C:/mio", rulesPanelOpen: true }, { profiles: profilesRaw });
     const user = userEvent.setup();
     renderApp();
     await loadDocs();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Perfil" }), "f");
+    await pickOption(user, "Perfil", "Facturas");
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("Facturas");
     expect(dialog.textContent).toMatch(/1 documento/);
     await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
     expect(limitField().value).toBe("50");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Perfil" }), "f");
+    await pickOption(user, "Perfil", "Facturas");
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Aplicar perfil" }));
     await waitFor(() => expect(limitField().value).toBe("20"));
   });

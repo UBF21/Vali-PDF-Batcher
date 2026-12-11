@@ -29,9 +29,24 @@ export const field = (name) => page.getByRole("textbox", { name: `Contraseña de
 export const stats = async () => (await rawInvoke("thumb_stats")).ok;
 export const cacheFiles = () => listDir(THUMBS).filter((f) => f.endsWith(".png"));
 
+/**
+ * Espera, sin dormir, a que la <img> de una miniatura exista, esté decodificada (`complete` y tamaño natural > 0) y, si se pide,
+ * tenga ese ancho natural: el estado «ready» del contenedor solo dice que ya hay URL, no que el navegador terminó de cargarla
+ * (y `scope` evita medir por error la tarjeta de la otra vista mientras se desmonta).
+ */
+export const waitImage = (name, scope = "", width = 0) =>
+  page.waitForFunction(
+    ([n, sc, w]) => {
+      const img = document.querySelector(`${sc} [data-testid="thumb-${n}"] img`);
+      return !!img && img.complete && img.naturalWidth > 0 && (w === 0 || img.naturalWidth === w);
+    },
+    [name, scope, width],
+    { timeout: 30000, polling: 100 },
+  );
+
 /** Datos reales de la <img> de una miniatura: tamaño natural, huella del archivo y cuántos píxeles no son blancos. */
 export const imageInfo = (name, scope = "") =>
-  page.evaluate(async ([n, scope]) => {
+  waitImage(name, scope).then(() => page.evaluate(async ([n, scope]) => {
     const img = document.querySelector(`${scope} [data-testid="thumb-${n}"] img`);
     if (!img) return null;
     await img.decode().catch(() => {});
@@ -46,7 +61,7 @@ export const imageInfo = (name, scope = "") =>
     let ink = 0;
     for (let i = 0; i < data.length; i += 4) if (data[i] < 200 || data[i + 1] < 200 || data[i + 2] < 200) ink++;
     return { w: img.naturalWidth, h: img.naturalHeight, digest, ink, alt: img.alt };
-  }, [name, scope]);
+  }, [name, scope]));
 
 export async function loadReal(n, view = "list") {
   await resetApp({ view });

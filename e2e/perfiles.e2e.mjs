@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { APPDATA, joinButton, menuButton, page, resetApp, shot, sleep, useApp, waitFor } from "./harness.mjs";
+import { APPDATA, joinButton, menuButton, page, resetApp, shot, sleep, useApp, waitFor, choose } from "./harness.mjs";
 import { copies, corpus, load } from "./lote-b.mjs";
 
 useApp();
@@ -15,7 +15,7 @@ const storeFile = (name) => path.join(APPDATA, `${name}.json`);
 const readStore = (name) => JSON.parse(fs.readFileSync(storeFile(name), "utf8"));
 const heading = (name) => page.getByRole("heading", { level: 1, name });
 const pagesField = () => page.getByLabel("Máx. páginas por lote");
-const orderField = () => page.locator("label").filter({ hasText: /^Orden/ }).locator("select");
+const orderField = () => page.getByRole("combobox", { name: "Orden", exact: true });
 const nameField = () => page.getByRole("textbox", { name: "Nombre del perfil nuevo" });
 
 /** Va a una sección con su atajo de teclado (Ctrl+1 a Ctrl+4). */
@@ -27,7 +27,7 @@ async function go(n, title) {
 /** Cambia las reglas del panel a unas que no son las de fábrica. */
 async function setCustomRules() {
   await pagesField().fill("7");
-  await orderField().selectOption("size");
+  await choose("Orden", "Tamaño");
   await page.getByText("Añadir hoja índice al inicio de cada lote").click();
   await waitFor(async () => (await pagesField().inputValue()) === "7", "el límite de páginas escrito");
 }
@@ -84,16 +84,16 @@ describe("perfiles de reglas (spec §5.16)", { skip }, () => {
     // Cambia las reglas y vuelve a aplicar el perfil.
     await go(1, "Nuevo lote");
     await pagesField().fill("33");
-    await orderField().selectOption("name");
-    await page.getByRole("combobox", { name: "Perfil" }).locator("option:checked").filter({ hasText: "modificado" }).waitFor({ state: "attached" });
+    await choose("Orden", "Alfabético");
+    await waitFor(async () => /modificado/.test(await page.getByRole("combobox", { name: "Perfil" }).innerText()), "el perfil figura como modificado");
     await go(3, "Perfiles");
     await page.getByRole("list", { name: "Perfiles" }).getByText("Activo · modificado").waitFor();
     await page.getByRole("button", { name: /Facturas del mes/ }).click();
     await page.getByRole("button", { name: "Aplicar al lote" }).click();
     await heading("Nuevo lote").waitFor();
     await waitFor(async () => (await pagesField().inputValue()) === "7", "el límite vuelve a 7");
-    assert.equal(await orderField().inputValue(), "size");
-    assert.equal(await page.getByRole("combobox", { name: "Perfil" }).locator("option:checked").innerText(), "Facturas del mes");
+    assert.match(await orderField().innerText(), /Tamaño/);
+    assert.equal(await page.getByRole("combobox", { name: "Perfil" }).innerText(), "Facturas del mes");
     await shot("123-reglas-tras-aplicar-perfil");
     // El destino y la vista no cambiaron.
     assert.equal(readStore("settings").destination.length > 0, true);
@@ -120,8 +120,7 @@ describe("perfiles de reglas (spec §5.16)", { skip }, () => {
     assert.equal(await pagesField().inputValue(), "1", "cancelar no cambia las reglas");
     await page.getByRole("button", { name: "Unir 3 lotes" }).waitFor();
     // Desde el selector del panel: confirma, aplica y recalcula con las mismas facturas cargadas.
-    await page.getByRole("combobox", { name: "Perfil" }).selectOption({ label: "Predeterminado (modificado)" }).catch(() => undefined);
-    await page.getByRole("combobox", { name: "Perfil" }).selectOption({ label: "Predeterminado" });
+    await choose("Perfil", "Predeterminado");
     await page.getByRole("alertdialog").getByRole("button", { name: "Aplicar perfil" }).click();
     await waitFor(async () => (await pagesField().inputValue()) === "50", "vuelve a 50 páginas");
     await page.getByRole("button", { name: /^Unir 1 lote$/ }).waitFor();
@@ -200,8 +199,8 @@ describe("perfiles de reglas (spec §5.16)", { skip }, () => {
     await page.reload();
     await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
     // El perfil activo y las reglas siguen.
-    const selected = page.getByRole("combobox", { name: "Perfil" }).locator("option:checked");
-    assert.equal(await selected.innerText(), "Persistente");
+    // Los perfiles se leen del disco un instante después de los ajustes: se espera a que el selector lo refleje.
+    await waitFor(async () => (await page.getByRole("combobox", { name: "Perfil" }).innerText()) === "Persistente", "el perfil activo tras recargar");
     assert.equal(await pagesField().inputValue(), "7");
     await go(3, "Perfiles");
     await page.getByRole("list", { name: "Perfiles" }).getByText("Persistente").waitFor();

@@ -118,6 +118,19 @@ describe("DocPreview: miniatura ampliada", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     trigger.remove();
   });
+
+  it("si no hay botón de miniatura, devuelve el foco al elemento que abrió la ampliada (p. ej. «Detalles»)", async () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    const { rerender, onClose, onTarget } = setup(null);
+    rerender(<DocPreview docs={docs} target={{ path: "C:/in/a.pdf", details: true }} onTarget={onTarget} onClose={onClose} passwordFor={() => undefined} />);
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    rerender(<DocPreview docs={docs} target={null} onTarget={onTarget} onClose={onClose} passwordFor={() => undefined} />);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    opener.remove();
+  });
 });
 
 describe("DocPreview: panel de detalle", () => {

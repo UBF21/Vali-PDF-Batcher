@@ -1,0 +1,28 @@
+import { createElement, type ComponentProps } from "react";
+import { vi } from "vitest";
+
+// react-resizable-panels decide por geometría qué hay bajo el puntero; en jsdom todo mide 0 y cada clic acabaría enfocando
+// el borde redimensionable. En las pruebas el grupo es un contenedor sin comportamiento de arrastre.
+vi.mock("@/components/ui/resizable", () => ({
+  ResizablePanelGroup: ({ orientation, children, className }: ComponentProps<"div"> & { orientation?: string }) =>
+    createElement("div", { "data-orientation": orientation, className }, children),
+  ResizablePanel: ({ children, className }: ComponentProps<"div">) => createElement("div", { className }, children),
+  ResizableHandle: () => createElement("div", { role: "separator" }),
+}));
+
+// Radix (Select, Tooltip, ToggleGroup…) usa API del navegador que jsdom no trae: se completan con valores neutros.
+if (typeof Element !== "undefined") {
+  const proto = Element.prototype as unknown as Record<string, unknown>;
+  proto.hasPointerCapture ??= () => false;
+  proto.setPointerCapture ??= () => undefined;
+  proto.releasePointerCapture ??= () => undefined;
+  proto.scrollIntoView ??= () => undefined;
+}
+if (typeof window !== "undefined") {
+  const w = window as unknown as Record<string, unknown>;
+  w.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

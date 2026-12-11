@@ -76,7 +76,7 @@ describe("LotList: selección y ubicación", () => {
     sel({ onReveal });
     const btn = screen.getByRole("button", { name: "Abrir ubicación de roto.pdf" });
     expect(btn.getAttribute("title")).toBe("Abrir ubicación de roto.pdf");
-    expect(btn.className).toContain("min-h-10");
+    expect(btn.className).toContain("size-10");
     await userEvent.click(btn);
     expect(onReveal).toHaveBeenCalledWith("C:/in/roto.pdf");
   });
@@ -126,8 +126,7 @@ describe("LotList", () => {
   it("el botón Quitar tiene objetivo de al menos 40 px y foco visible", () => {
     show();
     const cls = screen.getByRole("button", { name: "Quitar a.pdf" }).className;
-    expect(cls).toContain("min-h-10");
-    expect(cls).toContain("min-w-10");
+    expect(cls).toContain("size-10");
     expect(cls).toContain("focus-visible:ring");
   });
   it("con el foco en una fila, Supr la quita", async () => {
@@ -138,6 +137,35 @@ describe("LotList", () => {
     expect(document.activeElement).toBe(row);
     await userEvent.keyboard("{Delete}");
     expect(onRemove).toHaveBeenCalledWith("C:/in/roto.pdf");
+  });
+  it("las flechas mueven el foco entre filas, Espacio selecciona e Intro abre el detalle (spec §15)", async () => {
+    const onToggle = vi.fn();
+    const onPreview = vi.fn();
+    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={() => undefined} onToggle={onToggle} onPreview={onPreview} />);
+    const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-row]"));
+    expect(rows).toHaveLength(5);
+    rows[0].focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(rows[1]);
+    await userEvent.keyboard(" ");
+    expect(onToggle).toHaveBeenCalledWith("C:/in/clave.pdf");
+    await userEvent.keyboard("{Enter}");
+    expect(onPreview).toHaveBeenCalledWith("C:/in/clave.pdf", true);
+    await userEvent.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(rows[0]);
+    cleanup();
+  });
+  it("con el orden manual cada documento de un lote ofrece Subir y Bajar; sin él, no (spec §5.2)", async () => {
+    const onMove = vi.fn();
+    const { unmount } = render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={() => undefined} onMove={onMove} />);
+    await userEvent.click(screen.getByRole("button", { name: "Subir a.pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Bajar a.pdf" }));
+    expect(onMove.mock.calls).toEqual([["C:/in/a.pdf", -1], ["C:/in/a.pdf", 1]]);
+    expect(screen.queryByRole("button", { name: "Subir roto.pdf" })).toBeNull(); // los pendientes no se ordenan
+    unmount();
+    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={() => undefined} />);
+    expect(screen.queryByRole("button", { name: /^Subir/ })).toBeNull();
+    cleanup();
   });
   it("Supr dentro del campo de contraseña no quita la fila", async () => {
     const onRemove = vi.fn();
@@ -283,7 +311,7 @@ describe("LotList: miniatura y detalle por fila (spec §5.15)", () => {
     withPreview({ onPreview });
     const btn = screen.getByRole("button", { name: "Detalles de a.pdf" });
     expect(btn.getAttribute("title")).toBe("Detalles de a.pdf");
-    expect(btn.className).toContain("min-h-10");
+    expect(btn.className).toContain("size-10");
     await userEvent.click(btn);
     expect(onPreview).toHaveBeenCalledWith("C:/in/a.pdf", true);
   });

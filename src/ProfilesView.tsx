@@ -64,12 +64,12 @@ function CreateForm({ profiles, current }: { profiles: Profiles; current: Profil
 function ProfileItem({ profile, selected, active, modified, onSelect }: { profile: Profile; selected: boolean; active: boolean; modified: boolean; onSelect: () => void }) {
   return (
     <li>
-      <button
+      <Button variant="ghost"
         type="button"
         aria-current={selected}
         onClick={onSelect}
         className={cn(
-          "flex min-h-12 w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition-all hover:bg-card hover:shadow-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+          "h-auto justify-start whitespace-normal flex min-h-12 w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition-all hover:bg-card hover:shadow-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           selected && "border-border bg-card font-medium shadow-xs",
         )}
       >
@@ -82,7 +82,7 @@ function ProfileItem({ profile, selected, active, modified, onSelect }: { profil
             Activo{modified ? " · modificado" : ""}
           </span>
         )}
-      </button>
+      </Button>
     </li>
   );
 }

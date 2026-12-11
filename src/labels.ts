@@ -28,6 +28,7 @@ export const ORDER_OPTIONS = [
   ["created", "Fecha de creación"],
   ["size", "Tamaño"],
   ["pages", "Páginas"],
+  ["manual", "Manual (subir y bajar cada fila)"],
 ] as const satisfies readonly (readonly [OrderKey, string])[];
 
 export const ORIGINALS_OPTIONS = [

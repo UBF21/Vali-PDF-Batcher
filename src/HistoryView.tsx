@@ -7,6 +7,9 @@ import { OUTCOME_LABEL, entryLine, profileLabel, whenLabel } from "./historySumm
 import { PageHeader } from "./PageHeader";
 import { StoreNotice } from "./StoreNotice";
 import type { StoreIssue } from "./versioned";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -33,12 +36,12 @@ function EntryItem({ entry, selected, onSelect }: { entry: HistoryEntry; selecte
   const Icon = ICON[entry.outcome];
   return (
     <li>
-      <button
+      <Button variant="ghost"
         type="button"
         aria-current={selected}
         onClick={onSelect}
         className={cn(
-          "flex min-h-14 w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition-all hover:bg-card hover:shadow-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+          "h-auto justify-start whitespace-normal flex min-h-14 w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition-all hover:bg-card hover:shadow-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           selected && "border-border bg-card shadow-xs",
         )}
       >
@@ -53,7 +56,7 @@ function EntryItem({ entry, selected, onSelect }: { entry: HistoryEntry; selecte
           <span className="truncate text-xs text-muted-foreground">{profileLabel(entry)}</span>
           <span className="truncate text-xs text-muted-foreground tabular-nums">{entryLine(entry)}</span>
         </span>
-      </button>
+      </Button>
     </li>
   );
 }
@@ -65,22 +68,24 @@ function Filters({ query, outcome, onQuery, onOutcome }: { query: string; outcom
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input type="search" aria-label="Buscar en el historial" className="h-10 pl-9" placeholder="Buscar…" value={query} onChange={(e) => onQuery(e.target.value)} />
       </div>
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        Resultado
-        <select
-          aria-label="Resultado"
-          className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
-          value={outcome}
-          onChange={(e) => onOutcome(e.target.value as Outcome | "all")}
-        >
-          <option value="all">Todos</option>
-          {OUTCOMES.map((o) => (
-            <option key={o} value={o}>
-              {OUTCOME_LABEL[o]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Label htmlFor="historial-resultado" className="text-xs font-normal text-muted-foreground">
+          Resultado
+        </Label>
+        <Select value={outcome} onValueChange={(v) => onOutcome(v as Outcome | "all")}>
+          <SelectTrigger id="historial-resultado" aria-label="Resultado" className="h-10 min-w-0 flex-1">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos</SelectItem>
+            {OUTCOMES.map((o) => (
+              <SelectItem key={o} value={o}>
+                {OUTCOME_LABEL[o]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
     </div>
   );
 }

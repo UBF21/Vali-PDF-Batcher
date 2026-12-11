@@ -139,7 +139,7 @@ describe("LotGrid: las mismas acciones que la lista", () => {
     show({ onRemove, onReveal });
     const trash = screen.getByRole("button", { name: "Quitar c.pdf" });
     expect(trash.getAttribute("title")).toBe("Quitar c.pdf");
-    expect(trash.className).toContain("min-h-10");
+    expect(trash.className).toContain("size-10");
     await userEvent.click(trash);
     expect(onRemove).toHaveBeenCalledWith("C:/in/c.pdf");
     await userEvent.click(screen.getByRole("button", { name: "Abrir ubicación de c.pdf" }));
@@ -171,5 +171,26 @@ describe("LotGrid: las mismas acciones que la lista", () => {
     const actions = card("a.pdf").querySelector("[data-slot=card-actions]")!;
     expect(actions.className).toContain("group-focus-within:opacity-100");
     expect(actions.className).toContain("group-hover:opacity-100");
+  });
+
+  it("con el orden manual las tarjetas de un lote ofrecen Subir y Bajar", async () => {
+    const onMove = vi.fn();
+    show({ onMove });
+    await userEvent.click(within(card("a.pdf")).getByRole("button", { name: "Bajar a.pdf" }));
+    expect(onMove).toHaveBeenCalledWith("C:/in/a.pdf", 1);
+  });
+
+  it("las acciones no se superponen a la miniatura: van en su propia fila, fuera de la hoja", () => {
+    show({ onReveal: () => undefined, onPreview: () => undefined });
+    const c = card("a.pdf");
+    const actions = c.querySelector("[data-slot=card-actions]")!;
+    expect(actions.className).not.toMatch(/(^|s)absolute(s|$)/);
+    expect(c.querySelector("[data-slot=card-sheet]")!.contains(actions)).toBe(false);
+    // Siguen siendo tres botones con nombre, operables con el teclado.
+    expect(within(actions as HTMLElement).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Detalles de a.pdf",
+      "Abrir ubicación de a.pdf",
+      "Quitar a.pdf",
+    ]);
   });
 });

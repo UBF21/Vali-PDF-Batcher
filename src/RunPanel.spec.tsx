@@ -101,3 +101,32 @@ describe("RunPanel · pausa", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("RunPanel · pantalla rediseñada", () => {
+  it("muestra título, páginas del lote en el subtítulo y estadísticas con totales", () => {
+    render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} />);
+    expect(screen.getByRole("heading", { name: "Uniendo los lotes" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/Lote 2 de 2 · 0 de 10 págs/);
+    const stats = screen.getByRole("group", { name: "Estadísticas de la unión" });
+    expect(stats.textContent).toMatch(/Lotes listos/);
+    expect(stats.textContent).toMatch(/Transcurrido/);
+  });
+  it("lista los lotes con su estado: sellado, en curso y pendiente", () => {
+    const p3: Plan = { ...plan, lots: [...plan.lots, { n: 3, docs: [2], pages: 5, estBytes: 1, exceeds: false }] };
+    render(<RunPanel progress={progress} plan={p3} onCancel={() => undefined} />);
+    const items = screen.getAllByRole("listitem").map((li) => li.getAttribute("data-status"));
+    expect(items).toEqual(["sealed", "active", "pending"]);
+  });
+  it("al pausar el lote en curso figura como Pausado", async () => {
+    render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} onPause={async () => true} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    await screen.findByRole("button", { name: "Reanudar" });
+    expect(screen.getAllByRole("listitem").map((li) => li.getAttribute("data-status"))).toEqual(["sealed", "paused"]);
+  });
+  it("tranquiliza sobre los originales según la opción", () => {
+    const { rerender } = render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} />);
+    expect(screen.getByText(/Tus PDFs originales no se modifican\./)).toBeTruthy();
+    rerender(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} originalsMode="move" />);
+    expect(screen.getByText(/no se tocan hasta el final/)).toBeTruthy();
+  });
+});

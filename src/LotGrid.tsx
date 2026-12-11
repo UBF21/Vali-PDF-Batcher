@@ -1,10 +1,11 @@
 import { Check, Lock } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DetailsButton, DocFlags, isProtected, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
+import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
 import { DocThumb } from "./DocThumb";
 import { formatBytes, formatPages } from "./format";
 import { buildRows, type Row } from "./lots";
 import { PasswordField } from "./PendingPasswords";
+import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus, Lot, Plan } from "./types";
 
 export interface LotGridProps {
@@ -19,6 +20,8 @@ export interface LotGridProps {
   onReveal?: (path: string) => void;
   onPreview?: (path: string, details: boolean) => void;
   passwordFor?: (path: string) => string | undefined;
+  /** Con el orden manual: subir (-1) o bajar (+1) un documento de un lote. */
+  onMove?: (path: string, delta: -1 | 1) => void;
 }
 
 type Header = { kind: "pending"; count: number } | { kind: "lot"; lot: Lot };
@@ -93,7 +96,7 @@ function SheetFooter({ doc }: { doc: DocInfo }) {
 function CardSheet({ doc, order, props }: { doc: DocInfo; order: number | null; props: LotGridProps }) {
   const stack = stackOf(doc.pages);
   return (
-    <div data-stack={stack} className="relative mr-2 mb-2 aspect-[1/1.3] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0">
+    <div data-slot="card-sheet" data-stack={stack} className="relative mr-2 mb-2 aspect-[1/1.3] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0">
       {stack >= 2 && <span aria-hidden className="absolute inset-0 translate-x-1 translate-y-1 rounded-lg border bg-card" />}
       {stack >= 3 && <span aria-hidden className="absolute inset-0 translate-x-2 translate-y-2 rounded-lg border bg-card" />}
       <div className="absolute inset-0 z-[3] overflow-hidden rounded-lg shadow-sm">
@@ -109,16 +112,20 @@ function CardSheet({ doc, order, props }: { doc: DocInfo; order: number | null; 
   );
 }
 
-function CardActions({ doc, props }: { doc: DocInfo; props: LotGridProps }) {
-  const round = "rounded-full bg-card shadow-[0_0_0_1px_var(--border),0_2px_6px_rgba(16,24,40,.12)]";
+/**
+ * Acciones del documento en su propia fila, debajo del pie: nunca tapan la miniatura. La fila ocupa siempre su alto (40 px, el
+ * mínimo táctil) y solo se hace visible al pasar el ratón o con el foco del teclado, así la tarjeta no cambia de tamaño.
+ */
+function CardActions({ doc, order, props }: { doc: DocInfo; order: number | null; props: LotGridProps }) {
   return (
     <div
       data-slot="card-actions"
-      className="pointer-events-none absolute top-1/2 right-2 z-[6] flex -translate-y-1/2 scale-95 flex-col gap-2 opacity-0 transition-[opacity,transform] duration-150 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none [&>button]:pointer-events-auto"
+      className="-mt-1 flex h-10 items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
     >
-      {props.onPreview && <DetailsButton doc={doc} onPreview={props.onPreview} className={round} />}
-      {props.onReveal && <RevealButton doc={doc} onReveal={props.onReveal} className={round} />}
-      <RemoveButton doc={doc} onRemove={props.onRemove} className={round} />
+      {props.onMove && order !== null && <MoveButtons doc={doc} onMove={props.onMove} />}
+      {props.onPreview && <DetailsButton doc={doc} onPreview={props.onPreview} />}
+      {props.onReveal && <RevealButton doc={doc} onReveal={props.onReveal} />}
+      <RemoveButton doc={doc} onRemove={props.onRemove} />
     </div>
   );
 }
@@ -147,19 +154,19 @@ function CardCaption({ item, props }: { item: Item; props: LotGridProps }) {
 
 function Card({ item, props }: { item: Item; props: LotGridProps }) {
   const { doc, order } = item;
-  // Solo con la tarjeta enfocada: Supr dentro del campo de contraseña edita el texto, no quita el documento.
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "Delete" || e.target !== e.currentTarget) return;
-    e.preventDefault();
-    props.onRemove(doc.path);
-  };
+  // Solo con la tarjeta enfocada: dentro del campo de contraseña las teclas editan el texto.
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) =>
+    onRowKeyDown(e, {
+      remove: () => props.onRemove(doc.path),
+      toggle: props.onToggle && (() => props.onToggle?.(doc.path)),
+      open: props.onPreview && (() => props.onPreview?.(doc.path, true)),
+      move: props.onMove && order !== null ? (delta) => props.onMove?.(doc.path, delta) : undefined,
+    });
   return (
-    <li tabIndex={0} aria-keyshortcuts="Delete" onKeyDown={onKeyDown} className="group flex min-w-0 flex-col gap-2 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none">
-      <div className="relative">
-        <CardSheet doc={doc} order={order} props={props} />
-        <CardActions doc={doc} props={props} />
-      </div>
+    <li data-row data-path={doc.path} tabIndex={0} aria-keyshortcuts="Delete ArrowUp ArrowDown" onKeyDown={onKeyDown} className="group flex min-w-0 flex-col gap-2 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none">
+      <CardSheet doc={doc} order={order} props={props} />
       <CardCaption item={item} props={props} />
+      <CardActions doc={doc} order={order} props={props} />
       {order === null && isProtected(doc) && props.onTryPassword && <PasswordField name={doc.name} path={doc.path} status={doc.status} onTry={props.onTryPassword} />}
     </li>
   );
@@ -195,7 +202,7 @@ function SectionHeader({ header, maxPages }: { header: Header; maxPages: number 
 export function LotGrid(props: LotGridProps) {
   const sections = sectionsOf(buildRows(props.docs, props.plan));
   return (
-    <div role="group" aria-label="Documentos por lote" data-testid="lot-grid" className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs">
+    <div role="group" data-row-list aria-label="Documentos por lote" data-testid="lot-grid" className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs">
       {sections.map((s) => {
         const label = s.header.kind === "pending" ? "Pendientes" : `Lote ${s.header.lot.n}`;
         return (

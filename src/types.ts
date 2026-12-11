@@ -1,5 +1,5 @@
 export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages";
-export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages";
+export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages" | "manual";
 export type Layout = "flat" | "subfolder";
 export type Conflict = "rename" | "skip" | "overwrite";
 /** Qué hacer con los originales de los lotes sellados (spec §5.5). */
@@ -166,6 +166,11 @@ export interface AutoReports {
   /** Avisos de lo que no se pudo escribir (la unión no falla por eso). */
   errors: string[];
 }
+export type ThemeMode = "system" | "light" | "dark";
+export const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
+/** Secciones plegables del panel de reglas. */
+export const RULE_SECTIONS = ["limits", "order", "output", "extras"] as const;
+export type RuleSection = (typeof RULE_SECTIONS)[number];
 export interface Settings {
   maxPages: number | null;
   maxBytes: number | null;
@@ -191,6 +196,14 @@ export interface Settings {
   view: ViewMode;
   /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
   onboarded: boolean;
+  /** Tema de la interfaz: el del sistema, claro u oscuro. */
+  theme: ThemeMode;
+  /** Secciones del panel de reglas que están abiertas (preferencia de la interfaz, no una regla: no entra en los perfiles). */
+  rulesOpen: RuleSection[];
+  /** ¿El panel de reglas (derecha, o abajo en ventana angosta) está visible? Se abre y cierra con el botón «Reglas» de la barra de destino. */
+  rulesPanelOpen: boolean;
+  /** Ancho del panel de reglas como porcentaje del área de trabajo (se recuerda al redimensionarlo). */
+  rulesPanelSize: number;
 }
 export const DEFAULT_SETTINGS: Settings = {
   maxPages: 50,
@@ -212,6 +225,10 @@ export const DEFAULT_SETTINGS: Settings = {
   indexSheet: false,
   view: "list",
   onboarded: false,
+  theme: "system",
+  rulesOpen: ["limits"],
+  rulesPanelOpen: true,
+  rulesPanelSize: 28,
 };
 
 /** PDFs de práctica que crea el motor (`create_sample_pdfs`). */
@@ -253,4 +270,9 @@ export interface DocumentDetails {
   size: number;
   /** Fecha de modificación en segundos Unix. */
   modified: number;
+  /** Metadatos del PDF (Info): solo se muestran si el motor los entrega. */
+  title?: string | null;
+  author?: string | null;
+  producer?: string | null;
+  creator?: string | null;
 }

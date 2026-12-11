@@ -342,10 +342,11 @@ describe("BatchView · ancho estable entre fases", () => {
   const layout = () => screen.getByTestId("batch-layout");
   const rules = () => screen.getByRole("complementary", { name: "Reglas" });
 
-  it("vacío, con archivos, uniendo y con resultado comparten la misma cuadrícula y el panel de reglas", async () => {
+  it("vacío y con archivos muestran barra de destino y reglas; uniendo y con resultado, solo el resultado, con el mismo contenedor", async () => {
     render(<Harness />);
     const empty = layout().className;
     expect(rules()).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mostrar u ocultar las reglas" })).toBeTruthy();
 
     await drop("C:/in/a.pdf");
     const unir = await screen.findByRole("button", { name: /Unir/ });
@@ -356,12 +357,21 @@ describe("BatchView · ancho estable entre fases", () => {
     await userEvent.click(unir);
     await screen.findByRole("button", { name: "Cancelar" });
     expect(layout().className).toBe(empty);
-    expect(rules()).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Reglas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mostrar u ocultar las reglas" })).toBeNull();
 
     act(() => emitFinished({ results: [{ n: 1, file: "L.pdf", pages: 10, bytes: 1, status: "sealed", error: null }], cancelled: false, error: null }));
     await screen.findByRole("heading", { name: "Todo unido correctamente" });
     expect(layout().className).toBe(empty);
-    expect(rules()).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Reglas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Guardar en|Elegir carpeta/ })).toBeNull();
+  });
+
+  it("la barra de destino muestra la ruta una sola vez", () => {
+    render(<Harness />);
+    const bar = screen.getByRole("button", { name: new RegExp("C:/out") });
+    expect(bar.textContent).toContain("C:/out");
+    expect(bar.textContent?.split("C:/out").length).toBe(2);
   });
 
   it("el contenedor ocupa todo el ancho disponible: con mx-auto sin w-full su ancho dependería del contenido", () => {
@@ -369,14 +379,14 @@ describe("BatchView · ancho estable entre fases", () => {
     expect(layout().parentElement?.className).toContain("w-full");
   });
 
-  it("mientras se une, las reglas no se pueden editar", async () => {
+  it("mientras se une, las reglas dejan de mostrarse (no se pueden editar)", async () => {
     render(<Harness />);
     await drop("C:/in/a.pdf");
     const unir = await screen.findByRole("button", { name: /Unir/ });
     await waitFor(() => expect((unir as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(unir);
     await screen.findByRole("button", { name: "Cancelar" });
-    expect((screen.getByLabelText(/Máx\. páginas por lote/) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByLabelText(/páginas por lote/)).toBeNull();
   });
 });
 

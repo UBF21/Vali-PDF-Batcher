@@ -1,4 +1,15 @@
-import { DEFAULT_SETTINGS, ORIGINALS_MODES, VIEW_MODES, type Settings } from "./types";
+import { DEFAULT_SETTINGS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VIEW_MODES, type RuleSection, type Settings } from "./types";
+
+/** Secciones abiertas guardadas: solo las conocidas y sin repetir; si no es una lista, las de por defecto. */
+function sanitizeOpenSections(v: unknown): RuleSection[] {
+  if (!Array.isArray(v)) return [...DEFAULT_SETTINGS.rulesOpen];
+  return RULE_SECTIONS.filter((id) => v.includes(id));
+}
+
+/** Tamaño guardado del panel de reglas (% del área): número finito entre 15 y 60; si no, el de por defecto. */
+export function sanitizePanelSize(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(60, Math.max(15, Math.round(v))) : DEFAULT_SETTINGS.rulesPanelSize;
+}
 
 /** El plan necesita al menos un límite; sin ninguno `plan_lots` rechaza todo. */
 export const hasLimit = (s: Pick<Settings, "maxPages" | "maxBytes">): boolean => s.maxPages != null || s.maxBytes != null;
@@ -16,10 +27,16 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     bookmarks: typeof merged.bookmarks === "boolean" ? merged.bookmarks : DEFAULT_SETTINGS.bookmarks,
     // Una vista desconocida vuelve a la lista.
     view: VIEW_MODES.includes(merged.view) ? merged.view : DEFAULT_SETTINGS.view,
+    // Un tema desconocido vuelve a seguir al sistema.
+    theme: THEME_MODES.includes(merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme,
     // Lo opcional solo se activa con un booleano verdadero: cualquier otro valor guardado queda apagado.
     summary: merged.summary === true,
     lotMetadata: merged.lotMetadata === true,
     indexSheet: merged.indexSheet === true,
+    rulesOpen: sanitizeOpenSections(merged.rulesOpen),
+    // Abierto salvo que se haya guardado cerrado a propósito.
+    rulesPanelOpen: merged.rulesPanelOpen !== false,
+    rulesPanelSize: sanitizePanelSize(merged.rulesPanelSize),
   };
   return hasLimit(s) ? s : { ...s, maxPages: DEFAULT_SETTINGS.maxPages, maxBytes: DEFAULT_SETTINGS.maxBytes };
 }

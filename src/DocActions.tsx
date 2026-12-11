@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { CircleAlert, Copy, Eye, FolderSearch, Info, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleAlert, Copy, Eye, FolderSearch, Info, Trash2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import type { DocInfo } from "./types";
 
 // Piezas que comparten la vista Lista y la vista Miniaturas: las mismas acciones, con los mismos nombres accesibles.
@@ -16,49 +17,59 @@ export const PENDING_LABEL: Record<string, string> = {
 /** ¿Protegido con contraseña? El ámbar es solo para esto; un documento dañado o vacío va en tinta neutra. */
 export const isProtected = (d: DocInfo) => d.status === "needsPassword" || d.status === "wrongPassword";
 
-const BUTTON =
-  "inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none";
+const BUTTON = "text-muted-foreground";
 
 export function RevealButton({ doc, onReveal, className }: { doc: DocInfo; onReveal: (path: string) => void; className?: string }) {
   return (
-    <button
-      type="button"
+    <Button type="button" variant="ghost" size="icon-lg"
       className={cn(BUTTON, "hover:text-foreground", className)}
       onClick={() => onReveal(doc.path)}
       aria-label={`Abrir ubicación de ${doc.name}`}
       title={`Abrir ubicación de ${doc.name}`}
     >
       <FolderSearch className="size-4" aria-hidden="true" />
-    </button>
+    </Button>
   );
 }
 
 export function RemoveButton({ doc, onRemove, className }: { doc: DocInfo; onRemove: (path: string) => void; className?: string }) {
   return (
-    <button
-      type="button"
+    <Button type="button" variant="ghost" size="icon-lg"
       className={cn(BUTTON, "hover:text-destructive", className)}
       onClick={() => onRemove(doc.path)}
       aria-label={`Quitar ${doc.name}`}
       title={`Quitar ${doc.name}`}
     >
       <Trash2 className="size-4" aria-hidden="true" />
-    </button>
+    </Button>
+  );
+}
+
+/** Subir y Bajar un documento dentro del orden manual (spec §5.2); también con Alt + flecha arriba o abajo. */
+export function MoveButtons({ doc, onMove, className }: { doc: DocInfo; onMove: (path: string, delta: -1 | 1) => void; className?: string }) {
+  return (
+    <>
+      <Button type="button" variant="ghost" size="icon-lg" className={cn(BUTTON, "hover:text-foreground", className)} onClick={() => onMove(doc.path, -1)} aria-label={`Subir ${doc.name}`} title={`Subir ${doc.name} (Alt + ↑)`}>
+        <ArrowUp className="size-4" aria-hidden="true" />
+      </Button>
+      <Button type="button" variant="ghost" size="icon-lg" className={cn(BUTTON, "hover:text-foreground", className)} onClick={() => onMove(doc.path, 1)} aria-label={`Bajar ${doc.name}`} title={`Bajar ${doc.name} (Alt + ↓)`}>
+        <ArrowDown className="size-4" aria-hidden="true" />
+      </Button>
+    </>
   );
 }
 
 /** «Detalles»: abre la miniatura ampliada con el panel de metadatos ya desplegado (spec §5.15). */
 export function DetailsButton({ doc, onPreview, className }: { doc: DocInfo; onPreview: (path: string, details: boolean) => void; className?: string }) {
   return (
-    <button
-      type="button"
+    <Button type="button" variant="ghost" size="icon-lg"
       className={cn(BUTTON, "hover:text-foreground", className)}
       onClick={() => onPreview(doc.path, true)}
       aria-label={`Detalles de ${doc.name}`}
       title={`Detalles de ${doc.name}`}
     >
       <Info className="size-4" aria-hidden="true" />
-    </button>
+    </Button>
   );
 }
 
@@ -79,16 +90,17 @@ export function PreviewTrigger({
 }) {
   if (!onPreview || doc.status !== "ok") return <>{children}</>;
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       data-preview-trigger={doc.path}
       aria-label={`Ampliar miniatura de ${doc.name}`}
       title="Ampliar miniatura"
-      className={cn("rounded-md focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none", className)}
+      className={cn("h-auto w-auto rounded-md p-0 hover:bg-transparent dark:hover:bg-transparent", className)}
       onClick={() => onPreview(doc.path, false)}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 

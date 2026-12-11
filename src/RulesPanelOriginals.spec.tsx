@@ -3,8 +3,12 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pickFolder } from "./api";
+import { isOn, pickOption } from "./testUi";
 import { RulesPanel } from "./RulesPanel";
-import { DEFAULT_SETTINGS, type Settings } from "./types";
+import { DEFAULT_SETTINGS as BASE_SETTINGS, RULE_SECTIONS, type Settings } from "./types";
+
+/** Todas las secciones abiertas: estas pruebas ejercitan cada regla. */
+const DEFAULT_SETTINGS = { ...BASE_SETTINGS, rulesOpen: [...RULE_SECTIONS] };
 
 vi.mock("./api", () => ({ pickFolder: vi.fn() }));
 
@@ -20,7 +24,7 @@ afterEach(cleanup);
 describe("RulesPanel · originales (interacción)", () => {
   it("elegir «Moverlos» cambia solo la opción de originales", async () => {
     const onChange = setup();
-    await userEvent.selectOptions(screen.getByLabelText("Qué hacer con los originales"), "move");
+    await pickOption(userEvent.setup(), "Qué hacer con los originales", "Moverlos a una carpeta");
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, originals: "move" });
   });
   it("elegir carpeta de originales usa el selector de carpetas", async () => {
@@ -46,14 +50,14 @@ describe("RulesPanel · originales (interacción)", () => {
   });
   it("la casilla de marcadores alterna la opción", async () => {
     const onChange = setup();
-    await userEvent.click(screen.getByRole("checkbox", { name: /Añadir marcadores por documento/ }));
+    await userEvent.click(screen.getByRole("switch", { name: /Añadir marcadores por documento/ }));
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, bookmarks: false });
   });
   it("durante la unión todo queda deshabilitado", () => {
     setup({ ...DEFAULT_SETTINGS, originals: "move" }, true);
-    expect((screen.getByLabelText("Qué hacer con los originales") as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByRole("combobox", { name: "Qué hacer con los originales" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: /Carpeta de originales/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("checkbox", { name: /Añadir marcadores/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("switch", { name: /Añadir marcadores/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -65,17 +69,17 @@ describe("RulesPanel · resumen, metadatos y hoja índice (lote B2)", () => {
   ] as const;
   it.each(boxes)("«%s» viene desactivada y al marcarla cambia solo %s", async (label, key) => {
     const onChange = setup();
-    const box = screen.getByRole("checkbox", { name: new RegExp(label) }) as HTMLInputElement;
-    expect(box.checked).toBe(false);
+    const box = screen.getByRole("switch", { name: new RegExp(label) });
+    expect(isOn(box)).toBe(false);
     await userEvent.click(box);
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, [key]: true });
   });
   it.each(boxes)("«%s» aparece marcada cuando el ajuste está activo", (label, key) => {
     setup({ ...DEFAULT_SETTINGS, [key]: true });
-    expect((screen.getByRole("checkbox", { name: new RegExp(label) }) as HTMLInputElement).checked).toBe(true);
+    expect(isOn(screen.getByRole("switch", { name: new RegExp(label) }))).toBe(true);
   });
   it("durante la unión quedan deshabilitadas", () => {
     setup(DEFAULT_SETTINGS, true);
-    for (const [label] of boxes) expect((screen.getByRole("checkbox", { name: new RegExp(label) }) as HTMLInputElement).disabled).toBe(true);
+    for (const [label] of boxes) expect((screen.getByRole("switch", { name: new RegExp(label) }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

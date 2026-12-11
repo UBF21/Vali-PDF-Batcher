@@ -27,7 +27,9 @@ export const SHOTS = path.join(ROOT, "docs", "design", "screenshots");
 /** Contraseña inventada solo para las pruebas. */
 export const TEST_PASSWORD = "clave-e2e";
 
-const BASE_SETTINGS = { destination: DEST, onboarded: true };
+// Las secciones del panel de reglas parten todas abiertas y el panel desplegado (también en ventana angosta): los e2e que
+// tocan cualquier regla no tienen que abrirlas. Los e2e del acordeón piden su estado con resetApp({ rulesOpen: [...] }).
+const BASE_SETTINGS = { destination: DEST, onboarded: true, rulesOpen: ["limits", "order", "output", "extras"], rulesPanelOpen: true };
 
 /** Ventana de la app; es un enlace vivo: se asigna al lanzar. */
 export let page;
@@ -191,6 +193,12 @@ export async function resetApp(settings = {}) {
   writeStore("history", []);
   await page.reload();
   await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
+}
+
+/** Elige una opción de un Select de shadcn (Radix): abre el combobox por su nombre y pulsa la opción por su texto exacto. */
+export async function choose(comboName, optionName) {
+  await page.getByRole("combobox", { name: comboName, exact: true }).click();
+  await page.getByRole("option", { name: optionName, exact: true }).click();
 }
 
 /** Captura de referencia para docs/design/screenshots (se versiona: es evidencia de la interfaz real). */

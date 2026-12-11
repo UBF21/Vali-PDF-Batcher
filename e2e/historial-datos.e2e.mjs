@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { interceptCommands, page, shot, sleep, useApp, DEST, waitFor, drop } from "./harness.mjs";
+import { choose, interceptCommands, page, shot, sleep, useApp, DEST, waitFor, drop } from "./harness.mjs";
 import { detail, go, items, limitSelect, readStore, savedHistory, seed, shown, seedEntry, storeFile } from "./historial-helpers.mjs";
 import { copies, corpus, load, runAndWait } from "./lote-b.mjs";
 import { resetApp, writeStore } from "./harness.mjs";
@@ -17,7 +17,7 @@ describe("límite, recorte, borrado y búsqueda del historial (spec §5.17)", { 
     await seed(Array.from({ length: 200 }, (_, i) => seedEntry(i)));
     await go(4, "Historial");
     await shown(200);
-    assert.equal(await limitSelect().inputValue(), "200");
+    assert.equal((await limitSelect().textContent()).trim(), "200");
     await shot("135-historial-200-entradas");
     await go(1, "Nuevo lote");
     const [file] = copies([0]);
@@ -38,14 +38,14 @@ describe("límite, recorte, borrado y búsqueda del historial (spec §5.17)", { 
   it("bajar el límite recorta las más antiguas, con confirmación", async () => {
     await seed(Array.from({ length: 120 }, (_, i) => seedEntry(i)));
     await go(4, "Historial");
-    await limitSelect().selectOption("100");
+    await choose("Ejecuciones que se conservan", "100");
     const dialog = page.getByRole("alertdialog");
     await dialog.waitFor();
     assert.match(await dialog.innerText(), /20 ejecuciones más antiguas/);
     await shot("136-historial-confirmar-limite");
     await dialog.getByRole("button", { name: "Conservar todas" }).click();
     await shown(120);
-    await limitSelect().selectOption("100");
+    await choose("Ejecuciones que se conservan", "100");
     await page.getByRole("alertdialog").getByRole("button", { name: "Recortar" }).click();
     await waitFor(() => readStore("history").limit === 100, "límite 100 guardado");
     const saved = await savedHistory(100);
@@ -94,7 +94,7 @@ describe("límite, recorte, borrado y búsqueda del historial (spec §5.17)", { 
     await shown(1);
     assert.match(await items().first().innerText(), /Cancelada/);
     await page.getByRole("searchbox", { name: "Buscar en el historial" }).fill("");
-    await page.getByRole("combobox", { name: "Resultado" }).selectOption("failed");
+    await choose("Resultado", "Fallida");
     await shown(1);
     await page.getByText("Se perdió el disco.").waitFor();
     await page.getByRole("searchbox", { name: "Buscar en el historial" }).fill("zzzz");
@@ -146,7 +146,7 @@ describe("datos dañados del historial", { skip }, () => {
     await go(4, "Historial");
     await page.getByRole("status").filter({ hasText: "descartaron entradas dañadas" }).waitFor();
     await shown(2);
-    assert.equal(await limitSelect().inputValue(), "200", "un límite inválido vuelve al 200");
+    assert.equal((await limitSelect().textContent()).trim(), "200", "un límite inválido vuelve al 200");
 
     const future = JSON.stringify({ schemaVersion: 9, limit: 50, entries: [seedEntry(0)], extra: true });
     fs.writeFileSync(storeFile("history"), future);

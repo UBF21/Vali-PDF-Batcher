@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { APPDATA, DEST, drop, joinButton, listDir, page, pagesOf, qpdf, rawInvoke, resetApp, shot, sleep, TEST_PASSWORD, trackCommands, useApp, waitFor, WORK } from "./harness.mjs";
-import { cacheFiles, corpus, field, grid, imageInfo, loadReal, manyReal, names, radio, sha, skip, stateOf, stats, thumbSel, waitThumb } from "./miniaturas-comun.mjs";
+import { cacheFiles, corpus, field, grid, imageInfo, loadReal, manyReal, names, radio, sha, skip, stateOf, stats, thumbSel, waitImage, waitThumb } from "./miniaturas-comun.mjs";
 
 useApp();
 
@@ -74,7 +74,8 @@ describe("vistas Lista y Miniaturas", { skip }, () => {
     assert.equal(ia.alt, "", "decorativa: el botón que la envuelve ya tiene nombre accesible");
     // Y en la lista, la misma factura sale con la miniatura pequeña (120 px).
     await radio("Lista").click();
-    await waitThumb(a);
+    await grid().waitFor({ state: "detached" });
+    await waitImage(a, "ul", 120);
     const small = await imageInfo(a, "ul");
     assert.equal(small.w, 120);
     assert.ok(small.ink > 100);

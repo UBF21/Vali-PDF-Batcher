@@ -221,3 +221,27 @@ describe("temas de perfiles e historial (lote D)", () => {
     expect(text("historial")).toContain("50, 100, 200, 500 o 1000");
   });
 });
+
+describe("DOCS: cierre del MVP (lote E)", () => {
+  const text = (id: string) => allText(topicById(id)!).join(" ");
+  it("los atajos de la ayuda existen en el código: Ctrl+K (paleta) y Ctrl+V (pegar rutas)", () => {
+    const keys = topicById("empezar")!.shortcuts!.map(([k]) => k);
+    expect(keys).toContain("Ctrl + K");
+    expect(keys).toContain("Ctrl + V");
+    expect(readFileSync(new URL("./App.tsx", import.meta.url), "utf8")).toContain('"ctrl+k"');
+    expect(readFileSync(new URL("./paste.ts", import.meta.url), "utf8")).toContain('"paste"');
+  });
+  it("documenta el orden manual y el teclado de la lista", () => {
+    expect(text("orden")).toMatch(/Manual/);
+    expect(text("orden")).toMatch(/Alt [+] ↑/);
+    for (const k of ["flechas", "Espacio", "Intro", "Supr"]) expect(text("agregar")).toContain(k);
+  });
+  it("documenta el tema y la carpeta «Unidos» por defecto", () => {
+    expect(text("vistas")).toMatch(/Tema claro, oscuro o del sistema/);
+    expect(text("empezar")).toMatch(/«Unidos»/);
+  });
+  it("el aviso de un original que desapareció dice lo que hace el motor: se excluye y el resto del lote se une", () => {
+    expect(text("problemas")).toMatch(/se excluye de su lote/);
+    expect(text("problemas")).not.toMatch(/ese lote no se une: vuelve a agregar/);
+  });
+});

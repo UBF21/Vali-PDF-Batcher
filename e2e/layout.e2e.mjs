@@ -5,13 +5,19 @@ import { copyReal, corpusPdfs, drop, page, resetApp, shot, useApp } from "./harn
 
 useApp();
 
-/** Ancho en píxeles de la columna principal y del panel de reglas. */
+/** Caja del contenedor del diseño y del área de contenido (existen en todas las fases) y, si hay panel de Reglas, su ancho. */
 const widths = () =>
   page.evaluate(() => {
-    const grid = document.querySelector("[data-testid=batch-layout]");
-    const main = grid.firstElementChild.getBoundingClientRect();
-    const rules = document.querySelector("aside[aria-label=Reglas]").getBoundingClientRect();
-    return { main: Math.round(main.width), rules: Math.round(rules.width), left: Math.round(main.left), rulesLeft: Math.round(rules.left) };
+    const layout = document.querySelector("[data-testid=batch-layout]").getBoundingClientRect();
+    const inset = document.querySelector("[data-slot=sidebar-inset]").getBoundingClientRect();
+    const rules = document.querySelector("aside[aria-label=Reglas]")?.getBoundingClientRect();
+    const sc = document.scrollingElement;
+    return {
+      layout: [Math.round(layout.left), Math.round(layout.width)],
+      inset: [Math.round(inset.left), Math.round(inset.width)],
+      rules: rules ? Math.round(rules.width) : null,
+      scrolls: sc.scrollHeight > sc.clientHeight,
+    };
   });
 
 const skip = corpusPdfs().length < 2 ? "sin corpus de facturas reales (define E2E_CORPUS)" : false;
@@ -35,6 +41,7 @@ describe("ancho estable entre las fases de la pantalla principal", { skip }, () 
     await shot("42-layout-resultado");
 
     assert.deepEqual(loaded, empty, "con archivos: mismas medidas que vacío");
-    assert.deepEqual(finished, empty, "con resultado: mismas medidas que vacío");
+    assert.deepEqual({ ...finished, rules: null }, { ...empty, rules: null }, "con resultado: mismo contenedor y mismo ancho útil que vacío (el panel de Reglas no se muestra)");
+    assert.equal(finished.scrolls, false, "el resultado no hace desplazar la página");
   });
 });

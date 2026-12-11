@@ -25,14 +25,15 @@ export const REPORT_HEADER = [
 
 const BLANK = (n: number): string[] => Array<string>(n).fill("");
 
+const indexNote = (r: LotResult): string | null => (r.indexPages ? `lleva hoja índice (páginas 1-${r.indexPages})` : null);
+const originalNote = (d: LotDoc | undefined): string | null => (d?.original?.error ? `Original no movido: ${d.original.error}` : null);
+
 /**
  * Nota de una fila: «excede el límite», si el lote lleva hoja índice, el motivo del lote, su aviso y lo que pasó con el
  * original, separados por « · » (mismo orden y texto que el reporte que escribe el motor).
  */
 function noteOf(r: LotResult, d: LotDoc | undefined): string {
-  const o = d?.original;
-  const index = r.indexPages ? `lleva hoja índice (páginas 1-${r.indexPages})` : null;
-  const parts = [r.exceeds ? "excede el límite" : null, index, r.error, r.warning, o?.error ? `Original no movido: ${o.error}` : null];
+  const parts = [r.exceeds ? "excede el límite" : null, indexNote(r), r.error, r.warning, originalNote(d)];
   return parts.filter((p): p is string => !!p).join(" · ");
 }
 

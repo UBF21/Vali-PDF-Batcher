@@ -3,6 +3,8 @@ import { useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { LIMIT_CHOICES } from "./history";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Props {
   limit: number;
@@ -10,9 +12,6 @@ interface Props {
   onClear: () => void;
   onSetLimit: (limit: number) => void;
 }
-
-const SELECT =
-  "h-10 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
 /** Límite de ejecuciones guardadas (spec §5.17) y «Vaciar historial», ambos con confirmación si borran algo. */
 export function HistoryControls({ limit, count, onClear, onSetLimit }: Props) {
@@ -22,16 +21,23 @@ export function HistoryControls({ limit, count, onClear, onSetLimit }: Props) {
   const change = (next: number) => (next < count ? setTrimTo(next) : onSetLimit(next));
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        Ejecuciones que se conservan
-        <select className={SELECT} value={limit} onChange={(e) => change(Number(e.target.value))}>
-          {choices.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Label htmlFor="historial-limite" className="font-normal text-muted-foreground">
+          Ejecuciones que se conservan
+        </Label>
+        <Select value={String(limit)} onValueChange={(v) => change(Number(v))}>
+          <SelectTrigger id="historial-limite" className="h-10 w-24">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((n) => (
+              <SelectItem key={n} value={String(n)}>
+                {n}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {count > 0 && (
         <Button type="button" variant="outline" size="lg" onClick={() => setClearing(true)}>
           <Trash2 aria-hidden />

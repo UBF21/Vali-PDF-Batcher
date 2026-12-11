@@ -10,6 +10,14 @@ import { cacheFiles, corpus, field, grid, imageInfo, loadReal, manyReal, names, 
 
 useApp();
 
+/** Esc hasta que el diálogo se cierre (el primero puede ser para un tooltip abierto por el foco). */
+async function closeWithEscape() {
+  await waitFor(async () => {
+    await page.keyboard.press("Escape");
+    return (await page.getByRole("dialog").count()) === 0;
+  }, "el diálogo se cierra con Esc", 8000);
+}
+
 describe("protegidos y dañados en miniaturas", { skip }, () => {
   it("protegida con clave: candado y sin miniatura hasta desbloquear; luego aparece, y no queda nada suyo en disco", async () => {
     await resetApp({ view: "thumbs" });
@@ -130,8 +138,8 @@ describe("miniatura ampliada y detalle", { skip }, () => {
     await page.keyboard.press("Tab");
     const inside = await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'));
     assert.ok(inside, "el foco queda atrapado dentro del diálogo");
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "detached" });
+    // Con el foco en un botón con tooltip, el primer Esc cierra el tooltip (Radix) y el siguiente el diálogo.
+    await closeWithEscape();
   });
 
   it("el panel «Detalles» muestra los valores reales de la factura: páginas, tamaño de página, versión de PDF, cifrado, peso y fecha", async () => {
@@ -157,11 +165,14 @@ describe("miniatura ampliada y detalle", { skip }, () => {
     assert.match(text, new RegExp(`Tamaño de página ${w} × ${h} pt`), `esperaba ${w} × ${h} pt en: ${text}`);
     assert.match(text, /\(A4\)/);
     assert.match(text, new RegExp(`Versión de PDF ${version.replace(".", "\\.")}`), `versión ${version} en: ${text}`);
-    assert.match(text, /Cifrado No/);
+    await panel.getByRole("tab", { name: "Seguridad" }).click();
+    assert.match((await panel.innerText()).replace(/\s+/g, " "), /Cifrado No/);
+    await panel.getByRole("tab", { name: "General" }).click();
     const kb = fs.statSync(file).size / 1024;
     assert.match(text, new RegExp(`Peso ${kb >= 1024 ? (kb / 1024).toFixed(1).replace(".", ",") + " MB" : kb.toFixed(1).replace(".", ",") + " KB"}`), text);
     assert.match(text, new RegExp(String(new Date().getFullYear())), "fecha de modificación (la copia es de hoy)");
-    assert.ok(text.includes(file) || text.includes(file.replaceAll("\\", "/")) || text.includes(path.basename(file)), "ubicación");
+    assert.ok(text.includes(file.slice(-22)), "ubicación: el último tramo siempre se ve");
+    assert.equal(await panel.locator("dd [title]").first().getAttribute("title"), file, "la ruta completa está en el title (el texto se parte en dos tramos)");
     await shot("107-detalle-de-factura");
 
     // Abierto desde la ampliada: el botón «Detalles» alterna el panel.
@@ -190,8 +201,10 @@ describe("miniatura ampliada y detalle", { skip }, () => {
     await field("factura_protegida.pdf").waitFor();
     await page.getByRole("button", { name: "Detalles de factura_protegida.pdf" }).click();
     const panel = page.getByRole("region", { name: "Detalles de factura_protegida.pdf" });
-    await panel.getByText("Sí · AES-256 · requiere contraseña").waitFor();
+    await panel.getByText("Páginas", { exact: true }).waitFor();
     assert.match((await panel.innerText()).replace(/\s+/g, " "), /Páginas —/);
+    await panel.getByRole("tab", { name: "Seguridad" }).click();
+    await panel.getByText("Sí · AES-256 · requiere contraseña").waitFor();
     await shot("108-detalle-de-protegida");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
@@ -200,8 +213,10 @@ describe("miniatura ampliada y detalle", { skip }, () => {
     await waitThumb("factura_protegida.pdf");
     await page.getByRole("button", { name: "Detalles de factura_protegida.pdf" }).click();
     const open = page.getByRole("region", { name: "Detalles de factura_protegida.pdf" });
-    await open.getByText("Sí · AES-256", { exact: true }).waitFor();
+    await open.getByText("Versión de PDF").waitFor();
     assert.match((await open.innerText()).replace(/\s+/g, " "), /Páginas \d+ págs?/);
+    await open.getByRole("tab", { name: "Seguridad" }).click();
+    await open.getByText("Sí · AES-256", { exact: true }).waitFor();
   });
 });
 

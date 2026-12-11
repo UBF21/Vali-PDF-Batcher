@@ -55,6 +55,7 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --animate-rise: rise 320ms var(--ease-out-expo) both;
+  --animate-fade-in: fade-in 160ms ease-out both;
   --animate-pop: pop 300ms var(--ease-out-expo);
   --animate-panel-in: panel-in 380ms var(--ease-out-expo) both;
   --animate-float: float 3.2s ease-in-out infinite;
@@ -175,6 +176,17 @@
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Al montar no se anima nada (ni la barra lateral): las transiciones solo corren al plegar o cambiar de vista. */
+[data-slot="sidebar-wrapper"]:not([data-settled]),
+[data-slot="sidebar-wrapper"]:not([data-settled]) * {
+  transition: none !important;
+  animation: none !important;
+}
 @keyframes rise {
   from {
     opacity: 0;

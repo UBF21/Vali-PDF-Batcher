@@ -64,7 +64,7 @@ describe("cierre de mes con facturas reales", { skip }, () => {
     // Un límite de 5 páginas por lote, escrito como lo haría la persona.
     await page.getByLabel("Máx. páginas por lote").fill("5");
     // Verificar duplicados: la factura guardada dos veces se marca y se quita con un clic.
-    await page.getByRole("checkbox", { name: /Verificar duplicados/ }).check();
+    await page.getByRole("switch", { name: /Verificar duplicados/ }).check();
     await page.getByText("Duplicado", { exact: true }).first().waitFor();
     await shot("51-duplicado-detectado");
     await page.getByRole("button", { name: "Quitar duplicados" }).click();

@@ -1,0 +1,43 @@
+import NumberFlow from "@number-flow/react";
+import { Merge, Pause } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { formatPages } from "./format";
+import type { RunModel } from "./runModel";
+import type { Progress } from "./types";
+
+interface Props {
+  progress: Progress | null;
+  model: RunModel;
+  paused: boolean;
+  pct: number;
+}
+
+/** Cabecera de la unión: icono animado en círculo, título, línea del lote en curso (aria-live) y porcentaje grande. */
+export function RunHeader({ progress, model, paused, pct }: Props) {
+  const Icon = paused ? Pause : Merge;
+  const cur = model.current;
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-4 bg-primary/5 px-6 py-5 max-[900px]:px-4">
+      <div className="flex min-w-0 items-center gap-4">
+        <span
+          data-testid="run-icon"
+          className={cn(
+            "grid size-14 shrink-0 place-items-center rounded-full",
+            paused ? "bg-warning/15 text-warning" : "bg-primary/10 text-primary motion-safe:animate-live",
+          )}
+        >
+          <Icon className={cn("size-7", !paused && "motion-safe:animate-float")} aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-xl font-semibold tracking-tight">Uniendo los lotes</h2>
+          <p id="run-lot-line" role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+            {progress ? <span>{`Lote ${progress.lot} de ${progress.lotsTotal}`}</span> : <span>Preparando…</span>}
+            {progress && cur && <span>{` · ${model.pagesInLot} de ${formatPages(cur.pages)}`}</span>}
+            {paused && <span>{" · En pausa"}</span>}
+          </p>
+        </div>
+      </div>
+      <NumberFlow value={pct} suffix="%" className="text-5xl font-semibold tabular-nums" aria-label="Progreso total" />
+    </header>
+  );
+}

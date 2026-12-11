@@ -24,16 +24,16 @@ function TopicList({ topics, activeId, onSelect }: { topics: typeof DOCS; active
         const active = t.id === activeId;
         return (
           <li key={t.id}>
-            <button
+            <Button variant="ghost"
               aria-current={active}
               onClick={() => onSelect(t.id)}
-              className={cn("flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-left text-sm transition-all hover:bg-card hover:shadow-xs", active && "border-border bg-card font-medium shadow-xs")}
+              className={cn("h-auto justify-start whitespace-normal flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-left text-sm transition-all hover:bg-card hover:shadow-xs", active && "border-border bg-card font-medium shadow-xs")}
             >
               <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground transition-colors", active && "bg-primary/10 text-primary")}>
                 <Icon className="size-4" />
               </span>
               <span className="truncate">{t.title}</span>
-            </button>
+            </Button>
           </li>
         );
       })}

@@ -4,13 +4,15 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Kbd } from "@/components/ui/kbd";
+import { ThemeMenu } from "./ThemeMenu";
 
 export type View = "batch" | "docs" | "profiles" | "history";
 
@@ -18,15 +20,22 @@ interface Props {
   view: View;
   onNavigate: (view: View) => void;
   running: boolean;
+  /** Ejecuciones guardadas en el historial; la insignia solo aparece si hay alguna. */
+  historyCount?: number;
 }
 
-/** Secciones en el mismo orden que Ctrl+1 a Ctrl+4 (ver navigation.ts). */
-const ITEMS: { id: View; label: string; icon: typeof FolderInput; keys: string }[] = [
-  { id: "batch", label: "Lotes", icon: FolderInput, keys: "Ctrl 1" },
-  { id: "docs", label: "Ayuda", icon: BookOpen, keys: "Ctrl 2" },
-  { id: "profiles", label: "Perfiles", icon: Tags, keys: "Ctrl 3" },
-  { id: "history", label: "Historial", icon: History, keys: "Ctrl 4" },
-];
+interface Item {
+  id: View;
+  label: string;
+  icon: typeof FolderInput;
+  keys: string;
+}
+
+/** Los atajos Ctrl+1 a Ctrl+4 siguen el orden de navigation.ts (Lotes, Ayuda, Perfiles, Historial). */
+const BATCH: Item = { id: "batch", label: "Lotes", icon: FolderInput, keys: "Ctrl 1" };
+const DOCS: Item = { id: "docs", label: "Ayuda", icon: BookOpen, keys: "Ctrl 2" };
+const PROFILES: Item = { id: "profiles", label: "Perfiles", icon: Tags, keys: "Ctrl 3" };
+const HISTORY: Item = { id: "history", label: "Historial", icon: History, keys: "Ctrl 4" };
 
 function Brand() {
   return (
@@ -43,36 +52,67 @@ function Brand() {
 }
 
 const ITEM_CLASS =
-  "data-active:ring-1 data-active:ring-border data-active:[&>svg]:text-primary group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>span]:hidden";
+  "relative data-active:bg-primary/10 data-active:text-foreground data-active:[&>svg]:text-primary data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-primary group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>span]:hidden";
 
-function NavItem({ item, active, onGo }: { item: (typeof ITEMS)[number]; active: boolean; onGo: (id: View) => void }) {
+function NavItem({ item, active, count, onGo }: { item: Item; active: boolean; count?: number; onGo: (id: View) => void }) {
   const Icon = item.icon;
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton size="lg" isActive={active} tooltip={`${item.label} · ${item.keys}`} onClick={() => onGo(item.id)} className={ITEM_CLASS}>
+      <SidebarMenuButton
+        size="lg"
+        isActive={active}
+        aria-current={active ? "page" : undefined}
+        tooltip={{ children: `${item.label} · ${item.keys}` }}
+        onClick={() => onGo(item.id)}
+        className={ITEM_CLASS}
+      >
         <Icon />
-        <span>{item.label}</span>
+        <span className="flex-1">{item.label}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {count != null && count > 0 && (
+            <span className="grid h-5 min-w-5 place-items-center rounded-md bg-muted px-1 text-xs font-medium text-muted-foreground tabular-nums" aria-label={`${count} guardadas`}>
+              {count}
+            </span>
+          )}
+          <Kbd aria-hidden>{item.keys}</Kbd>
+        </span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
 }
 
+function Group({ label, items, view, counts, onGo }: { label: string; items: Item[]; view: View; counts?: Partial<Record<View, number>>; onGo: (id: View) => void }) {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>{label}</SidebarGroupLabel>
+      <SidebarMenu>
+        {items.map((item) => (
+          <NavItem key={item.id} item={item} active={view === item.id} count={counts?.[item.id]} onGo={onGo} />
+        ))}
+      </SidebarMenu>
+    </SidebarGroup>
+  );
+}
+
 function Status({ running }: { running: boolean }) {
   return (
-    <p className="px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+    <p className="flex items-center justify-between gap-2 px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
       {running ? (
         <span className="inline-flex items-center gap-2">
           <span className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" aria-hidden />
           Uniendo…
         </span>
       ) : (
-        "Versión 0.1"
+        <span>Versión 0.1</span>
       )}
+      <span className="inline-flex items-center gap-1">
+        Paleta <Kbd aria-hidden>Ctrl K</Kbd>
+      </span>
     </p>
   );
 }
 
-export function AppSidebar({ view, onNavigate, running }: Props) {
+export function AppSidebar({ view, onNavigate, running, historyCount }: Props) {
   const { isMobile, setOpenMobile } = useSidebar();
   // En ventanas angostas el menú es un panel que tapa la pantalla: se cierra al elegir una sección.
   const go = (id: View) => {
@@ -85,18 +125,15 @@ export function AppSidebar({ view, onNavigate, running }: Props) {
         <Brand />
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            {ITEMS.map((item) => (
-              <NavItem key={item.id} item={item} active={view === item.id} onGo={go} />
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        <nav aria-label="Secciones">
+          <Group label="Trabajo" items={[BATCH, PROFILES, HISTORY]} view={view} counts={{ history: historyCount }} onGo={go} />
+          <Group label="Soporte" items={[DOCS]} view={view} onGo={go} />
+        </nav>
       </SidebarContent>
       <SidebarFooter>
+        <ThemeMenu />
         <Status running={running} />
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }

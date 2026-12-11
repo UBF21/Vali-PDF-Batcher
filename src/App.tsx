@@ -1,13 +1,18 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { pickFolder } from "./api";
+import { CommandPalette } from "./CommandPalette";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { defaultDestination } from "./destination";
 import { useBatch } from "./hooks";
 import { MenuButton } from "./MenuButton";
 import { shortcutsFor } from "./navigation";
 import { Onboarding } from "./Onboarding";
+import { paletteCommands } from "./paletteCommands";
 import { rulesOf, sameRules } from "./profiles";
 import type { PanelProfiles } from "./RulesPanel";
 import { useShortcuts } from "./shortcuts";
+import { useLegacyThemeMigration } from "./theme";
+import { useTheme } from "next-themes";
 import { AppSidebar, type View } from "./Sidebar";
 import { useAppSettings } from "./useAppSettings";
 import { useApplyProfile } from "./useApplyProfile";
@@ -17,6 +22,16 @@ import { useRunRecorder } from "./useRunRecorder";
 import { useSample } from "./useSample";
 import { ViewSwitch } from "./ViewSwitch";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+
+const SIDEBAR_KEY = "vali.sidebar";
+/** Estado recordado de la barra lateral (plegada por defecto); lectura síncrona para que aparezca ya en su sitio. */
+function readSidebarOpen(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /** Bienvenida de primera vez (o pedida desde la ayuda); al terminar se guarda onboarded=true. */
 function useWelcome(opts: { ready: boolean; onboarded: boolean; markDone: () => void; trySample: () => Promise<void> }) {
@@ -32,8 +47,29 @@ function useWelcome(opts: { ready: boolean; onboarded: boolean; markDone: () => 
 export default function App() {
   const { settings, ready, update, patch } = useAppSettings();
   const [view, setView] = useState<View>("batch");
-  // La barra lateral arranca plegada a íconos; se despliega con el botón del encabezado o con Ctrl B.
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // El estado de la barra se lee de forma síncrona antes del primer render (sin salto al cargar) y se recuerda.
+  const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen);
+  const changeSidebar = useCallback((open: boolean) => {
+    setSidebarOpen(open);
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, open ? "1" : "0");
+    } catch {
+      /* sin almacenamiento: el estado solo dura la sesión */
+    }
+  }, []);
+  // Las transiciones solo se habilitan tras el primer pintado de la interfaz lista (ver index.css).
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    let id2 = 0;
+    const id1 = requestAnimationFrame(() => {
+      id2 = requestAnimationFrame(() => setSettled(true));
+    });
+    return () => {
+      cancelAnimationFrame(id1);
+      cancelAnimationFrame(id2);
+    };
+  }, [ready]);
   const profiles = useProfiles();
   const history = useHistory();
   const batch = useBatch(settings, useRunRecorder(profiles, history));
@@ -41,12 +77,24 @@ export default function App() {
   const apply = useApplyProfile({ settings, update, profiles, batch, goToBatch });
   const trySample = useSample({ destination: settings.destination, updateSettings: patch, batch, goToBatch });
   const welcome = useWelcome({ ready, onboarded: settings.onboarded, markDone: () => patch({ onboarded: true }), trySample });
-  useShortcuts(shortcutsFor(setView));
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const shortcuts = useMemo(() => ({ ...shortcutsFor(setView), "ctrl+k": () => setPaletteOpen((o) => !o) }), []);
+  useShortcuts(shortcuts);
+  const { setTheme } = useTheme();
+  const clearLegacyTheme = useCallback(() => patch({ theme: "system" }), [patch]);
+  useLegacyThemeMigration(settings.theme, ready, clearLegacyTheme);
+  // Sin carpeta de destino elegida, se propone «Unidos» junto a los PDFs cargados (spec §5.4).
+  useEffect(() => {
+    if (!ready || settings.destination || batch.paths.length === 0) return;
+    const dir = defaultDestination(batch.paths);
+    if (dir) patch({ destination: dir });
+  }, [ready, settings.destination, batch.paths, patch]);
   const rules = useMemo(() => rulesOf(settings), [settings]);
   const panelProfiles: PanelProfiles = {
     options: profiles.all.map((p) => ({ id: p.id, name: p.name })),
     activeId: profiles.active.id,
     modified: !sameRules(profiles.active.rules, rules),
+    baseRules: profiles.active.rules,
     onApply: apply.request,
   };
 
@@ -56,13 +104,13 @@ export default function App() {
     if (dir) patch({ destination: dir });
   };
   return (
-    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-svh min-h-0">
-      <AppSidebar view={view} onNavigate={setView} running={batch.phase === "running"} />
+    <SidebarProvider open={sidebarOpen} onOpenChange={changeSidebar} data-settled={settled ? "" : undefined} className="h-svh min-h-0">
+      <AppSidebar view={view} onNavigate={setView} running={batch.phase === "running"} historyCount={history.entries.length} />
       {/* El contenedor de la vista es quien desplaza: la barra inferior de BatchView se pega a él (sticky). */}
-      <SidebarInset className="min-h-0 overflow-hidden border bg-card">
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden border bg-card">
         <div
           key={view}
-          className={`flex min-h-0 flex-1 animate-rise flex-col motion-reduce:animate-none ${view === "batch" ? "overflow-x-hidden overflow-y-auto" : "overflow-hidden"}`}
+          className={`flex min-h-0 flex-1 flex-col overflow-hidden ${settled ? "animate-fade-in motion-reduce:animate-none" : ""}`}
         >
           <ViewSwitch
             view={view}
@@ -89,6 +137,20 @@ export default function App() {
         confirm="Aplicar perfil"
         destructive={false}
         onConfirm={apply.confirm}
+      />
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        commands={paletteCommands({
+          navigate: setView,
+          onTheme: setTheme,
+          toggleSidebar: () => changeSidebar(!sidebarOpen),
+          addPaths: (paths) => {
+            setView("batch");
+            void batch.addPaths(paths);
+          },
+          showWelcome: welcome.showAgain,
+        })}
       />
       {welcome.show && <Onboarding open destination={settings.destination} onPickDestination={pickDestination} onFinish={welcome.finish} />}
     </SidebarProvider>

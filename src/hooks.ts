@@ -3,6 +3,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
+import { moveInOrder } from "./manualOrder";
 import type { AnalyzeProgress, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
@@ -78,6 +79,8 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const [rawAnalyzeProgress, setAnalyzeProgress] = useState<AnalyzeProgress | null>(null);
   // Error de la verificación de duplicados: aparte, para que el recálculo del plan no lo borre.
   const [dupError, setDupError] = useState<string | null>(null);
+  // Motivo por el que no pudo empezar la unión: aparte, porque volver a reposo recalcula el plan y eso borraría `error`.
+  const [startError, setStartError] = useState<string | null>(null);
   const [dupGroups, setDupGroups] = useState<{ key: string; groups: string[][] } | null>(null);
   // Contraseñas aceptadas (ruta → contraseña). SOLO en memoria de la sesión (§6.5): nunca a ajustes, store, historial ni reporte.
   const [passwords, setPasswords] = useState<Record<string, string>>({});
@@ -193,6 +196,9 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     return out;
   }, [settings.checkDuplicates, analysis, dupGroups]);
 
+  // Cambiar la lista de documentos descarta el aviso de un inicio fallido (ya no se refiere a lo mismo).
+  useEffect(() => setStartError(null), [paths]);
+
   // Recalcula el plan al cambiar documentos, límites u orden (debounce de 150 ms).
   useEffect(() => {
     if (phase !== "idle") return;
@@ -304,6 +310,16 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   }, []);
   const removePath = useCallback((path: string) => removePaths([path]), [removePaths]);
 
+  /** Orden manual (spec §5.2): sube (-1) o baja (+1) un documento entre los que van en los lotes. Solo con el criterio «manual». */
+  const movePath = useCallback(
+    (path: string, delta: -1 | 1) => {
+      if (settings.order !== "manual" || !ordered) return;
+      const movable = new Set(ordered.plan.lots.flatMap((l) => l.docs.map((i) => ordered.docs[i].path)));
+      setPaths((p) => moveInOrder(p, path, delta, movable));
+    },
+    [settings.order, ordered],
+  );
+
   /** Guarda en la caché los documentos que ahora abren y recuerda su contraseña; devuelve cuántos. */
   const applyUnlocked = useCallback((results: DocInfo[], sent: Record<string, string>) => {
     const cache = docCache.current;
@@ -387,12 +403,13 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     runRef.current = { startedAt: Date.now(), settings, leftOut: left };
     setLeftOut(left);
     setError(null);
+    setStartError(null);
     setProgress(null);
     setFinished(null);
     setPhase("running");
     api.startMerge(buildMergeRequest(o.docs, o.plan, settings, passwords)).catch((e) => {
       runningRef.current = false;
-      setError(describeError(e));
+      setStartError(describeError(e));
       setPhase("idle");
     });
   }, [settings, ordered, ready, phase, previewing, passwords]);
@@ -425,10 +442,13 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
    */
   const retryPending = useCallback(() => {
     if (phase !== "finished") return;
-    const keep = new Set(leftOut.map((l) => l.path));
+    // Vuelven los pendientes y los documentos de los lotes que fallaron al escribirse (los sellados no se tocan).
+    const failed = (finished?.results ?? []).filter((r) => r.status === "failed").flatMap((r) => (r.docs ?? []).map((d) => d.path));
+    const back = Array.from(new Set([...leftOut.map((l) => l.path), ...failed]));
+    const keep = new Set(back);
     for (const p of Array.from(docCache.current.keys())) if (!keep.has(p)) docCache.current.delete(p);
     setPasswords((pw) => Object.fromEntries(Object.entries(pw).filter(([k]) => keep.has(k))));
-    setPaths(leftOut.map((l) => l.path));
+    setPaths(back);
     setAnalysis(null);
     setPlanned(null);
     setProgress(null);
@@ -437,7 +457,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     setError(null);
     setAnalysisFailed(false);
     setPhase("idle");
-  }, [phase, leftOut]);
+  }, [phase, leftOut, finished]);
 
   const removeDuplicates = useCallback(() => setPaths((p) => p.filter((x) => !duplicates.has(x))), [duplicates]);
 
@@ -454,7 +474,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     progress,
     finished,
     leftOut,
-    error: error ?? dupError,
+    error: error ?? startError ?? dupError,
     previewing,
     analyzeProgress: previewing ? rawAnalyzeProgress : null,
     duplicates,
@@ -464,6 +484,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     passwords,
     addPaths,
     removePath,
+    movePath,
     removePaths,
     retryPending,
     removeDuplicates,

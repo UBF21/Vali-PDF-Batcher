@@ -145,7 +145,7 @@ describe("reportes automáticos en el destino (spec §8.1, §8.2, §8.4)", { ski
     const files = copies([0, 1, 2]);
     const hashes = new Map(files.map((f) => [path.basename(f), sha(f)]));
     await load(files);
-    await page.getByRole("checkbox", { name: /Verificar duplicados/ }).check();
+    await page.getByRole("switch", { name: /Verificar duplicados/ }).check();
     await runAndWait();
     await heading("Todo unido correctamente").waitFor();
     const [header, ...body] = parseCsv(path.join(DEST, csvs("Reporte_")[0]));
@@ -157,7 +157,7 @@ describe("reportes automáticos en el destino (spec §8.1, §8.2, §8.4)", { ski
   it("«Guardar también un resumen» escribe Resumen_ con los totales, las reglas y la versión; sin ella no existe", async () => {
     const files = copies([0, 1, 2, 3]);
     await load(files);
-    const box = page.getByRole("checkbox", { name: /Guardar también un resumen/ });
+    const box = page.getByRole("switch", { name: /Guardar también un resumen/ });
     assert.equal(await box.isChecked(), false, "desactivada por defecto");
     await page.getByLabel("Máx. páginas por lote").fill("2");
     await box.check();
@@ -214,7 +214,7 @@ describe("reportes automáticos en el destino (spec §8.1, §8.2, §8.4)", { ski
 describe("metadatos, marcadores anidados y hoja índice (spec §5.7, §8.3)", { skip }, () => {
   it("«Añadir nombre del lote y fecha como metadatos»: ValiLote y ValiFecha en el PDF; sin la casilla no hay", async () => {
     await load(copies([0, 1]));
-    const box = page.getByRole("checkbox", { name: /Añadir nombre del lote y fecha como metadatos/ });
+    const box = page.getByRole("switch", { name: /Añadir nombre del lote y fecha como metadatos/ });
     assert.equal(await box.isChecked(), false, "desactivada por defecto");
     await box.check();
     await runAndWait();
@@ -252,7 +252,7 @@ describe("metadatos, marcadores anidados y hoja índice (spec §5.7, §8.3)", { 
     withOutline(files[0], "Capítulo único", "Sección 1.1");
     const content = files.reduce((n, f) => n + pagesOf(f), 0);
     await load(files);
-    const box = page.getByRole("checkbox", { name: /Añadir hoja índice al inicio de cada lote/ });
+    const box = page.getByRole("switch", { name: /Añadir hoja índice al inicio de cada lote/ });
     assert.equal(await box.isChecked(), false, "desactivada por defecto");
     await box.check();
     await shot("93-opciones-hoja-indice");

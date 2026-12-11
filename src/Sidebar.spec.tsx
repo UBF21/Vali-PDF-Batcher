@@ -23,12 +23,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function setup(view: View = "batch", running = false, open = true) {
+function setup(view: View = "batch", running = false, open = true, historyCount = 0) {
   const onNavigate = vi.fn();
   render(
     <TooltipProvider>
       <SidebarProvider open={open}>
-        <AppSidebar view={view} onNavigate={onNavigate} running={running} />
+        <AppSidebar view={view} onNavigate={onNavigate} running={running} historyCount={historyCount} />
       </SidebarProvider>
     </TooltipProvider>,
   );
@@ -36,10 +36,27 @@ function setup(view: View = "batch", running = false, open = true) {
 }
 
 describe("AppSidebar", () => {
-  it("ofrece Lotes, Ayuda, Perfiles e Historial, en el orden de Ctrl+1 a Ctrl+4", () => {
+  it("ofrece Lotes, Perfiles, Historial y Ayuda (con Ctrl+1, 3, 4 y 2)", () => {
     setup();
-    const names = screen.getAllByRole("button").map((b) => b.textContent?.trim());
-    expect(names.filter((n) => ["Lotes", "Ayuda", "Perfiles", "Historial"].includes(n ?? ""))).toEqual(["Lotes", "Ayuda", "Perfiles", "Historial"]);
+    const labels = ["Lotes", "Perfiles", "Historial", "Ayuda"];
+    const names = screen.getAllByRole("button").map((b) => labels.find((l) => b.textContent?.startsWith(l)));
+    expect(names.filter(Boolean)).toEqual(labels);
+  });
+
+  it("agrupa en una navegación con nombre y marca la sección actual con aria-current", () => {
+    setup("history");
+    expect(screen.getByRole("navigation", { name: "Secciones" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Historial/ }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: /Lotes/ }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("muestra los atajos y el número de ejecuciones solo si hay alguna", () => {
+    setup("batch", false, true, 7);
+    expect(screen.getByRole("button", { name: /Historial/ }).textContent).toContain("7");
+    expect(screen.getByRole("button", { name: /Perfiles/ }).textContent).toContain("Ctrl 3");
+    cleanup();
+    setup();
+    expect(screen.getByRole("button", { name: /Historial/ }).textContent).not.toMatch(/d+Ctrl/);
   });
 
   it("marca como activas las vistas de perfiles e historial y navega a ellas", async () => {
@@ -76,5 +93,14 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("button", { name: "Ayuda" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Perfiles" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Historial" })).toBeTruthy();
+  });
+});
+
+describe("AppSidebar plegada", () => {
+  it("las etiquetas de grupo no interceptan el puntero (la de «Soporte» se solapaba con «Historial» y impedía pulsarlo)", () => {
+    setup("batch", false, false);
+    const labels = document.querySelectorAll("[data-slot=sidebar-group-label]");
+    expect(labels.length).toBe(2);
+    for (const label of labels) expect(label.className).toContain("group-data-[collapsible=icon]:pointer-events-none");
   });
 });

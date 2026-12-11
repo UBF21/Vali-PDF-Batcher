@@ -142,7 +142,8 @@ describe("HistoryView", () => {
     await user.type(screen.getByRole("searchbox", { name: "Buscar en el historial" }), "mensual");
     expect(within(list()).getAllByRole("listitem")).toHaveLength(1);
     await user.clear(screen.getByRole("searchbox", { name: "Buscar en el historial" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Resultado" }), "cancelled");
+    await user.click(screen.getByRole("combobox", { name: "Resultado" }));
+    await user.click(await screen.findByRole("option", { name: "Cancelada" }));
     expect(within(list()).getAllByRole("listitem")).toHaveLength(1);
     expect(list().textContent).toContain("Cancelada");
     await user.type(screen.getByRole("searchbox", { name: "Buscar en el historial" }), "zzzz");
@@ -174,16 +175,18 @@ describe("HistoryView", () => {
 
   it("el límite se elige entre opciones y por defecto es 200", async () => {
     const { user, onSetLimit } = setup([ok]);
-    const select = screen.getByRole("combobox", { name: "Ejecuciones que se conservan" }) as HTMLSelectElement;
-    expect(select.value).toBe("200");
-    await user.selectOptions(select, "500");
+    const select = screen.getByRole("combobox", { name: "Ejecuciones que se conservan" }) ;
+    expect(select.textContent).toContain("200");
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "500" }));
     expect(onSetLimit).toHaveBeenCalledWith(500);
   });
 
   it("bajar el límite por debajo de lo guardado pide confirmación porque borra las más antiguas", async () => {
     const many = Array.from({ length: 60 }, (_, i) => make(`e${i}`, 10_000 - i));
     const { user, onSetLimit } = setup(many);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Ejecuciones que se conservan" }), "50");
+    await user.click(screen.getByRole("combobox", { name: "Ejecuciones que se conservan" }));
+    await user.click(await screen.findByRole("option", { name: "50" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toMatch(/10 ejecuciones más antiguas/);
     expect(onSetLimit).not.toHaveBeenCalled();

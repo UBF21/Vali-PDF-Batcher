@@ -1,24 +1,30 @@
-import NumberFlow from "@number-flow/react";
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { formatPages } from "./format";
+import { useEffect, useMemo, useState } from "react";
+import { Progress as ProgressBar } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import { RunActions } from "./RunActions";
+import { RunHeader } from "./RunHeader";
+import { RunLots } from "./RunLots";
+import { RunStage } from "./RunStage";
+import { RunStats } from "./RunStats";
 import { clampPct } from "./report";
-import type { Plan, Progress } from "./types";
+import { deriveRun, type RunModel } from "./runModel";
+import type { OriginalsMode, Plan, Progress } from "./types";
 
 const CANCEL_GRACE_MS = 20_000;
 
-export function RunPanel({
-  progress,
-  plan,
-  onCancel,
-  onPause,
-}: {
-  progress: Progress | null;
-  plan: Plan | null;
-  onCancel: () => Promise<boolean> | void;
-  onPause?: (paused: boolean) => Promise<boolean> | void;
-}) {
-  const pct = Math.round(clampPct(progress?.pct ?? 0) * 100);
+/** Segundos transcurridos desde que se montó el panel (la unión empieza con él); se detiene mientras está en pausa. */
+function useElapsed(paused: boolean): number {
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    if (paused) return;
+    const t = setInterval(() => setS((v) => v + 1), 1000);
+    return () => clearInterval(t);
+  }, [paused]);
+  return s;
+}
+
+/** Cancelar / pausar con sus estados: espera del resultado, aviso si la cancelación no termina y rechazo del backend. */
+function useRunControls(progress: Progress | null, onCancel: () => Promise<boolean> | void, onPause?: (p: boolean) => Promise<boolean> | void) {
   const [cancelling, setCancelling] = useState(false);
   const [stalled, setStalled] = useState(false);
   // La pausa se aplica entre lotes; el panel se recrea en cada unión, así que arranca sin pausa.
@@ -36,84 +42,72 @@ export function RunPanel({
     }, CANCEL_GRACE_MS);
     return () => clearTimeout(t);
   }, [cancelling]);
-  const total = plan?.stats.lots ?? 0;
+  const togglePause = async () => {
+    const next = !paused;
+    setPausing(true);
+    // Si el backend rechaza la pausa, el estado no cambia.
+    if ((await onPause?.(next)) !== false) setPaused(next);
+    setPausing(false);
+  };
+  const cancel = async () => {
+    setStalled(false);
+    setCancelling(true);
+    // Si el backend rechaza la cancelación, el botón se vuelve a ofrecer.
+    if ((await onCancel()) === false) setCancelling(false);
+  };
+  return { cancelling, stalled, paused, pausing, togglePause, cancel };
+}
+
+/** Zona central con su propio scroll: escena del lote en curso y lista de lotes. */
+function RunBody({ model, paused }: { model: RunModel; paused: boolean }) {
   return (
-    <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-xs">
-      <header className="flex items-start justify-between gap-6">
-        <div>
-          <h2 className="text-base font-semibold">Uniendo los lotes</h2>
-          <p id="run-lot-line" role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            {progress ? `Lote ${progress.lot} de ${progress.lotsTotal}` : "Preparando…"}
-            {paused && " · En pausa"}
-          </p>
-        </div>
-        <NumberFlow value={pct} suffix="%" className="text-5xl font-semibold tabular-nums" aria-label="Progreso total" />
-      </header>
-      <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-labelledby="run-lot-line" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div
-          className="h-full origin-left bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none"
-          style={{ transform: `scaleX(${pct / 100})` }}
-        />
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 overflow-y-auto p-6 max-[900px]:grid-cols-1 max-[900px]:p-4">
+      <RunStage model={model} paused={paused} />
+      <div className="flex min-w-0 flex-col gap-2">
+        <h3 className="text-sm font-semibold">Lotes</h3>
+        <RunLots lots={model.lots} pagesInLot={model.pagesInLot} />
       </div>
-      <div className="flex h-14 items-end gap-1" aria-hidden>
-        {plan?.lots.map((l) => (
-          <div
-            key={l.n}
-            className={`h-full flex-1 rounded-t-sm ${progress && l.n <= progress.lotsSealed ? "bg-primary" : "bg-muted"}`}
-          />
-        ))}
+    </div>
+  );
+}
+
+/** Progreso de la unión: cabecera con animación, barra global, estadísticas, lote en curso, lotes y acciones. */
+export function RunPanel({
+  progress,
+  plan,
+  onCancel,
+  onPause,
+  originalsMode = "keep",
+}: {
+  progress: Progress | null;
+  plan: Plan | null;
+  onCancel: () => Promise<boolean> | void;
+  onPause?: (paused: boolean) => Promise<boolean> | void;
+  originalsMode?: OriginalsMode;
+}) {
+  const ctl = useRunControls(progress, onCancel, onPause);
+  const elapsed = useElapsed(ctl.paused);
+  const pct01 = clampPct(progress?.pct ?? 0);
+  const pct = Math.round(pct01 * 100);
+  const model = useMemo(() => deriveRun(progress, plan, ctl.paused), [progress, plan, ctl.paused]);
+  return (
+    <section className="flex min-h-0 w-full animate-rise flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
+      <RunHeader progress={progress} model={model} paused={ctl.paused} pct={pct} />
+      <div className="flex flex-col gap-4 px-6 pt-4 max-[900px]:px-4">
+        <ProgressBar value={pct} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-labelledby="run-lot-line" className="h-3" />
+        <RunStats model={model} docsDone={progress?.pdfsDone ?? 0} pagesDone={progress?.pagesDone ?? 0} elapsed={elapsed} pct01={pct01} />
       </div>
-      <dl className="grid grid-cols-3 gap-4 text-sm">
-        <div>
-          <dt className="text-xs text-muted-foreground">PDFs unidos</dt>
-          <dd className="font-semibold tabular-nums"><NumberFlow value={progress?.pdfsDone ?? 0} /></dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Páginas</dt>
-          <dd className="font-semibold tabular-nums">{formatPages(progress?.pagesDone ?? 0)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Lotes sellados</dt>
-          <dd className="font-semibold tabular-nums"><NumberFlow value={progress?.lotsSealed ?? 0} /> / {total}</dd>
-        </div>
-      </dl>
-      <footer className="flex items-center justify-between gap-4 border-t pt-4">
-        <p className="text-sm text-muted-foreground">Cancelar conserva los lotes ya sellados. Tus PDFs originales no se tocan.</p>
-        {stalled && (
-          <p role="alert" className="text-sm font-medium">
-            La cancelación tarda más de lo normal. Puedes volver a intentarlo.
-          </p>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          disabled={cancelling || pausing}
-          onClick={async () => {
-            const next = !paused;
-            setPausing(true);
-            // Si el backend rechaza la pausa, el estado no cambia.
-            if ((await onPause?.(next)) !== false) setPaused(next);
-            setPausing(false);
-          }}
-        >
-          {paused ? "Reanudar" : "Pausar"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          disabled={cancelling}
-          onClick={async () => {
-            setStalled(false);
-            setCancelling(true);
-            // Si el backend rechaza la cancelación, el botón se vuelve a ofrecer.
-            if ((await onCancel()) === false) setCancelling(false);
-          }}
-        >
-          {cancelling ? "Cancelando…" : "Cancelar"}
-        </Button>
-      </footer>
+      <RunBody model={model} paused={ctl.paused} />
+      <Separator />
+      <RunActions
+        originals={originalsMode}
+        paused={ctl.paused}
+        cancelling={ctl.cancelling}
+        pausing={ctl.pausing}
+        stalled={ctl.stalled}
+        onPause={ctl.togglePause}
+        onCancel={ctl.cancel}
+      />
     </section>
   );
 }

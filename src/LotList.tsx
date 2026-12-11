@@ -3,8 +3,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { buildRows } from "./lots";
 import { formatBytes, formatPages } from "./format";
 import { PasswordField } from "./PendingPasswords";
-import { DetailsButton, DocFlags, isProtected, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
+import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
 import { DocThumb } from "./DocThumb";
+import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus, Plan } from "./types";
 
 export function LotList({
@@ -19,6 +20,7 @@ export function LotList({
   onReveal,
   onPreview,
   passwordFor,
+  onMove,
 }: {
   docs: DocInfo[];
   plan: Plan;
@@ -37,10 +39,12 @@ export function LotList({
   onPreview?: (path: string, details: boolean) => void;
   /** Contraseña de sesión de un documento desbloqueado (solo en memoria), para pedir su miniatura. */
   passwordFor?: (path: string) => string | undefined;
+  /** Con el orden manual: subir (-1) o bajar (+1) un documento de un lote. */
+  onMove?: (path: string, delta: -1 | 1) => void;
 }) {
   const rows = buildRows(docs, plan);
   return (
-    <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label="Documentos por lote">
+    <ul data-row-list className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label="Documentos por lote">
       {rows.map((r, i) => {
         if (r.kind === "pendingHeader") {
           return (
@@ -71,16 +75,20 @@ export function LotList({
         return (
           <li
             key={`${d.path}${i}`}
+            data-row
+            data-path={d.path}
             tabIndex={0}
-            aria-keyshortcuts="Delete"
+            aria-keyshortcuts="Delete ArrowUp ArrowDown"
             className="flex flex-wrap items-center gap-3 px-4 py-1 text-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset"
-            onKeyDown={(e) => {
-              // Solo con la fila enfocada: Supr dentro del campo de contraseña edita el texto, no quita la fila.
-              if (e.key === "Delete" && e.target === e.currentTarget) {
-                e.preventDefault();
-                onRemove(d.path);
-              }
-            }}
+            // Solo con la fila enfocada: dentro del campo de contraseña las teclas editan el texto.
+            onKeyDown={(e) =>
+              onRowKeyDown(e, {
+                remove: () => onRemove(d.path),
+                toggle: onToggle && (() => onToggle(d.path)),
+                open: onPreview && (() => onPreview(d.path, true)),
+                move: onMove && r.kind === "doc" ? (delta) => onMove(d.path, delta) : undefined,
+              })
+            }
           >
             {onToggle && (
               <Checkbox
@@ -105,6 +113,7 @@ export function LotList({
                 </span>
               </>
             )}
+            {onMove && r.kind === "doc" && <MoveButtons doc={d} onMove={onMove} />}
             {onPreview && <DetailsButton doc={d} onPreview={onPreview} />}
             {onReveal && <RevealButton doc={d} onReveal={onReveal} />}
             <RemoveButton doc={d} onRemove={onRemove} />

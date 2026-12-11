@@ -7,7 +7,7 @@ import { ResultBanner } from "./ResultBanner";
 import type { Finished, LeftOut, LotDoc, LotResult } from "./types";
 
 vi.mock("./api", () => ({
-  api: { exportText: vi.fn(), openPath: vi.fn() },
+  api: { exportText: vi.fn(), openPath: vi.fn(), revealPath: vi.fn() },
   pickSavePath: vi.fn(),
 }));
 
@@ -134,6 +134,14 @@ describe("ResultBanner: pendientes que quedaron fuera", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reintentar pendientes" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+  it("con un lote fallido que tiene documentos: el botón pasa a «Reintentar lotes fallidos» y llama a onRetryPending", async () => {
+    const onRetry = vi.fn();
+    const failed = { ...lot(2, "failed", "No se pudo escribir"), docs: [{ name: "a.pdf", path: "C:/a.pdf", pages: 1, startPage: 1, endPage: 1, size: 10 }] };
+    render(<ResultBanner finished={fin({ results: [lot(1, "sealed"), failed] })} dest="C:/out" onNew={() => undefined} onRetryPending={onRetry} />);
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar lotes fallidos" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Reintentar pendientes" })).toBeNull();
+  });
   it("sin pendientes: texto de éxito, sin lista ni botón de reintento", () => {
     show(fin({ results: [lot(1, "sealed")] }));
     expect(screen.getByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
@@ -199,9 +207,9 @@ describe("ResultBanner: originales y marcadores", () => {
     render(<ResultBanner finished={fin({ cancelled: true, results: [lot(1, "sealed")] })} dest="C:/out" onNew={() => undefined} originalsMode="move" />);
     expect(screen.getByText("Los originales no se tocaron.")).toBeTruthy();
   });
-  it("al cancelar con «dejar» no dice nada de originales", () => {
+  it("al cancelar con «dejar» también dice que los originales no se tocaron", () => {
     render(<ResultBanner finished={fin({ cancelled: true, results: [lot(1, "sealed")] })} dest="C:/out" onNew={() => undefined} originalsMode="keep" />);
-    expect(screen.queryByText(/original/i)).toBeNull();
+    expect(screen.getByText("Los originales no se tocaron.")).toBeTruthy();
   });
   it("el reporte lleva el destino de cada original", async () => {
     vi.mocked(pickSavePath).mockResolvedValue("C:/out/R.csv");

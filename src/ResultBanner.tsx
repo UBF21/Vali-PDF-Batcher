@@ -1,19 +1,14 @@
 import { useState } from "react";
-import { CircleAlert, CircleCheck, FileText, FolderOpen, RotateCcw, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { api } from "./api";
-import { formatPages } from "./format";
-import { leftOutReason, pendingLabel } from "./labels";
-import { bannerState, exportReport, firstFailure, lotWarnings, originalsSummary, reportErrors, reportFileNames } from "./report";
+import { ResultActions } from "./ResultActions";
+import { ResultHeader } from "./ResultHeader";
+import { ResultLots } from "./ResultLots";
+import { ResultSide, hasSideContent } from "./ResultSide";
+import { bannerState, exportReport } from "./report";
 import type { Finished, LeftOut, OriginalsMode } from "./types";
-
-const TITLE = {
-  error: "La unión no se pudo completar",
-  cancelled: "Unión cancelada",
-  warnings: "Unión terminada con avisos",
-  empty: "No se creó ningún lote",
-  success: "Todo unido correctamente",
-} as const;
 
 interface ResultBannerProps {
   finished: Finished;
@@ -27,9 +22,13 @@ interface ResultBannerProps {
   originalsMode?: OriginalsMode;
 }
 
-const PARTICIPLE = { copy: ["copiado", "copiados"], move: ["movido", "movidos"], keep: ["", ""] } as const;
-const INFINITIVE = { copy: "copiar", move: "mover", keep: "" } as const;
+/** Texto del botón de reintento según lo que vuelve a la revisión. */
+function retryLabel(pending: number, failedLots: number): string {
+  if (failedLots === 0) return "Reintentar pendientes";
+  return pending > 0 ? "Reintentar fallidos y pendientes" : "Reintentar lotes fallidos";
+}
 
+/** Pantalla de «terminado»: cabecera con estadísticas, lotes generados, rutas/avisos/pendientes y acciones. */
 export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPending, originalsMode = "keep" }: ResultBannerProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const run = async (task: () => Promise<unknown>, message: string) => {
@@ -41,135 +40,51 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
     }
   };
   const state = bannerState(finished, leftOut.length);
-  const sealed = finished.results.filter((r) => r.status === "sealed");
-  const failed = finished.results.filter((r) => r.status === "failed");
-  const pages = sealed.reduce((a, r) => a + r.pages, 0);
-  const Icon = state === "success" ? CircleCheck : state === "warnings" ? TriangleAlert : CircleAlert;
-  const tone = state === "success" ? "text-success" : state === "warnings" ? "text-warning" : "text-muted-foreground";
-  // Con un error interno el texto de arriba ya es el motivo; si no, se muestra el del primer lote fallido.
-  const reason = finished.error != null ? null : firstFailure(finished);
+  const failedLots = finished.results.filter((r) => r.status === "failed" && (r.docs?.length ?? 0) > 0).length;
   const hasResults = finished.results.length > 0;
-  const originals = originalsSummary(finished);
-  const warnings = lotWarnings(finished);
-  const savedReports = reportFileNames(finished);
-  const failedReports = reportErrors(finished);
-  const untouched = finished.cancelled && originalsMode !== "keep";
+  const hasSide = hasSideContent(finished, leftOut.length);
+  const place = (p: string) => run(() => api.openPath(p), "No se pudo abrir la ubicación.");
+  const reveal = (p: string) => run(() => api.revealPath(p), "No se pudo abrir la ubicación.");
+
   return (
-    <section className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-4 shadow-xs" role="status">
-      <Icon className={`size-6 shrink-0 ${tone}`} aria-hidden />
-      <div className="min-w-[16rem] flex-1">
-        <h2 className="text-base font-semibold">{TITLE[state]}</h2>
-        {state === "error" && finished.error != null ? (
-          <p className="text-sm text-muted-foreground break-words">{finished.error}</p>
-        ) : (
-          state !== "empty" && (
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {sealed.length} {sealed.length === 1 ? "lote sellado" : "lotes sellados"} · {formatPages(pages)}
-              {failed.length > 0 && ` · ${failed.length} ${failed.length === 1 ? "falló" : "fallaron"}`}
-              {leftOut.length > 0 && ` · ${pendingLabel(leftOut.length)} ${leftOut.length === 1 ? "quedó" : "quedaron"} fuera`}
-            </p>
-          )
-        )}
-        {reason && (
-          <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
-            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>{reason}</span>
-          </p>
-        )}
-        {state === "error" && sealed.length > 0 && (
-          <p className="text-sm text-muted-foreground tabular-nums">
-            Antes del fallo se sellaron {sealed.length} {sealed.length === 1 ? "lote" : "lotes"}.
-          </p>
-        )}
-        {originals && originals.done > 0 && (
-          <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
-            <FolderOpen className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              {originals.done} {originals.done === 1 ? "original" : "originales"} {PARTICIPLE[originals.mode][originals.done === 1 ? 0 : 1]} a {originals.dir}
-            </span>
-          </p>
-        )}
-        {originals && originals.failures.length > 0 && (
-          <div className="mt-1 text-sm text-muted-foreground">
-            <p className="flex items-start gap-2">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-              <span>
-                {originals.failures.length} {originals.failures.length === 1 ? "original no se pudo" : "originales no se pudieron"} {INFINITIVE[originals.mode]} y se{" "}
-                {originals.failures.length === 1 ? "quedó" : "quedaron"} donde {originals.failures.length === 1 ? "estaba" : "estaban"}.
-              </span>
-            </p>
-            <ul aria-label={`Originales que no se pudieron ${INFINITIVE[originals.mode]}`} className="mt-1 flex flex-col gap-1 pl-6">
-              {originals.failures.map((f) => (
-                <li key={f.name} className="break-words">
-                  <span className="font-medium">{f.name}</span>: {f.error}
-                </li>
-              ))}
-            </ul>
+    <TooltipProvider>
+      <section role="status" className="flex min-h-0 w-full animate-rise flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
+        <ResultHeader state={state} finished={finished} leftOutCount={leftOut.length} />
+        <Separator />
+        {(hasResults || hasSide) && (
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 overflow-y-auto p-6 max-[900px]:grid-cols-1 max-[900px]:p-4">
+            {hasResults && (
+              <div className="flex min-w-0 flex-col gap-2">
+                <h3 className="text-sm font-semibold">Lotes generados</h3>
+                <ResultLots results={finished.results} onReveal={reveal} />
+              </div>
+            )}
+            {hasSide && (
+              <div className={cn("flex min-w-0 flex-col gap-3", !hasResults && "col-span-2 max-[900px]:col-span-1")}>
+                <ResultSide
+                  finished={finished}
+                  dest={dest}
+                  leftOut={leftOut}
+                  originalsMode={originalsMode}
+                  onOpen={place}
+                  onCopyError={() => setActionError("No se pudo copiar la ruta.")}
+                />
+              </div>
+            )}
           </div>
         )}
-        {savedReports.length > 0 && (
-          <p className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
-            <FileText className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              {savedReports.length === 1 ? "Reporte guardado" : "Reportes guardados"} en {finished.reports?.dir}: {savedReports.join(", ")}
-            </span>
-          </p>
-        )}
-        {failedReports.map((e) => (
-          <p key={e} className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-            <span>Reporte automático: {e}</span>
-          </p>
-        ))}
-        {warnings.map((w) => (
-          <p key={w} className="mt-1 flex items-start gap-2 text-sm text-muted-foreground break-words">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-            <span>{w}</span>
-          </p>
-        ))}
-        {untouched && <p className="mt-1 text-sm text-muted-foreground">Los originales no se tocaron.</p>}
-        <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground empty:hidden">
-          {actionError && (
-            <>
-              <CircleAlert className="size-4 shrink-0" aria-hidden />
-              {actionError}
-            </>
-          )}
-        </p>
-      </div>
-      {hasResults && (
-        <Button type="button" variant="outline" size="lg" onClick={() => run(() => exportReport(finished, leftOut), "No se pudo guardar el reporte.")}>Reporte</Button>
-      )}
-      {leftOut.length > 0 && onRetryPending && (
-        <Button type="button" variant="outline" size="lg" onClick={onRetryPending}>
-          <RotateCcw aria-hidden />Reintentar pendientes
-        </Button>
-      )}
-      <Button type="button" variant="outline" size="lg" onClick={() => run(() => api.openPath(dest), "No se pudo abrir la carpeta.")}>
-        <FolderOpen aria-hidden />Abrir carpeta
-      </Button>
-      <Button type="button" size="lg" className="px-6 font-semibold" onClick={onNew}>Nuevo lote</Button>
-      {leftOut.length > 0 && (
-        <div className="basis-full border-t pt-3 text-sm sm:pl-10">
-          {state === "empty" && (
-            <p className="mb-1 text-muted-foreground tabular-nums">
-              {leftOut.length === 1 ? "1 pendiente quedó fuera" : `${leftOut.length} pendientes quedaron fuera`}
-            </p>
-          )}
-          <ul aria-label="Pendientes que quedaron fuera" className="flex flex-col gap-1">
-            {leftOut.map((l) => (
-              <li key={l.path} className="flex min-w-0 items-baseline gap-2">
-                <span className="min-w-0 truncate" title={l.name}>
-                  {l.name}
-                </span>
-                <span className={`shrink-0 text-xs ${l.status === "needsPassword" || l.status === "wrongPassword" ? "text-warn" : "text-muted-foreground"}`}>
-                  {leftOutReason(l.status)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
+        <Separator />
+        <ResultActions
+          actionError={actionError}
+          hasResults={hasResults}
+          canRetry={(leftOut.length > 0 || failedLots > 0) && onRetryPending != null}
+          retryLabel={retryLabel(leftOut.length, failedLots)}
+          onNew={onNew}
+          onRetry={onRetryPending}
+          onReport={() => run(() => exportReport(finished, leftOut), "No se pudo guardar el reporte.")}
+          onOpenFolder={() => run(() => api.openPath(dest), "No se pudo abrir la carpeta.")}
+        />
+      </section>
+    </TooltipProvider>
   );
 }

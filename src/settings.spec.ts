@@ -187,3 +187,51 @@ describe("vista de la lista (spec §5.15)", () => {
     }
   });
 });
+
+describe("tema (claro / oscuro / sistema)", () => {
+  it("por defecto sigue al sistema y un valor desconocido también", () => {
+    expect(DEFAULT_SETTINGS.theme).toBe("system");
+    expect(sanitizeSettings(null).theme).toBe("system");
+    expect(sanitizeSettings({ theme: "morado" as never }).theme).toBe("system");
+  });
+  it("conserva claro y oscuro", () => {
+    expect(sanitizeSettings({ theme: "light" }).theme).toBe("light");
+    expect(sanitizeSettings({ theme: "dark" }).theme).toBe("dark");
+  });
+});
+
+describe("secciones abiertas del panel de reglas", () => {
+  it("por defecto solo «Límites» está abierta, también con ajustes antiguos", () => {
+    expect(DEFAULT_SETTINGS.rulesOpen).toEqual(["limits"]);
+    expect(sanitizeSettings(null).rulesOpen).toEqual(["limits"]);
+    expect(sanitizeSettings({ maxPages: 20 } as Partial<Settings>).rulesOpen).toEqual(["limits"]);
+  });
+  it("conserva lo guardado, incluso todo plegado, en el orden del panel y sin repetir", () => {
+    expect(sanitizeSettings({ rulesOpen: [] }).rulesOpen).toEqual([]);
+    expect(sanitizeSettings({ rulesOpen: ["extras", "limits", "extras"] }).rulesOpen).toEqual(["limits", "extras"]);
+  });
+  it("descarta secciones desconocidas y valores que no son una lista", () => {
+    expect(sanitizeSettings({ rulesOpen: ["limits", "nada", 3] as never }).rulesOpen).toEqual(["limits"]);
+    for (const bad of ["limits", 1, null, {}, true]) {
+      expect(sanitizeSettings({ rulesOpen: bad } as unknown as Partial<Settings>).rulesOpen).toEqual(["limits"]);
+    }
+  });
+});
+
+describe("panel de reglas visible y su tamaño", () => {
+  it("por defecto está visible y solo un false guardado lo oculta", () => {
+    expect(DEFAULT_SETTINGS.rulesPanelOpen).toBe(true);
+    expect(sanitizeSettings(null).rulesPanelOpen).toBe(true);
+    expect(sanitizeSettings({ rulesPanelOpen: false }).rulesPanelOpen).toBe(false);
+    expect(sanitizeSettings({ rulesPanelOpen: "no" } as unknown as Partial<Settings>).rulesPanelOpen).toBe(true);
+  });
+  it("el tamaño se limita a 15–60 % y un valor no numérico vuelve al de por defecto", () => {
+    expect(sanitizeSettings(null).rulesPanelSize).toBe(28);
+    expect(sanitizeSettings({ rulesPanelSize: 35.4 }).rulesPanelSize).toBe(35);
+    expect(sanitizeSettings({ rulesPanelSize: 2 }).rulesPanelSize).toBe(15);
+    expect(sanitizeSettings({ rulesPanelSize: 99 }).rulesPanelSize).toBe(60);
+    for (const bad of ["30", null, NaN, {}]) {
+      expect(sanitizeSettings({ rulesPanelSize: bad } as unknown as Partial<Settings>).rulesPanelSize).toBe(28);
+    }
+  });
+});

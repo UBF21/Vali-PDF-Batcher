@@ -183,8 +183,35 @@ describe("useBatch: iniciar y terminar", () => {
     await waitFor(() => expect(h.result.current.phase).toBe("idle"));
     expect(h.result.current.error).toBe("Falta un dato obligatorio («dest»).");
     await waitFor(() => expect(h.result.current.ready).toBe(true));
+    // Recalcular el plan al volver a reposo no borra el motivo del fallo: la persona tiene que poder leerlo.
+    expect(h.result.current.error).toBe("Falta un dato obligatorio («dest»).");
     act(() => h.result.current.start());
     expect(mocked.startMerge).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useBatch: orden manual (spec §5.2)", () => {
+  const manual = { ...settings, order: "manual" as const };
+  const loadedManual = async () => {
+    const h = setup(manual);
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    return h;
+  };
+  it("movePath sube y baja un documento y el plan se vuelve a calcular con ese orden", async () => {
+    const h = await loadedManual();
+    expect(h.result.current.docs.map((d) => d.name)).toEqual(["a.pdf", "b.pdf", "c.pdf"]);
+    act(() => h.result.current.movePath("C:/in/c.pdf", -1));
+    await waitFor(() => expect(h.result.current.docs.map((d) => d.name)).toEqual(["a.pdf", "c.pdf", "b.pdf"]));
+    expect(h.result.current.paths).toEqual(["C:/in/a.pdf", "C:/in/c.pdf", "C:/in/b.pdf"]);
+    expect(mocked.planLots).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "manual", false);
+    act(() => h.result.current.movePath("C:/in/a.pdf", 1));
+    await waitFor(() => expect(h.result.current.paths).toEqual(["C:/in/c.pdf", "C:/in/a.pdf", "C:/in/b.pdf"]));
+  });
+  it("con otro criterio de orden, movePath no hace nada", async () => {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    act(() => h.result.current.movePath("C:/in/b.pdf", -1));
+    expect(h.result.current.paths).toEqual(["C:/in/a.pdf", "C:/in/b.pdf"]);
   });
 });
 

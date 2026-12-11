@@ -1,92 +1,97 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { RulesPanel } from "./RulesPanel";
-import { DEFAULT_SETTINGS } from "./types";
+import { isOn } from "./testUi";
+import { DEFAULT_SETTINGS as BASE_SETTINGS, RULE_SECTIONS, type Settings } from "./types";
 
-/** ¿Está marcada la casilla de la etiqueta que contiene `text`? */
-const checkedFor = (out: string, text: string) =>
-  out
-    .split("<label")
-    .find((l) => l.includes(text))
-    ?.includes("checked") ?? false;
+/** Todas las secciones abiertas: estas pruebas ejercitan cada regla. */
+const DEFAULT_SETTINGS: Settings = { ...BASE_SETTINGS, rulesOpen: [...RULE_SECTIONS] };
 
-const html = (s: typeof DEFAULT_SETTINGS) => renderToStaticMarkup(<RulesPanel s={s} onChange={() => undefined} disabled={false} />);
+afterEach(cleanup);
+
+const show = (s: Settings, profiles?: Parameters<typeof RulesPanel>[0]["profiles"]) => render(<RulesPanel s={s} onChange={() => undefined} disabled={false} profiles={profiles} />);
+const input = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const sw = (name: RegExp) => screen.getByRole("switch", { name });
 
 describe("RulesPanel", () => {
   it("muestra el límite guardado y no avisa", () => {
-    const out = html(DEFAULT_SETTINGS);
-    expect(out).toContain('value="50"');
-    expect(out).not.toContain("Indica al menos un límite");
+    show(DEFAULT_SETTINGS);
+    expect(input("Máx. páginas por lote").value).toBe("50");
+    expect(screen.queryByText(/Indica al menos un límite/)).toBeNull();
   });
   it("muestra la holgura y la opción de «excede» con sus valores", () => {
-    const out = html({ ...DEFAULT_SETTINGS, maxBytes: 10 * 1048576, slackPercent: 8 });
-    expect(out).toContain("Holgura del límite de peso (%)");
-    expect(out).toContain('value="8"');
-    expect(checkedFor(out, "«excede»")).toBe(true);
+    show({ ...DEFAULT_SETTINGS, maxBytes: 10 * 1048576, slackPercent: 8 });
+    expect(screen.getByText("Holgura del límite de peso (%)")).toBeTruthy();
+    expect(input(/Holgura del límite/).value).toBe("8");
+    expect(isOn(sw(/«Excede»/))).toBe(true);
   });
-  it("con la opción desactivada el casillero no está marcado", () => {
-    const out = html({ ...DEFAULT_SETTINGS, exceedsIgnoresSlack: false });
-    expect(checkedFor(out, "«excede»")).toBe(false);
+  it("con la opción desactivada el interruptor no está marcado", () => {
+    show({ ...DEFAULT_SETTINGS, exceedsIgnoresSlack: false });
+    expect(isOn(sw(/«Excede»/))).toBe(false);
   });
   it("sin ningún límite avisa para poder corregirlo", () => {
-    expect(html({ ...DEFAULT_SETTINGS, maxPages: null, maxBytes: null })).toContain("Indica al menos un límite");
+    show({ ...DEFAULT_SETTINGS, maxPages: null, maxBytes: null });
+    expect(screen.getByText(/Indica al menos un límite/)).toBeTruthy();
   });
 });
 
 describe("RulesPanel · duplicados y variables", () => {
   it("muestra «Verificar duplicados» y lo marca solo si está activo", () => {
-    expect(html(DEFAULT_SETTINGS)).toContain("Verificar duplicados");
-    const checked = (out: string) => out.split("<input").filter((i) => i.includes("checkbox") && i.includes("checked")).length;
-    expect(checked(html({ ...DEFAULT_SETTINGS, checkDuplicates: true }))).toBe(checked(html(DEFAULT_SETTINGS)) + 1);
+    const { unmount } = show(DEFAULT_SETTINGS);
+    expect(isOn(sw(/Verificar duplicados/))).toBe(false);
+    unmount();
+    show({ ...DEFAULT_SETTINGS, checkDuplicates: true });
+    expect(isOn(sw(/Verificar duplicados/))).toBe(true);
   });
-  it("la ayuda de la plantilla lista {carpeta}", () => {
-    expect(html(DEFAULT_SETTINGS)).toContain("{carpeta}");
+  it("el campo del nombre del lote tiene su ayuda de variables", () => {
+    show(DEFAULT_SETTINGS);
+    expect(input("Nombre del lote").value).toBe(DEFAULT_SETTINGS.template);
+    expect(screen.getByRole("button", { name: /Ayuda: variables del nombre/ })).toBeTruthy();
   });
 });
 
-describe("RulesPanel · originales y marcadores (static)", () => {
+describe("RulesPanel · originales y marcadores", () => {
   it("ofrece «Qué hacer con los originales» con dejar como valor por defecto", () => {
-    const out = html(DEFAULT_SETTINGS);
-    expect(out).toContain("Qué hacer con los originales");
-    expect(out).toContain("Dejarlos donde están");
-    expect(out).toContain("Copiarlos a una carpeta");
-    expect(out).toContain("Moverlos a una carpeta");
-    expect(out).toMatch(/<option value="keep" selected/);
+    show(DEFAULT_SETTINGS);
+    expect(screen.getByRole("combobox", { name: "Qué hacer con los originales" }).textContent).toContain("Dejarlos donde están");
   });
   it("con «dejar» no muestra la carpeta de originales", () => {
-    expect(html(DEFAULT_SETTINGS)).not.toContain("Carpeta de originales");
+    show(DEFAULT_SETTINGS);
+    expect(screen.queryByText("Carpeta de originales")).toBeNull();
   });
-  it("con «mover» muestra la carpeta (por defecto Procesados) y la garantía de seguridad", () => {
-    const out = html({ ...DEFAULT_SETTINGS, originals: "move" });
-    expect(out).toContain("Carpeta de originales");
-    expect(out).toContain("Procesados");
-    expect(out).toContain("su copia está verificada");
-    expect(out).toMatch(/<option value="move" selected/);
+  it("con «mover» muestra la carpeta (por defecto Procesados) y la garantía de seguridad en su ayuda", () => {
+    show({ ...DEFAULT_SETTINGS, originals: "move" });
+    expect(screen.getByRole("combobox", { name: "Qué hacer con los originales" }).textContent).toContain("Moverlos a una carpeta");
+    expect(screen.getByRole("button", { name: /Carpeta de originales: Procesados/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Ayuda: originales/ })).toBeTruthy();
   });
   it("con una carpeta elegida la muestra", () => {
-    expect(html({ ...DEFAULT_SETTINGS, originals: "copy", originalsDir: "D:/Mis originales" })).toContain("D:/Mis originales");
+    show({ ...DEFAULT_SETTINGS, originals: "copy", originalsDir: "D:/Mis originales" });
+    expect(screen.getByRole("button", { name: /Carpeta de originales: D:\/Mis originales/ })).toBeTruthy();
   });
   it("«Añadir marcadores por documento» viene marcada y se desmarca con la opción apagada", () => {
-    expect(checkedFor(html(DEFAULT_SETTINGS), "Añadir marcadores por documento")).toBe(true);
-    expect(checkedFor(html({ ...DEFAULT_SETTINGS, bookmarks: false }), "Añadir marcadores por documento")).toBe(false);
+    const { unmount } = show(DEFAULT_SETTINGS);
+    expect(isOn(sw(/Añadir marcadores por documento/))).toBe(true);
+    unmount();
+    show({ ...DEFAULT_SETTINGS, bookmarks: false });
+    expect(isOn(sw(/Añadir marcadores por documento/))).toBe(false);
   });
 });
 
 describe("RulesPanel · perfil activo (spec §7.5)", () => {
   const profiles = { options: [{ id: "default", name: "Predeterminado" }, { id: "f", name: "Facturas" }], activeId: "f", modified: false, onApply: () => undefined };
-  const withProfiles = (p = profiles) => renderToStaticMarkup(<RulesPanel s={DEFAULT_SETTINGS} onChange={() => undefined} disabled={false} profiles={p} />);
 
   it("sin perfiles no muestra el selector (el panel sigue igual)", () => {
-    expect(html(DEFAULT_SETTINGS)).not.toContain("Perfil");
+    show(DEFAULT_SETTINGS);
+    expect(screen.queryByRole("combobox", { name: "Perfil" })).toBeNull();
   });
   it("con perfiles muestra el selector con el activo elegido", () => {
-    const out = withProfiles();
-    expect(out).toContain("Perfil");
-    expect(out).toContain("Predeterminado");
-    expect(out).toMatch(/<option value="f" selected[^>]*>Facturas<\/option>/);
+    show(DEFAULT_SETTINGS, profiles);
+    expect(screen.getByRole("combobox", { name: "Perfil" }).textContent).toBe("Facturas");
   });
   it("si las reglas ya no coinciden con el perfil lo dice", () => {
-    expect(withProfiles({ ...profiles, modified: true })).toContain("Facturas (modificado)");
-    expect(withProfiles()).not.toContain("modificado");
+    show(DEFAULT_SETTINGS, { ...profiles, modified: true });
+    expect(screen.getByRole("combobox", { name: "Perfil" }).textContent).toBe("Facturas (modificado)");
   });
 });
