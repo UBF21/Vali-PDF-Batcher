@@ -128,6 +128,7 @@ fn reason(s: DocStatus) -> &'static str {
         DocStatus::Corrupt => "Dañado",
         DocStatus::Unreadable => "No se pudo abrir",
         DocStatus::ZeroPages => "Sin páginas",
+        DocStatus::CloudOnly => "Solo en la nube",
     }
 }
 
@@ -140,6 +141,7 @@ fn cause(s: DocStatus) -> (&'static str, &'static str) {
         DocStatus::Corrupt => ("Dañado", "El PDF está dañado o incompleto: no se unió."),
         DocStatus::Unreadable => ("No se pudo abrir", "El archivo no se pudo leer (en uso, sin permiso o inaccesible): no se unió."),
         DocStatus::ZeroPages => ("0 páginas", "El PDF no tiene páginas: no se unió."),
+        DocStatus::CloudOnly => ("Solo en la nube", "El archivo está solo en la nube (OneDrive) y no se descargó: no se unió. Descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."),
     }
 }
 

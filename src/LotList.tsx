@@ -1,27 +1,47 @@
 import { Lock } from "lucide-react";
-import { Checkbox } from "@/components/ui/checkbox";
-import { buildRows } from "./lots";
-import { formatBytes, formatPages } from "./format";
-import { PasswordField } from "./PendingPasswords";
-import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
-import { DocThumb } from "./DocThumb";
-import { onRowKeyDown } from "./rowKeys";
-import type { DocInfo, DocStatus, Plan } from "./types";
+import { useCallback, useRef, type KeyboardEvent } from "react";
+import { DocRow, slotAttrs, slotBorder, type Slot } from "./DocRow";
+import { formatBytes } from "./format";
+import { buildRows, type Row } from "./lots";
+import { jumpToEnd } from "./virtualJump";
+import { useVirtualRows } from "./virtualRows";
+import type { DocInfo, DocStatus, Lot, Plan } from "./types";
 
-export function LotList({
-  docs,
-  plan,
-  maxPages,
-  onRemove,
-  duplicates,
-  onTryPassword,
-  selected,
-  onToggle,
-  onReveal,
-  onPreview,
-  passwordFor,
-  onMove,
-}: {
+/** Alto aproximado de una fila (el real se mide al pintarla): las de documento son más altas que los chips. */
+const estimateRow = (rows: Row[]) => (i: number) => (rows[i]?.kind === "doc" || rows[i]?.kind === "pending" ? 52 : 36);
+
+function PendingHeaderRow({ count, slot }: { count: number; slot?: Slot }) {
+  return (
+    <li {...slotAttrs(slot)} className={`flex items-center gap-2 bg-muted/50 px-4 py-2 text-xs font-medium text-warn ${slotBorder(slot)}`}>
+      <Lock className="size-3.5" aria-hidden />
+      <span>
+        Pendientes · {count} · quedan fuera de los lotes hasta que los resuelvas
+      </span>
+    </li>
+  );
+}
+
+/** Chip de corte de un lote: sus páginas y peso estimado; destella 1 s si el lote acaba de cambiar (spec §4.5). */
+function CutRow({ lot, maxPages, flashing, slot }: { lot: Lot; maxPages: number | null; flashing: boolean; slot?: Slot }) {
+  return (
+    <li
+      {...slotAttrs(slot)}
+      data-lot-cut={lot.n}
+      data-flash={flashing ? "" : undefined}
+      className={`flex items-center gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-brand tabular-nums ${slotBorder(slot)} ${flashing ? "animate-lot-flash motion-reduce:animate-none" : ""}`}
+    >
+      <span className="h-px flex-1 border-t border-dashed border-brand/40" />
+      <span>
+        Lote {lot.n} · {lot.pages}
+        {maxPages ? `/${maxPages}` : ""} págs · ≈ {formatBytes(lot.estBytes)}
+        {lot.exceeds && " · excede el límite"}
+      </span>
+      <span className="h-px flex-1 border-t border-dashed border-brand/40" />
+    </li>
+  );
+}
+
+export interface LotListProps {
   docs: DocInfo[];
   plan: Plan;
   maxPages: number | null;
@@ -41,88 +61,78 @@ export function LotList({
   passwordFor?: (path: string) => string | undefined;
   /** Con el orden manual: subir (-1) o bajar (+1) un documento de un lote. */
   onMove?: (path: string, delta: -1 | 1) => void;
-}) {
-  const rows = buildRows(docs, plan);
+  /** Lotes que acaban de cambiar al recalcularse el plan: su chip destella 1 s (spec §4.5). */
+  flash?: ReadonlySet<number>;
+}
+
+/** Una fila cualquiera de la lista (encabezado de pendientes, chip de lote o documento), con su lugar si está virtualizada. */
+function ListRow({ row, index, slot, props, onJump }: { row: Row; index: number; slot?: Slot; props: LotListProps; onJump?: (e: KeyboardEvent<HTMLElement>) => boolean }) {
+  if (row.kind === "pendingHeader") return <PendingHeaderRow count={row.count} slot={slot} />;
+  if (row.kind === "cut") return <CutRow lot={row.lot} maxPages={props.maxPages} flashing={props.flash?.has(row.lot.n) ?? false} slot={slot} />;
+  const d = row.doc;
   return (
-    <ul data-row-list className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label="Documentos por lote">
-      {rows.map((r, i) => {
-        if (r.kind === "pendingHeader") {
-          return (
-            <li key="pendientes" className="flex items-center gap-2 bg-muted/50 px-4 py-2 text-xs font-medium text-warn">
-              <Lock className="size-3.5" aria-hidden />
-              <span>
-                Pendientes · {r.count} · quedan fuera de los lotes hasta que los resuelvas
-              </span>
-            </li>
-          );
-        }
-        if (r.kind === "cut") {
-          return (
-            <li key={`c${r.lot.n}`} className="flex items-center gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-brand tabular-nums">
-              <span className="h-px flex-1 border-t border-dashed border-brand/40" />
-              <span>
-                Lote {r.lot.n} · {r.lot.pages}
-                {maxPages ? `/${maxPages}` : ""} págs · ≈ {formatBytes(r.lot.estBytes)}
-                {r.lot.exceeds && " · excede el límite"}
-              </span>
-              <span className="h-px flex-1 border-t border-dashed border-brand/40" />
-            </li>
-          );
-        }
-        const d = r.doc;
-        // El ámbar es solo para lo protegido con contraseña; un documento dañado o vacío va en tinta neutra.
-        const protectedDoc = isProtected(d);
-        return (
-          <li
-            key={`${d.path}${i}`}
-            data-row
-            data-path={d.path}
-            tabIndex={0}
-            aria-keyshortcuts="Delete ArrowUp ArrowDown"
-            className="flex flex-wrap items-center gap-3 px-4 py-1 text-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset"
-            // Solo con la fila enfocada: dentro del campo de contraseña las teclas editan el texto.
-            onKeyDown={(e) =>
-              onRowKeyDown(e, {
-                remove: () => onRemove(d.path),
-                toggle: onToggle && (() => onToggle(d.path)),
-                open: onPreview && (() => onPreview(d.path, true)),
-                move: onMove && r.kind === "doc" ? (delta) => onMove(d.path, delta) : undefined,
-              })
-            }
-          >
-            {onToggle && (
-              <Checkbox
-                aria-label={`Seleccionar ${d.name}`}
-                checked={selected?.has(d.path) ?? false}
-                onCheckedChange={() => onToggle(d.path)}
-              />
-            )}
-            <PreviewTrigger doc={d} onPreview={onPreview}>
-              <DocThumb doc={d} variant="row" password={passwordFor?.(d.path)} />
-            </PreviewTrigger>
-            <span className="min-w-0 flex-1 truncate" title={d.path}>
-              {d.name}
-            </span>
-            {r.kind === "pending" ? (
-              <PendingStatus doc={d} />
-            ) : (
-              <>
-                <DocFlags doc={d} duplicate={duplicates?.has(d.path) ?? false} />
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {formatPages(d.pages ?? 0)} · {formatBytes(d.size)}
-                </span>
-              </>
-            )}
-            {onMove && r.kind === "doc" && <MoveButtons doc={d} onMove={onMove} />}
-            {onPreview && <DetailsButton doc={d} onPreview={onPreview} />}
-            {onReveal && <RevealButton doc={d} onReveal={onReveal} />}
-            <RemoveButton doc={d} onRemove={onRemove} />
-            {r.kind === "pending" && protectedDoc && onTryPassword && (
-              <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />
-            )}
-          </li>
-        );
+    <DocRow
+      key={`${d.path}${index}`}
+      doc={d}
+      pending={row.kind === "pending"}
+      duplicate={props.duplicates?.has(d.path) ?? false}
+      checked={props.selected?.has(d.path) ?? false}
+      password={props.passwordFor?.(d.path)}
+      slot={slot}
+      onRemove={props.onRemove}
+      onTryPassword={props.onTryPassword}
+      onToggle={props.onToggle}
+      onReveal={props.onReveal}
+      onPreview={props.onPreview}
+      onMove={props.onMove}
+      onJump={onJump}
+    />
+  );
+}
+
+/** Clave estable de una fila: su tipo y lo que la identifica. */
+const rowKey = (r: Row, i: number): string => (r.kind === "pendingHeader" ? "pendientes" : r.kind === "cut" ? `c${r.lot.n}` : `${r.doc.path}${i}`);
+
+type Virtual = ReturnType<typeof useVirtualRows>;
+
+/** Lista virtualizada: una caja de la altura total con solo las filas visibles, cada una en su sitio. */
+function VirtualUl({ rows, props, v, onJump }: { rows: Row[]; props: LotListProps; v: Virtual; onJump: (e: KeyboardEvent<HTMLElement>) => boolean }) {
+  const { listRef, virtualizer, margin } = v;
+  return (
+    <ul
+      ref={listRef}
+      data-row-list
+      data-virtual=""
+      aria-label="Documentos por lote"
+      style={{ height: virtualizer.getTotalSize(), position: "relative" }}
+      className="overflow-hidden rounded-xl border bg-card shadow-xs"
+    >
+      {virtualizer.getVirtualItems().map((item) => {
+        const slot: Slot = { index: item.index, top: item.start - margin, setSize: rows.length, measure: virtualizer.measureElement, last: item.index === rows.length - 1 };
+        return <ListRow key={rowKey(rows[item.index], item.index)} row={rows[item.index]} index={item.index} slot={slot} props={props} onJump={onJump} />;
       })}
+    </ul>
+  );
+}
+
+/**
+ * La lista de documentos por lote. Con muchas filas (más de `VIRTUALIZE_AFTER`) solo se pintan las visibles, dentro del
+ * `ScrollArea` que la contiene (spec §12.8); con pocas se pintan todas.
+ */
+export function LotList(props: LotListProps) {
+  const rows = buildRows(props.docs, props.plan);
+  const v = useVirtualRows(rows.length, estimateRow(rows));
+  // Las filas reciben siempre la misma función (para que `memo` las respete) que lee las últimas filas.
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const { virtualizer } = v;
+  const onJump = useCallback((e: KeyboardEvent<HTMLElement>) => jumpToEnd(e, rowsRef.current, virtualizer), [virtualizer]);
+  if (v.virtual) return <VirtualUl rows={rows} props={props} v={v} onJump={onJump} />;
+  return (
+    <ul ref={v.listRef} data-row-list className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label="Documentos por lote">
+      {rows.map((r, i) => (
+        <ListRow key={rowKey(r, i)} row={r} index={i} props={props} />
+      ))}
     </ul>
   );
 }

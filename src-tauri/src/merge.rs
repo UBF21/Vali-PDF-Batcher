@@ -160,6 +160,10 @@ pub(crate) fn changed_since_analysis(input: &MergeInput) -> Option<String> {
     let Ok(meta) = fs::metadata(&input.path) else {
         return Some(format!("«{name}» ya no está o no se puede leer."));
     };
+    // OneDrive pudo liberar el espacio del archivo después del análisis: leerlo lo descargaría, así que se excluye con aviso.
+    if crate::cloud::is_cloud_only(&input.path) {
+        return Some(format!("«{name}» está ahora solo en la nube (OneDrive). {}", crate::cloud::CLOUD_HINT));
+    }
     if input.size.is_some_and(|s| s != meta.len()) {
         return Some(format!("«{name}» cambió de tamaño desde el análisis. Vuelve a añadirlo."));
     }

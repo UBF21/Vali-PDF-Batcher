@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AnalyzeProgress, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
 
 export const api = {
-  expandPaths: (paths: string[]) => invoke<string[]>("expand_paths", { paths }),
+  /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
+  expandPaths: (paths: string[], recursive = true) => invoke<string[]>("expand_paths", { paths, recursive }),
   analyzePdfs: (paths: string[], passwords: Record<string, string>) =>
     invoke<DocInfo[]>("analyze_pdfs", { paths, passwords }),
   planLots: (docs: DocInfo[], config: PlanConfig, order: OrderKey, descending: boolean) =>
@@ -33,6 +35,22 @@ export const onAnalyzeProgress = (cb: (p: AnalyzeProgress) => void): Promise<Unl
   listen<AnalyzeProgress>("analyze-progress", (e) => cb(e.payload));
 export const onFinished = (cb: (f: Finished) => void): Promise<UnlistenFn> =>
   listen<Finished>("merge-finished", (e) => cb(e.payload));
+
+/**
+ * Avisa de que se pidió cerrar la ventana. Si `shouldBlock` devuelve true el cierre se detiene (para preguntar).
+ * Fuera de una ventana Tauri no hace nada. Devuelve la función que quita la escucha.
+ */
+export async function onCloseRequested(shouldBlock: () => boolean): Promise<UnlistenFn> {
+  try {
+    return await getCurrentWindow().onCloseRequested((e) => {
+      if (shouldBlock()) e.preventDefault();
+    });
+  } catch {
+    return () => undefined;
+  }
+}
+/** Cierra la ventana sin volver a pedir confirmación. */
+export const destroyWindow = (): Promise<void> => getCurrentWindow().destroy();
 
 export async function pickPdfs(): Promise<string[]> {
   const r = await open({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf"] }] });

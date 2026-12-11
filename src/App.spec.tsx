@@ -30,6 +30,8 @@ vi.mock("./api", () => ({
   pickPdfs: vi.fn(),
   pickFolder: vi.fn(),
   pickSavePath: vi.fn(),
+  onCloseRequested: vi.fn(async () => () => undefined),
+  destroyWindow: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 // El manejador de «soltar archivos» queda a mano para cargar documentos en las pruebas.
@@ -113,7 +115,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /Elegir carpeta/ }));
     await within(screen.getByRole("dialog")).findByText("C:/elegida");
     await user.click(screen.getByRole("button", { name: "Probar con un ejemplo" }));
-    await waitFor(() => expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/t/a.pdf"]));
+    await waitFor(() => expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/t/a.pdf"], true));
     const last = mocked.saveStore.mock.calls.at(-1)?.[1] as Settings;
     expect(last).toMatchObject({ onboarded: true, destination: "C:/elegida" });
   });

@@ -10,6 +10,8 @@ pub enum DocStatus {
     /// No se pudo abrir (en uso, sin permiso…): no es lo mismo que un PDF dañado.
     Unreadable,
     ZeroPages,
+    /// Archivo solo en la nube (OneDrive «solo en línea»): leerlo lo descargaría; no se abre ni se une (spec §13).
+    CloudOnly,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { destroyWindow, onCloseRequested } from "./api";
+import { CLOSE_WAIT_MS, useCloseGuard } from "./closeGuard";
+
+vi.mock("./api", () => ({ onCloseRequested: vi.fn(), destroyWindow: vi.fn() }));
+
+let request: () => boolean;
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers();
+  vi.mocked(onCloseRequested).mockImplementation(async (cb) => {
+    request = cb;
+    return () => undefined;
+  });
+  vi.mocked(destroyWindow).mockResolvedValue(undefined);
+});
+afterEach(() => vi.useRealTimers());
+
+async function mount(running: boolean) {
+  const cancel = vi.fn().mockResolvedValue(true);
+  const h = renderHook(({ r }) => useCloseGuard(r, cancel), { initialProps: { r: running } });
+  await act(async () => {});
+  return { ...h, cancel };
+}
+
+describe("useCloseGuard", () => {
+  it("sin unión en curso el cierre sigue su camino", async () => {
+    const { result } = await mount(false);
+    let blocked = true;
+    act(() => void (blocked = request()));
+    expect(blocked).toBe(false);
+    expect(result.current.asking).toBe(false);
+  });
+
+  it("durante una unión el cierre se detiene y se pregunta", async () => {
+    const { result } = await mount(true);
+    let blocked = false;
+    act(() => void (blocked = request()));
+    expect(blocked).toBe(true);
+    expect(result.current.asking).toBe(true);
+    expect(destroyWindow).not.toHaveBeenCalled();
+  });
+
+  it("«Seguir uniendo» cierra la pregunta y no cancela nada", async () => {
+    const { result, cancel } = await mount(true);
+    act(() => void request());
+    act(() => result.current.keepRunning());
+    expect(result.current.asking).toBe(false);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(destroyWindow).not.toHaveBeenCalled();
+  });
+
+  it("«Cancelar y cerrar» cancela, espera a que la unión pare y cierra", async () => {
+    const { result, rerender, cancel } = await mount(true);
+    act(() => void request());
+    await act(async () => void (await result.current.cancelAndClose()));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(destroyWindow).not.toHaveBeenCalled();
+    rerender({ r: false });
+    expect(destroyWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la unión no para a tiempo, cierra igualmente tras la espera máxima", async () => {
+    const { result } = await mount(true);
+    act(() => void request());
+    await act(async () => void (await result.current.cancelAndClose()));
+    act(() => void vi.advanceTimersByTime(CLOSE_WAIT_MS - 1));
+    expect(destroyWindow).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(2));
+    expect(destroyWindow).toHaveBeenCalledTimes(1);
+  });
+});

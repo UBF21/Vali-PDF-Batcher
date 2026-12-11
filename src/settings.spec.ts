@@ -235,3 +235,21 @@ describe("panel de reglas visible y su tamaño", () => {
     }
   });
 });
+
+describe("subcarpetas y notificación (lote F)", () => {
+  it("por defecto se incluyen las subcarpetas y se notifica al terminar", () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ includeSubfolders: true, notifyOnFinish: true });
+  });
+  it("ajustes guardados por una versión anterior reciben los valores por defecto", () => {
+    expect(sanitizeSettings({ maxPages: 20 } as Partial<Settings>)).toMatchObject({ includeSubfolders: true, notifyOnFinish: true });
+  });
+  it("solo un false guardado los apaga; cualquier otro valor los deja encendidos", () => {
+    expect(sanitizeSettings({ includeSubfolders: false, notifyOnFinish: false })).toMatchObject({ includeSubfolders: false, notifyOnFinish: false });
+    expect(sanitizeSettings({ includeSubfolders: "no" as never, notifyOnFinish: 0 as never })).toMatchObject({ includeSubfolders: true, notifyOnFinish: true });
+  });
+  it("no son reglas: no entran en el perfil", async () => {
+    const { rulesOf } = await import("./profiles");
+    expect(Object.keys(rulesOf(DEFAULT_SETTINGS))).not.toContain("includeSubfolders");
+    expect(Object.keys(rulesOf(DEFAULT_SETTINGS))).not.toContain("notifyOnFinish");
+  });
+});

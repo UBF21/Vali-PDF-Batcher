@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pickFolder } from "./api";
 import { CommandPalette } from "./CommandPalette";
+import { useCloseGuard } from "./closeGuard";
+import { notifyFinished } from "./notify";
+import type { Finished } from "./types";
+import type { RunInfo } from "./hooks";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { defaultDestination } from "./destination";
 import { useBatch } from "./hooks";
@@ -72,7 +76,19 @@ export default function App() {
   }, [ready]);
   const profiles = useProfiles();
   const history = useHistory();
-  const batch = useBatch(settings, useRunRecorder(profiles, history));
+  const record = useRunRecorder(profiles, history);
+  // Al terminar una unión: al historial y, con la ventana sin el foco, una notificación de Windows (spec §5.20).
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const onRunFinished = useCallback(
+    (f: Finished, run: RunInfo) => {
+      record(f, run);
+      void notifyFinished(f, { enabled: settingsRef.current.notifyOnFinish, focused: document.hasFocus(), leftOutCount: run.leftOut.length });
+    },
+    [record],
+  );
+  const batch = useBatch(settings, onRunFinished);
+  const closeGuard = useCloseGuard(batch.phase === "running", batch.cancel);
   const goToBatch = useCallback(() => setView("batch"), []);
   const apply = useApplyProfile({ settings, update, profiles, batch, goToBatch });
   const trySample = useSample({ destination: settings.destination, updateSettings: patch, batch, goToBatch });
@@ -117,6 +133,7 @@ export default function App() {
             batch={batch}
             settings={settings}
             onSettings={update}
+            onPatch={patch}
             profiles={profiles}
             panelProfiles={panelProfiles}
             rules={rules}
@@ -137,6 +154,15 @@ export default function App() {
         confirm="Aplicar perfil"
         destructive={false}
         onConfirm={apply.confirm}
+      />
+      <ConfirmDialog
+        open={closeGuard.asking}
+        onOpenChange={(open) => !open && closeGuard.keepRunning()}
+        title="¿Cerrar durante la unión?"
+        description="Hay una unión en curso. Si cierras ahora se cancela: los lotes ya sellados se conservan, el lote en curso se descarta y tus originales no se tocan."
+        keep="Seguir uniendo"
+        confirm="Cancelar y cerrar"
+        onConfirm={() => void closeGuard.cancelAndClose()}
       />
       <CommandPalette
         open={paletteOpen}

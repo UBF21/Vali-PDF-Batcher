@@ -53,3 +53,11 @@ describe("DocActions (piezas comunes de Lista y Miniaturas)", () => {
     expect(screen.getByText("Duplicado")).toBeTruthy();
   });
 });
+
+describe("PendingStatus: solo en la nube", () => {
+  it("dice «Solo en la nube», que no se unirá y cómo resolverlo", () => {
+    render(<PendingStatus doc={{ path: "C:/in/n.pdf", name: "n.pdf", size: 1, pages: null, status: "cloudOnly", modified: 0 }} />);
+    const el = screen.getByText(/Solo en la nube · no se unirá/);
+    expect(el.closest("span")?.getAttribute("title")).toMatch(/Mantener siempre en este dispositivo/);
+  });
+});

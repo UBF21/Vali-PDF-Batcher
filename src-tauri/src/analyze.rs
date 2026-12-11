@@ -17,6 +17,10 @@ pub fn inspect_one(reader: &dyn PdfReader, path: &str, password: Option<&str>) -
         .and_then(|m| m.created().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs() as i64);
+    // Un archivo solo en la nube no se abre: PDFium lo descargaría entero (spec §13).
+    if crate::cloud::is_cloud_only(p) {
+        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::CloudOnly, modified, created, read_only: false };
+    }
     let (status, pages) = match reader.inspect(p, password) {
         Ok(i) if i.pages == 0 => (DocStatus::ZeroPages, Some(0)),
         Ok(i) => (DocStatus::Ok, Some(i.pages)),
@@ -96,6 +100,31 @@ mod tests {
         // El doble devuelve Io para nombres desconocidos (archivo en uso, sin permiso…).
         let d = inspect_one(&Fake, &file(t.path(), "bloqueado.pdf"), None);
         assert_eq!((d.status, d.pages), (DocStatus::Unreadable, None));
+    }
+
+    /// Lector que falla si se le pide abrir algo: un archivo solo en la nube no debe leerse (se descargaría).
+    struct NeverOpens;
+    impl PdfReader for NeverOpens {
+        fn inspect(&self, _: &Path, _: Option<&str>) -> Result<Inspected, EngineError> {
+            panic!("no debe abrirse un archivo solo en la nube");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_offline_placeholder_is_reported_as_cloud_only_without_opening_it() {
+        let t = tempfile::tempdir().unwrap();
+        let p = file(t.path(), "nube.pdf");
+        let marked = std::process::Command::new("attrib").args(["+O", &p]).status().is_ok_and(|s| s.success());
+        assert!(marked, "attrib +O no pudo marcar el archivo como sin conexión");
+        let d = inspect_one(&NeverOpens, &p, None);
+        assert_eq!((d.status, d.pages), (DocStatus::CloudOnly, None));
+        assert_eq!(d.name, "nube.pdf");
+        // Escanear la carpeta lo incluye (por su extensión) sin leerlo.
+        assert_eq!(crate::scan::expand_paths(&[t.path().to_string_lossy().into_owned()]), vec![p.clone()]);
+        // Si se cuela en un lote, se excluye con aviso en vez de descargarlo.
+        let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None };
+        assert!(crate::merge::changed_since_analysis(&input).is_some_and(|m| m.contains("nube")));
     }
 
     #[test]

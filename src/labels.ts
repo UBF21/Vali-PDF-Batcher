@@ -16,6 +16,7 @@ const LEFT_OUT: Record<DocStatus, string> = {
   corrupt: "Dañado",
   unreadable: "No se pudo abrir",
   zeroPages: "Sin páginas",
+  cloudOnly: "Solo en la nube",
 };
 /** Motivo por el que un pendiente quedó fuera de la unión. */
 export const leftOutReason = (s: DocStatus): string => LEFT_OUT[s];

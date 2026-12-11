@@ -1,4 +1,5 @@
 pub mod analyze;
+pub mod cloud;
 pub mod dupes;
 pub mod engine;
 pub mod indexsheet;
@@ -12,6 +13,7 @@ pub mod report;
 pub mod sample;
 pub mod thumbs;
 pub mod scan;
+pub mod throttle;
 
 use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader, Secret};
 use merge::{LotResult, MergeRequest};
@@ -81,8 +83,9 @@ fn save_store(app: AppHandle, name: String, data: Value) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn expand_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || scan::expand_paths(&paths))
+async fn expand_paths(paths: Vec<String>, recursive: Option<bool>) -> Result<Vec<String>, String> {
+    // Sin indicarlo, las carpetas se recorren con sus subcarpetas (spec §5.1).
+    tauri::async_runtime::spawn_blocking(move || scan::expand_paths_opts(&paths, recursive.unwrap_or(true)))
         .await
         .map_err(|e| e.to_string())
 }
@@ -102,7 +105,12 @@ async fn analyze_pdfs(
 ) -> Result<Vec<DocInfo>, String> {
     let reader = engines.get()?.reader;
     tauri::async_runtime::spawn_blocking(move || {
+        // Como mucho 30 eventos por segundo (spec §12.5); el último siempre sale.
+        let mut gate = throttle::AnalyzeGate::new();
         analyze::inspect_all(reader.as_ref(), &paths, &passwords, &mut |done, total| {
+            if !gate.allow(std::time::Instant::now(), done, total) {
+                return;
+            }
             if let Err(e) = app.emit("analyze-progress", AnalyzeProgress { done, total }) {
                 eprintln!("no se pudo emitir el progreso del análisis: {e}");
             }
@@ -148,6 +156,9 @@ async fn thumbnail(
     width: u32,
     password: Option<Secret>,
 ) -> Result<tauri::ipc::Response, String> {
+    if cloud::is_cloud_only(Path::new(&path)) {
+        return Err(cloud::CLOUD_HINT.into());
+    }
     let reader = engines.get()?.reader;
     let cache = Arc::clone(&cache);
     let png = tauri::async_runtime::spawn_blocking(move || {
@@ -162,6 +173,9 @@ async fn thumbnail(
 /// Metadatos del panel de detalle de un documento (spec §5.15).
 #[tauri::command]
 async fn document_details(engines: State<'_, Engines>, path: String, password: Option<Secret>) -> Result<thumbs::DocumentDetails, String> {
+    if cloud::is_cloud_only(Path::new(&path)) {
+        return Err(cloud::CLOUD_HINT.into());
+    }
     let reader = engines.get()?.reader;
     tauri::async_runtime::spawn_blocking(move || thumbs::document_details(reader.as_ref(), Path::new(&path), password.as_ref().map(Secret::expose)))
         .await
@@ -344,7 +358,12 @@ fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, re
     let (cancel, pause, running) = (state.cancel.clone(), state.pause.clone(), state.running.clone());
     std::thread::spawn(move || {
         // `cancelled` se lee dentro de run_guarded, antes de liberar `running`.
+        let mut gate = throttle::MergeGate::new();
         let finished = run_guarded(&request, merger.as_ref(), &cancel, &pause, &mut |p| {
+            // Como mucho 30 eventos por segundo (spec §12.5); el cambio de lote y el final siempre salen.
+            if !gate.allow(std::time::Instant::now(), &p) {
+                return;
+            }
             if let Err(e) = app.emit("merge-progress", p) {
                 eprintln!("no se pudo emitir progreso: {e}");
             }
@@ -449,6 +468,7 @@ fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(Runner::default())
         .setup(|app| {
             // Contraseñas en claro de una ejecución anterior que murió a mitad de una unión.

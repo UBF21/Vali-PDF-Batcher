@@ -16,6 +16,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "docs", label: "Ayuda" },
   { id: "profiles", label: "Perfiles" },
   { id: "history", label: "Historial" },
+  { id: "settings", label: "Ajustes" },
 ];
 const THEMES: { mode: ThemeMode; label: string }[] = [
   { mode: "light", label: "Claro" },

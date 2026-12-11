@@ -22,6 +22,8 @@ export interface LotGridProps {
   passwordFor?: (path: string) => string | undefined;
   /** Con el orden manual: subir (-1) o bajar (+1) un documento de un lote. */
   onMove?: (path: string, delta: -1 | 1) => void;
+  /** Lotes que acaban de cambiar al recalcularse el plan: su encabezado destella 1 s (spec §4.5). */
+  flash?: ReadonlySet<number>;
 }
 
 type Header = { kind: "pending"; count: number } | { kind: "lot"; lot: Lot };
@@ -172,7 +174,7 @@ function Card({ item, props }: { item: Item; props: LotGridProps }) {
   );
 }
 
-function SectionHeader({ header, maxPages }: { header: Header; maxPages: number | null }) {
+function SectionHeader({ header, maxPages, flashing }: { header: Header; maxPages: number | null; flashing: boolean }) {
   if (header.kind === "pending") {
     return (
       <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-4 py-2 text-xs font-medium text-warn">
@@ -183,7 +185,11 @@ function SectionHeader({ header, maxPages }: { header: Header; maxPages: number 
   }
   const { lot } = header;
   return (
-    <div className="flex items-center gap-3 px-4 py-1 text-xs font-medium text-brand tabular-nums">
+    <div
+      data-lot-cut={lot.n}
+      data-flash={flashing ? "" : undefined}
+      className={`flex items-center gap-3 rounded-lg px-4 py-1 text-xs font-medium text-brand tabular-nums ${flashing ? "animate-lot-flash motion-reduce:animate-none" : ""}`}
+    >
       <span className="h-px flex-1 border-t border-dashed border-brand/40" />
       <span>
         Lote {lot.n} · {lot.pages}
@@ -207,7 +213,7 @@ export function LotGrid(props: LotGridProps) {
         const label = s.header.kind === "pending" ? "Pendientes" : `Lote ${s.header.lot.n}`;
         return (
           <section key={label} className="flex flex-col gap-3">
-            <SectionHeader header={s.header} maxPages={props.maxPages} />
+            <SectionHeader header={s.header} maxPages={props.maxPages} flashing={s.header.kind === "lot" && (props.flash?.has(s.header.lot.n) ?? false)} />
             <ul
               aria-label={label}
               className="grid grid-cols-[repeat(auto-fill,minmax(168px,200px))] gap-x-4 gap-y-6 px-2 pb-2"

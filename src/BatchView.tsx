@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { Info } from "lucide-react";
+import { FileDown, Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, pickPdfs } from "./api";
 import { describeError } from "./errors";
@@ -27,6 +27,8 @@ import { sanitizePanelSize } from "./settings";
 import { lotsLabel, pendingLabel, selectedLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
 import { usePastedPaths } from "./paste";
+import { useLotFlash } from "./flash";
+import { exportPlan } from "./planCsv";
 import type { Settings } from "./types";
 
 /** Archivos o carpetas soltados sobre la ventana (requiere ventana Tauri). */
@@ -116,6 +118,21 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
   // Documentos que irán a algún lote y tienen restricciones de permisos.
   const readOnlyCount = plan ? plan.lots.reduce((n, l) => n + l.docs.filter((i) => docs[i]?.readOnly).length, 0) : 0;
   const dupCount = batch.duplicates.size;
+  // Archivos solo en la nube (OneDrive): no se leen ni se unen; se avisa antes de unir (spec §13).
+  const cloudCount = docs.filter((d) => d.status === "cloudOnly").length;
+  const flash = useLotFlash(docs, plan);
+  const [planNote, setPlanNote] = useState<string | null>(null);
+  const savePlan = async () => {
+    if (!plan) return;
+    setListError(null);
+    setPlanNote(null);
+    try {
+      const path = await exportPlan(docs, plan);
+      if (path) setPlanNote(`Plan guardado en ${path}`);
+    } catch (e) {
+      setListError(`No se pudo guardar el plan: ${describeError(e)}`);
+    }
+  };
   const hasLockedPending = docs.some((d) => d.status === "needsPassword" || d.status === "wrongPassword");
 
   // Selección de filas: solo cuentan las rutas que siguen en la lista.
@@ -172,6 +189,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
     onPreview: openPreview,
     passwordFor,
     onMove: settings.order === "manual" ? batch.movePath : undefined,
+    flash,
   };
 
   const start = () => {
@@ -299,6 +317,14 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                           : `${readOnlyCount} documentos con restricciones de permisos se unirán igualmente`}
                       </p>
                     )}
+                    {cloudCount > 0 && (
+                      <p role="status" data-testid="cloud-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
+                        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        {cloudCount === 1
+                          ? "1 documento está solo en la nube (OneDrive) y no se unirá: descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
+                          : `${cloudCount} documentos están solo en la nube (OneDrive) y no se unirán: descárgalos con «Mantener siempre en este dispositivo» y vuelve a añadirlos.`}
+                      </p>
+                    )}
                     {batch.hasEncryptedSource && (
                       <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
                         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -342,6 +368,10 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                             Quitar seleccionados
                           </Button>
                         )}
+                        <Button type="button" variant="outline" onClick={() => void savePlan()}>
+                          <FileDown aria-hidden />
+                          Exportar plan
+                        </Button>
                         {!batch.analysisFailed && (
                           <Button type="button" variant="outline" onClick={batch.clear}>
                             Quitar todo
@@ -349,6 +379,12 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                         )}
                       </div>
                     </div>
+                    {planNote && (
+                      <p role="status" data-testid="plan-note" className="flex items-start gap-2 text-sm text-muted-foreground">
+                        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        <span className="break-all">{planNote}</span>
+                      </p>
+                    )}
                     {listError && (
                       <p role="alert" className="flex items-start gap-2 text-sm text-muted-foreground">
                         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
+import { api, onAnalyzeProgress, onFinished, onProgress, pickSavePath } from "./api";
 import { BatchView } from "./BatchView";
 import { useBatch } from "./hooks";
 import { resetThumbService } from "./thumbs";
@@ -631,5 +631,63 @@ describe("BatchView: vistas Lista y Miniaturas (spec §5.15)", () => {
     await userEvent.type(screen.getByLabelText("Contraseña de c.pdf"), "clave-x");
     await userEvent.click(screen.getByRole("button", { name: "Probar c.pdf" }));
     await waitFor(() => expect(mocked.thumbnail).toHaveBeenCalledWith("C:/in/c.pdf", 240, "clave-x"));
+  });
+});
+
+describe("BatchView: plan exportable y archivos solo en la nube (lote F)", () => {
+  it("«Exportar plan» guarda el CSV del plan con el diálogo de guardar y avisa dónde", async () => {
+    vi.mocked(pickSavePath).mockResolvedValue("C:/out/Plan.csv");
+    mocked.exportText.mockResolvedValue(undefined);
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Exportar plan" }));
+    await waitFor(() => expect(mocked.exportText).toHaveBeenCalled());
+    const [path, csv] = mocked.exportText.mock.calls[0];
+    expect(path).toBe("C:/out/Plan.csv");
+    expect(csv).toContain('"a.pdf"');
+    expect(csv).toContain('"b.pdf"');
+    expect(csv).toContain("Listo para unir");
+    expect((await screen.findByTestId("plan-note")).textContent).toContain("C:/out/Plan.csv");
+  });
+
+  it("si se cancela el diálogo no se escribe nada ni se avisa", async () => {
+    vi.mocked(pickSavePath).mockResolvedValue(null);
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Exportar plan" }));
+    await waitFor(() => expect(pickSavePath).toHaveBeenCalled());
+    expect(mocked.exportText).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("plan-note")).toBeNull();
+  });
+
+  it("un fallo al escribir el plan se muestra", async () => {
+    vi.mocked(pickSavePath).mockResolvedValue("C:/out/Plan.csv");
+    mocked.exportText.mockRejectedValue(new Error("Error: sin permiso"));
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Exportar plan" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("No se pudo guardar el plan");
+  });
+
+  it("un documento solo en la nube se avisa antes de unir y queda como pendiente", async () => {
+    mocked.analyzePdfs.mockImplementation(async (paths) =>
+      paths.map((p) => ({ ...doc(p.split("/").pop()!), ...(p.endsWith("nube.pdf") ? { status: "cloudOnly" as const, pages: null } : {}) })),
+    );
+    mocked.planLots.mockImplementation(async (docs) => {
+      const ok = docs.map((d, i) => (d.status === "ok" ? i : -1)).filter((i) => i >= 0);
+      return {
+        docs,
+        plan: {
+          lots: [{ n: 1, docs: ok, pages: ok.length * 10, estBytes: 100, exceeds: false }],
+          pending: docs.map((d, i) => (d.status === "ok" ? -1 : i)).filter((i) => i >= 0),
+          stats: { lots: 1, pages: ok.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+        },
+      };
+    });
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/nube.pdf");
+    const note = await screen.findByTestId("cloud-notice");
+    expect(note.textContent).toContain("1 documento está solo en la nube (OneDrive) y no se unirá");
+    expect(screen.getByText(/Solo en la nube · no se unirá/)).toBeTruthy();
   });
 });

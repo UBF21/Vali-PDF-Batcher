@@ -1,4 +1,4 @@
-export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages";
+export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages" | "cloudOnly";
 export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages" | "manual";
 export type Layout = "flat" | "subfolder";
 export type Conflict = "rename" | "skip" | "overwrite";
@@ -198,6 +198,10 @@ export interface Settings {
   onboarded: boolean;
   /** Tema de la interfaz: el del sistema, claro u oscuro. */
   theme: ThemeMode;
+  /** Al cargar una carpeta, incluir también sus subcarpetas (spec §5.1). Preferencia de la app: no entra en los perfiles. */
+  includeSubfolders: boolean;
+  /** Avisar con una notificación de Windows al terminar una unión si la ventana no tiene el foco (spec §5.20). */
+  notifyOnFinish: boolean;
   /** Secciones del panel de reglas que están abiertas (preferencia de la interfaz, no una regla: no entra en los perfiles). */
   rulesOpen: RuleSection[];
   /** ¿El panel de reglas (derecha, o abajo en ventana angosta) está visible? Se abre y cierra con el botón «Reglas» de la barra de destino. */
@@ -226,6 +230,8 @@ export const DEFAULT_SETTINGS: Settings = {
   view: "list",
   onboarded: false,
   theme: "system",
+  includeSubfolders: true,
+  notifyOnFinish: true,
   rulesOpen: ["limits"],
   rulesPanelOpen: true,
   rulesPanelSize: 28,

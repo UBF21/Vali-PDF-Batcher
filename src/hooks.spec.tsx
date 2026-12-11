@@ -78,7 +78,7 @@ async function loaded(paths = ["C:/in/a.pdf"]) {
 describe("useBatch: analizar", () => {
   it("al soltar rutas las expande, las analiza y calcula el plan", async () => {
     const h = await loaded(["C:/in/a.pdf", "C:/in/nota.txt"]);
-    expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/in/a.pdf", "C:/in/nota.txt"]);
+    expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/in/a.pdf", "C:/in/nota.txt"], true);
     expect(mocked.analyzePdfs).toHaveBeenCalledWith(["C:/in/a.pdf"], {});
     expect(h.result.current.paths).toEqual(["C:/in/a.pdf"]);
     expect(h.result.current.plan?.lots).toHaveLength(1);
@@ -88,6 +88,11 @@ describe("useBatch: analizar", () => {
     await act(() => h.result.current.addPaths(["C:/in/nota.txt"]));
     expect(h.result.current.error).toMatch(/No se encontraron archivos PDF/);
     expect(mocked.analyzePdfs).not.toHaveBeenCalled();
+  });
+  it("con «Incluir subcarpetas» apagado se lo pide así al backend", async () => {
+    const h = setup({ ...settings, includeSubfolders: false });
+    await act(() => h.result.current.addPaths(["C:/in"]));
+    expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/in"], false);
   });
   it("un error de expandPaths se muestra en español y sin prefijo", async () => {
     mocked.expandPaths.mockRejectedValue(new Error("Error: invalid value: integer `-1`, expected u32"));

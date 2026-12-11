@@ -28,7 +28,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 4.3 ejemplos P=50 | `plan.rs` | U `spec_example_sequence` | Cumplido | |
 | 4.4 estadísticas | `plan.rs`, métricas | U; E `layout` | Cumplido | |
 | 4.5 recalculado al instante | `hooks.ts` | U; E `lista` | Cumplido | |
-| 4.5 destello de 1 s en los lotes afectados | no existe | n/a | No cumplido | Detalle visual no hecho |
+| 4.5 destello de 1 s en los lotes afectados | `flash.ts` (`useLotFlash`), `LotList`/`LotGrid`, `index.css` (`lot-flash`) | U `flash.spec`, `LotListVirtual.spec`; E `plan-destello` (1 s medido, solo lotes cambiados, no al cargar, sin animación con reducir movimiento, también en Miniaturas) | Cumplido | lote F |
 
 ## §5. Funcionalidades
 
@@ -36,7 +36,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 |---|---|---|---|---|
 | 5.1 arrastrar y soltar, botón Añadir | `useDropTarget`, `api.ts` | U; E `lista`, `dialogos` (diálogo simulado) | Cumplido | Diálogo nativo real: NV |
 | 5.1 pegar rutas (Ctrl+V) | `paste.ts` | U `paste.spec`; E `ventana-teclado` | Cumplido | lote E |
-| 5.1 carpetas recursivas con opción «incluir subcarpetas» | `expand_paths` | U Rust | Parcial | Siempre recursivo; no hay interruptor |
+| 5.1 carpetas recursivas con opción «incluir subcarpetas» | `scan::expand_paths_opts`, ajuste `includeSubfolders`, pantalla Ajustes | U Rust (2), `settings.spec`, `hooks.spec`; E `ajustes` | Cumplido | lote F; encendido por defecto; un archivo suelto de una subcarpeta siempre entra |
 | 5.1 firma `%PDF-` | `expand_paths` | U Rust | Cumplido | |
 | 5.1 duplicados por ruta ignorados | `hooks.ts` | U | Cumplido | |
 | 5.1 quitar, quitar seleccionados, limpiar, abrir ubicación, ampliar | `LotList`, `DocActions` | U; E `lista`, `miniaturas` | Cumplido | Explorador real: NV |
@@ -70,14 +70,14 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 5.18 encadenar con el descompresor, argumentos de línea de comandos | no | n/a | No cumplido | diferido por spec (v1.1) |
 | 5.19 carpeta vigilada | no | n/a | No cumplido | diferido por spec (v2) |
 | 5.20 plan visible sin ejecutar | plan en vivo | E `layout` | Cumplido | |
-| 5.20 exportar el plan como CSV | no | n/a | No cumplido | No se hizo; el reporte CSV tras unir sí existe |
+| 5.20 exportar el plan como CSV | `planCsv.ts`, botón «Exportar plan» en `BatchView` (diálogo de guardar existente + `export_text`) | U `planCsv.spec`, `BatchView.spec` (3); E `plan-destello` (páginas y pesos reales contra qpdf, pendientes, cancelar, error) | Cumplido | lote F |
 | 5.20 pausar, reanudar, cancelar | `RunPanel`, `merge.rs` | U; E `cancelar-pausar` (150-152) | Parcial | La pausa actúa entre lotes, no entre documentos |
 | 5.20 reintentar solo fallidos | «Reintentar pendientes» | U BatchView | Parcial | Reintenta pendientes; el reintento de lotes fallidos no se verificó |
 | 5.20 atajos de teclado | `shortcuts`, `rowKeys.ts`, `paste.ts` | U; E `ventana-teclado` (180-187) | Cumplido | |
 | 5.20 paleta de comandos | `CommandPalette.tsx`, `paletteCommands.ts` | U (4+3+1); E `ventana-teclado` (192) | Cumplido | lote E |
 | 5.20 interfaz en español, preparada para i18n | `labels.ts` | U | Parcial | Español sí; no hay capa de i18n |
 | 5.20 modo claro/oscuro/sistema | `theme.ts`, `ThemeToggle.tsx` | U; E `tema-movimiento` (170-179) | Cumplido | lote E; contraste AA medido en cada vista |
-| 5.20 notificación de Windows | no | n/a | No cumplido | Sin plugin de notificaciones |
+| 5.20 notificación de Windows | `tauri-plugin-notification`, `notify.ts`, ajuste `notifyOnFinish` | U `notify.spec`; E `ajustes` (módulo sustituido por un registro, foco forzado) | Parcial | lote F: la decisión (solo sin foco, desactivable) está probada; el aviso real de Windows es NV (guía manual 7.5) |
 
 ## §6. Contraseñas
 
@@ -94,13 +94,13 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | Requisito | Dónde | Prueba | Estado | Evidencia |
 |---|---|---|---|---|
 | 7.1 barra lateral: Nuevo lote, Historial, Perfiles | `Sidebar.tsx` | E | Cumplido | |
-| 7.1 «Ajustes» como pantalla | no existe | n/a | No cumplido | Los ajustes viven en el panel de reglas y el tema en la barra lateral |
+| 7.1 «Ajustes» como pantalla | `SettingsView.tsx`, entrada «Ajustes» (Ctrl+5) en `Sidebar`, `navigation.ts`, paleta | U `SettingsView.spec`, `Sidebar.spec`, `navigation.spec`; E `ajustes` | Cumplido | lote F: tema, subcarpetas, notificación, límite del historial y bienvenida; cada control usa el mismo dato que su atajo (menú lateral, Historial) y las reglas de la unión siguen solo en «Reglas» |
 | 7.1 pasos, métricas, gráfica, cuerpo, barras de destino y acción | `BatchView` | E `layout` (42) | Cumplido | |
 | 7.2 estados de pantalla | `BatchView`, `RunPanel`, `ResultBanner` | E `jornada-real` | Cumplido | |
 | 7.3 lista con chips de corte | `LotList.tsx` | U; E `lista` | Cumplido | |
 | 7.3 menú contextual por fila | no, solo botones | n/a | Parcial | Sin clic derecho |
 | 7.4 cuadrícula por lote | `LotGrid.tsx` | U; E `miniaturas` | Cumplido | |
-| 7.4 virtualización con muchos documentos | miniaturas diferidas; filas no virtualizadas | E (102, 135) | Parcial | |
+| 7.4 virtualización con muchos documentos | filas de la vista Lista virtualizadas (`virtualRows.ts`, `DocRow.tsx`); miniaturas diferidas | U `LotListVirtual.spec`, `DocRow.spec`, `virtualJump.spec`; E `virtualizacion` (500 documentos), (102, 135) | Parcial | lote F: la lista se virtualiza; la vista Miniaturas (rejilla) NO se virtualiza, solo difiere las miniaturas |
 | 7.5 panel de reglas | `RulesPanel` | U | Parcial | Faltan las opciones avanzadas de v1.1 y v2 |
 | 7.6 ejecución: fases, documento, Pausar, Cancelar | `RunPanel` | U; E `cancelar-pausar` | Parcial | Más simple que la animación aprobada |
 | 7.7 resultado y acciones | `ResultBanner` | U; E `jornada-real` (71) | Cumplido | |
@@ -137,11 +137,11 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 12.3 motor PDF con contención de fallos | `engine/` | U; `engine_*.rs` | Cumplido | |
 | 12.4 comandos IPC | `lib.rs` | U Rust | Cumplido | |
 | 12.5 eventos de progreso | `lib.rs`, `hooks.ts` | U | Cumplido | |
-| 12.5 limitar eventos a 30/s | no | n/a | No cumplido | |
+| 12.5 limitar eventos a 30/s | `throttle.rs` (`Throttle`, `MergeGate`, `AnalyzeGate`), `lib.rs` | U Rust (7); E `virtualizacion` (análisis de 500 documentos: 33 eventos, máximo 30/s, el último siempre llega) | Cumplido | lote F; el cambio de lote y el 100 % nunca se descartan |
 | 12.6 miniaturas y caché | `thumbs.rs` | U; E | Cumplido | |
 | 12.7 persistencia JSON atómica | `settings`, `profiles`, `history` | U | Cumplido | |
 | 12.8 plan de 1000 documentos, 100 archivos en menos de 5 s | `plan.rs`, `e2e_real.rs` | los G4 son `ignored` | Parcial | G4 de 100 y 500 documentos no ejecutados en este lote |
-| 12.8 60 fps con 500 filas virtualizadas | no | n/a | No cumplido | |
+| 12.8 60 fps con 500 filas virtualizadas | `LotList` virtualizada, filas `memo` | E `virtualizacion`: a 3000 px/s en el build de desarrollo ≈ 54 fps (media 18,5 ms, p95 33 ms); el umbral del e2e es 40 fps | Parcial | lote F: los 60 fps no están demostrados; React en modo desarrollo cuesta ~2-3 veces más; falta medir con la app instalada (guía manual 7.7) |
 | 12.8 memoria pico menor de 1 GB con PDFs de 100 MB | n/a | n/a | NV | Requiere corpus grande y medición manual |
 
 ## §13. Errores y casos límite
@@ -157,9 +157,9 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | Origen cambia o desaparece | `merge.rs seal_one`, `lib.rs check_request` | U (4 nuevos); `e2e_real`; E `errores` | Cumplido | lote E: se excluye con aviso y el resto del lote se une |
 | Conflicto de nombre | §5.4 | `e2e_real` | Cumplido | |
 | Documento enorme | `merge.rs` | `e2e_real` (miles de páginas) | Parcial | Se une; no hay aviso de tiempo |
-| Cierre de la app durante la ejecución | n/a | n/a | No cumplido | Sin confirmación al cerrar |
+| Cierre de la app durante la ejecución | `closeGuard.ts`, `ConfirmDialog` en `App` | U `closeGuard.spec`; E `cierre-union` (cerrar con el comando real de la ventana, «Seguir uniendo», «Cancelar y cerrar»: se conservan los lotes sellados, sin `.part`, originales intactos, la app termina) | Cumplido | lote F; la X de la barra de título real: NV (guía manual 7.5) |
 | Rutas de red o unidades desconectadas | `check_request` | E `errores` | Cumplido | |
-| OneDrive «solo en la nube» | n/a | n/a | No cumplido | |
+| OneDrive «solo en la nube» | `cloud.rs`, estado `cloudOnly`, `analyze.rs`, `merge.rs`, aviso en `BatchView` | U Rust (5); U `BatchView.spec`, `DocActions.spec`; E `nube` (atributo «sin conexión» real sobre facturas reales: aviso, pendiente, no se une, no se pide miniatura, también si pasa a la nube tras analizar) | Parcial | lote F: detecta OFFLINE, RECALL_ON_OPEN y RECALL_ON_DATA_ACCESS sin leer el archivo; la descarga real desde OneDrive es NV (guía manual 7.6) |
 | Plan vacío | `canStart` | U; E | Cumplido | |
 
 ## §14. Seguridad y privacidad
@@ -219,10 +219,14 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 
 Orden manual, paleta Ctrl+K, chips de límites, destino «Unidos», pegar rutas, teclado de filas, selector de tema, exclusión de documentos desaparecidos o cambiados, error de inicio persistente, clasificación de errores de escritura, acciones de tarjeta fuera de la miniatura y ayuda actualizada.
 
+## Lote F (cierre de lo viable)
+
+Destello de lotes (§4.5), exportar el plan como CSV (§5.20), notificación de Windows (§5.20, con la salvedad de arriba), pantalla Ajustes (§7.1), límite de 30 eventos de progreso por segundo (§12.5), lista virtualizada (§12.8, 60 fps sin demostrar), confirmación de cierre durante una unión (§13), aviso y exclusión de archivos solo en la nube (§13) e interruptor «Incluir subcarpetas» (§5.1). Un archivo solo en la nube es un nuevo estado de documento (`cloudOnly`): va a pendientes, sale en `Pendientes_…csv` y en el historial.
+
 ## Viable pero no implementado
 
-Confirmación al cerrar, notificación de Windows, CSV del plan, detección de OneDrive, virtualización de filas, limitador de eventos, re-corte por peso, destello de lotes, «incluir subcarpetas», menú contextual y pantalla de Ajustes: cambios de diseño o de plugins de Tauri que no cabían con pruebas serias en este lote. Arrastrar filas choca con `dragDropEnabled`; se cubre con Subir/Bajar y teclado.
+Re-corte por peso real (diferido por spec, M3), menú contextual por fila, virtualización de la vista Miniaturas (rejilla), acciones en bloque sobre duplicados y la capa de i18n. Arrastrar filas choca con `dragDropEnabled`; se cubre con Subir/Bajar y teclado.
 
 ## No verificable aquí
 
-Bitdefender, diálogos nativos reales, Explorador real, instalador NSIS firmado, lector de pantalla y memoria con PDFs de 100 MB: pasos en `docs/verificacion-manual-m1.md`, sección 7.
+Bitdefender, diálogos nativos reales, Explorador real, instalador NSIS firmado, lector de pantalla, memoria con PDFs de 100 MB, la notificación real de Windows, la X de la barra de título, la descarga real desde OneDrive y los 60 fps con la app instalada: pasos en `docs/verificacion-manual-m1.md`, secciones 7.1 a 7.7.

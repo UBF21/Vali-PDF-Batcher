@@ -12,6 +12,7 @@ export const PENDING_LABEL: Record<string, string> = {
   corrupt: "Dañado",
   unreadable: "No se pudo abrir",
   zeroPages: "0 páginas",
+  cloudOnly: "Solo en la nube",
 };
 
 /** ¿Protegido con contraseña? El ámbar es solo para esto; un documento dañado o vacío va en tinta neutra. */
@@ -108,7 +109,10 @@ export function PreviewTrigger({
 export function PendingStatus({ doc }: { doc: DocInfo }) {
   const locked = isProtected(doc);
   return (
-    <span className={`flex items-center gap-1 text-xs ${locked ? "text-warn" : "text-muted-foreground"}`}>
+    <span
+      className={`flex items-center gap-1 text-xs ${locked ? "text-warn" : "text-muted-foreground"}`}
+      title={doc.status === "cloudOnly" ? "Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo" : undefined}
+    >
       {locked ? <TriangleAlert className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
       {PENDING_LABEL[doc.status] ?? "Pendiente"} · no se unirá
     </span>

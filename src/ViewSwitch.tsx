@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { BatchView } from "./BatchView";
 import { DocsView } from "./DocsView";
 import { HistoryView } from "./HistoryView";
+import { SettingsView } from "./SettingsView";
 import type { Batch } from "./hooks";
 import type { ProfileRules } from "./profiles";
 import { ProfilesView } from "./ProfilesView";
@@ -16,6 +17,7 @@ interface Props {
   batch: Batch;
   settings: Settings;
   onSettings: (s: Settings) => void;
+  onPatch: (patch: Partial<Settings>) => void;
   profiles: Profiles;
   panelProfiles: PanelProfiles;
   rules: ProfileRules;
@@ -33,6 +35,8 @@ export function ViewSwitch(p: Props) {
       return <BatchView batch={p.batch} settings={p.settings} onSettings={p.onSettings} menuButton={p.menu} profiles={p.panelProfiles} />;
     case "docs":
       return <DocsView leading={p.menu} onShowWelcome={p.onShowWelcome} onTrySample={p.onTrySample} />;
+    case "settings":
+      return <SettingsView settings={p.settings} onPatch={p.onPatch} history={p.history} onShowWelcome={p.onShowWelcome} leading={p.menu} />;
     case "profiles":
       return <ProfilesView profiles={p.profiles} current={p.rules} running={p.batch.phase === "running"} onApply={p.onApplyProfile} leading={p.menu} />;
     case "history":

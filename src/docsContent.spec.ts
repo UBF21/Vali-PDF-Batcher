@@ -179,7 +179,7 @@ describe("temas de perfiles e historial (lote D)", () => {
     expect(keys).toContainEqual(["Ctrl + 3", "Ir a Perfiles"]);
     expect(keys).toContainEqual(["Ctrl + 4", "Ir a Historial"]);
     const nav = readFileSync(new URL("./navigation.ts", import.meta.url), "utf8");
-    expect(nav).toContain('["batch", "docs", "profiles", "history"]');
+    expect(nav).toContain('["batch", "docs", "profiles", "history", "settings"]');
   });
 
   it("perfiles: qué guardan, qué no, el predeterminado, crear, aplicar con confirmación, activo/modificado y dónde viven", () => {

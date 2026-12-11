@@ -12,7 +12,7 @@ const MAX_LIMIT = 5000;
 export type Outcome = "ok" | "warnings" | "failed" | "cancelled";
 export const OUTCOMES: readonly Outcome[] = ["ok", "warnings", "failed", "cancelled"];
 const LOT_STATUSES: readonly LotStatus[] = ["sealed", "skipped", "failed"];
-const DOC_STATUSES: readonly DocStatus[] = ["ok", "needsPassword", "wrongPassword", "corrupt", "unreadable", "zeroPages"];
+const DOC_STATUSES: readonly DocStatus[] = ["ok", "needsPassword", "wrongPassword", "corrupt", "unreadable", "zeroPages", "cloudOnly"];
 const REPORT_KINDS: readonly ReportKind[] = ["report", "pending", "summary"];
 
 export interface HistoryLot {

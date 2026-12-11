@@ -29,6 +29,9 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     view: VIEW_MODES.includes(merged.view) ? merged.view : DEFAULT_SETTINGS.view,
     // Un tema desconocido vuelve a seguir al sistema.
     theme: THEME_MODES.includes(merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme,
+    // Encendidos salvo que se haya guardado apagado a propósito.
+    includeSubfolders: merged.includeSubfolders !== false,
+    notifyOnFinish: merged.notifyOnFinish !== false,
     // Lo opcional solo se activa con un booleano verdadero: cualquier otro valor guardado queda apagado.
     summary: merged.summary === true,
     lotMetadata: merged.lotMetadata === true,

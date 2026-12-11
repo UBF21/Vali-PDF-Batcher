@@ -61,6 +61,7 @@
   --animate-float: float 3.2s ease-in-out infinite;
   --animate-sheen: sheen 1.6s linear infinite;
   --animate-live: live 1.6s ease-in-out infinite;
+  --animate-lot-flash: lot-flash 1s ease-out both;
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -222,6 +223,15 @@
 @keyframes sheen {
   to {
     background-position: -200% 0;
+  }
+}
+/* Destello de un lote que cambió al recalcularse el plan (spec §4.5): 1 s, del acento a nada. */
+@keyframes lot-flash {
+  from {
+    background-color: color-mix(in srgb, var(--primary) 26%, transparent);
+  }
+  to {
+    background-color: color-mix(in srgb, var(--primary) 0%, transparent);
   }
 }
 @keyframes live {

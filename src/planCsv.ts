@@ -1,0 +1,46 @@
+import { api, pickSavePath } from "./api";
+import { toCsv } from "./format";
+import { leftOutReason } from "./labels";
+import type { DocInfo, Plan } from "./types";
+
+/** Columnas del CSV del plan (spec §5.20): lo que se uniría, sin ejecutar nada. */
+export const PLAN_HEADER = ["lote", "orden_en_lote", "documento", "ruta", "paginas", "pagina_inicio_en_lote", "pagina_fin_en_lote", "peso_bytes", "estado", "nota"];
+
+/**
+ * Una fila por documento de cada lote, con las páginas que ocuparía dentro de él, y después una por cada pendiente que
+ * quedaría fuera. Solo datos del plan: nunca contraseñas.
+ */
+export function buildPlanRows(docs: DocInfo[], plan: Plan): string[][] {
+  const rows: string[][] = [PLAN_HEADER];
+  for (const lot of plan.lots) {
+    let page = 1;
+    lot.docs.forEach((i, k) => {
+      const d = docs[i];
+      if (!d) return;
+      const pages = d.pages ?? 0;
+      const notes = [lot.exceeds ? "excede el límite" : null, d.readOnly ? "solo lectura (se une igualmente)" : null].filter((x): x is string => !!x);
+      rows.push([String(lot.n), String(k + 1), d.name, d.path, String(pages), String(page), String(Math.max(page, page + pages - 1)), String(d.size), "Listo para unir", notes.join(" · ")]);
+      page += pages;
+    });
+  }
+  for (const i of plan.pending) {
+    const d = docs[i];
+    if (!d) continue;
+    rows.push(["", "", d.name, d.path, d.pages == null ? "" : String(d.pages), "", "", String(d.size), "Pendiente", `${leftOutReason(d.status)}: no se unirá`]);
+  }
+  return rows;
+}
+
+const two = (n: number): string => String(n).padStart(2, "0");
+
+/** `Plan_{fecha}_{hora}.csv` con la hora local. */
+export const planFileName = (d: Date): string =>
+  `Plan_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}-${two(d.getMinutes())}.csv`;
+
+/** Pide dónde guardar y escribe el plan. Devuelve la ruta elegida, o null si se canceló. */
+export async function exportPlan(docs: DocInfo[], plan: Plan): Promise<string | null> {
+  const path = await pickSavePath(planFileName(new Date()));
+  if (!path) return null;
+  await api.exportText(path, toCsv(buildPlanRows(docs, plan)));
+  return path;
+}

@@ -1,4 +1,4 @@
-import { BookOpen, FolderInput, History, Merge, Tags } from "lucide-react";
+import { BookOpen, FolderInput, History, Merge, Settings, Tags } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -14,7 +14,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { ThemeMenu } from "./ThemeMenu";
 
-export type View = "batch" | "docs" | "profiles" | "history";
+export type View = "batch" | "docs" | "profiles" | "history" | "settings";
 
 interface Props {
   view: View;
@@ -31,11 +31,13 @@ interface Item {
   keys: string;
 }
 
-/** Los atajos Ctrl+1 a Ctrl+4 siguen el orden de navigation.ts (Lotes, Ayuda, Perfiles, Historial). */
+/** Los atajos Ctrl+1 a Ctrl+5 siguen el orden de navigation.ts (Lotes, Ayuda, Perfiles, Historial, Ajustes). */
 const BATCH: Item = { id: "batch", label: "Lotes", icon: FolderInput, keys: "Ctrl 1" };
 const DOCS: Item = { id: "docs", label: "Ayuda", icon: BookOpen, keys: "Ctrl 2" };
 const PROFILES: Item = { id: "profiles", label: "Perfiles", icon: Tags, keys: "Ctrl 3" };
 const HISTORY: Item = { id: "history", label: "Historial", icon: History, keys: "Ctrl 4" };
+
+const SETTINGS: Item = { id: "settings", label: "Ajustes", icon: Settings, keys: "Ctrl 5" };
 
 function Brand() {
   return (
@@ -127,7 +129,7 @@ export function AppSidebar({ view, onNavigate, running, historyCount }: Props) {
       <SidebarContent>
         <nav aria-label="Secciones">
           <Group label="Trabajo" items={[BATCH, PROFILES, HISTORY]} view={view} counts={{ history: historyCount }} onGo={go} />
-          <Group label="Soporte" items={[DOCS]} view={view} onGo={go} />
+          <Group label="Soporte" items={[SETTINGS, DOCS]} view={view} onGo={go} />
         </nav>
       </SidebarContent>
       <SidebarFooter>

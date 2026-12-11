@@ -285,7 +285,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     async (raw: string[]) => {
       if (phase === "running" || raw.length === 0) return;
       try {
-        const pdfs = await api.expandPaths(raw);
+        const pdfs = await api.expandPaths(raw, settings.includeSubfolders);
         if (pdfs.length === 0) {
           setError("No se encontraron archivos PDF en lo que seleccionaste.");
           return;
@@ -297,7 +297,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
         setError(describeError(e));
       }
     },
-    [phase, reset],
+    [phase, reset, settings.includeSubfolders],
   );
 
   const removePaths = useCallback((gone: string[]) => {

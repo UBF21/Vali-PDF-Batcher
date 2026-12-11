@@ -83,6 +83,20 @@ Estos puntos no se pueden comprobar desde la automatización (sin Bitdefender, s
 - [ ] Desinstalar desde «Aplicaciones»: se quita la carpeta de la aplicación; los datos en `%APPDATA%\vali.pdf.batcher` (ajustes, perfiles, historial, caché de miniaturas) se conservan o se borran según se decida; anotar lo observado.
 - [ ] Actualizar instalando una versión nueva encima: los ajustes y el historial se conservan.
 
-### 7.5 Cierre de la aplicación y notificaciones (no implementados, ver la auditoría)
-- [ ] Cerrar la ventana durante una unión: hoy la unión se interrumpe sin pedir confirmación; los `.part` no deben quedar tras cerrar. Anotar lo observado.
-- [ ] Al terminar una unión con la ventana minimizada no hay notificación de Windows (no implementada).
+### 7.5 Cierre de la aplicación y notificaciones (lote F: implementados; el e2e no ve el sistema operativo)
+- [ ] Cerrar con la X de la barra de título durante una unión: aparece «¿Cerrar durante la unión?». «Seguir uniendo» deja todo como está; «Cancelar y cerrar» cancela, espera al lote en curso y cierra. Comprobar en la carpeta de destino que no queda ningún `.part` y que los lotes ya sellados están.
+- [ ] Cerrar con Alt+F4 y desde el menú del icono de la barra de tareas durante una unión: la misma pregunta.
+- [ ] Con Windows en modo «No molestar» o con las notificaciones de la app desactivadas en Configuración de Windows: la unión termina igual y no hay error en la app.
+- [ ] Iniciar una unión de varios lotes y cambiar a otra aplicación (la ventana pierde el foco): al terminar, Windows muestra una notificación «Unión terminada» con el número de lotes. Con la ventana en primer plano al terminar, no aparece. En «Ajustes» (Ctrl+5), desactivar «Notificar al terminar una unión»: ya no aparece aunque la ventana esté en segundo plano. (El e2e sustituye el módulo de notificaciones por un registro y fuerza el foco: prueba la decisión de la app, no el aviso real del sistema.)
+- [ ] Minimizada la ventana, la notificación también aparece (la ventana minimizada no tiene el foco).
+
+### 7.6 OneDrive «solo en la nube» (spec §13)
+- [ ] En una carpeta sincronizada con OneDrive, con «Archivos a petición» activo, liberar espacio de un PDF (clic derecho, «Liberar espacio»; icono de nube). Añadir la carpeta a la app: el PDF aparece como pendiente «Solo en la nube · no se unirá», sale el aviso «solo en la nube (OneDrive)» sobre la lista y OneDrive NO lo descarga (el icono sigue siendo una nube). El resto de los PDFs se une normalmente.
+- [ ] Clic derecho en ese PDF, «Mantener siempre en este dispositivo»; esperar a que se descargue; quitar la fila y volver a añadir el archivo: ahora se analiza y se une.
+- [ ] Con la lista ya cargada (todos locales), liberar el espacio de uno justo antes de pulsar «Unir»: ese archivo queda fuera del lote con el aviso «está ahora solo en la nube» y no se descarga.
+- [ ] Anotar si el atributo que OneDrive pone en tu versión de Windows (RECALL_ON_DATA_ACCESS) llega a la app: el e2e solo usa el atributo «sin conexión» (`attrib +O`), que la app trata igual.
+
+### 7.7 Subcarpetas, Ajustes y fluidez (lote F)
+- [ ] «Ajustes» (Ctrl+5): el tema, «Incluir subcarpetas», «Notificar al terminar», el límite del historial y «Ver la bienvenida» responden y se recuerdan al reabrir la aplicación.
+- [ ] Con «Incluir subcarpetas» apagado, soltar una carpeta con subcarpetas desde el Explorador carga solo los PDF de su primer nivel.
+- [ ] Con 500 PDFs cargados (carpeta grande), desplazar la lista con la rueda del ratón y con la barra: debe verse fluido (objetivo del spec: 60 fps). Anotar la fluidez con la aplicación instalada (versión de producción): el e2e solo mide el build de desarrollo.

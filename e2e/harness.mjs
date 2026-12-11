@@ -29,7 +29,7 @@ export const TEST_PASSWORD = "clave-e2e";
 
 // Las secciones del panel de reglas parten todas abiertas y el panel desplegado (también en ventana angosta): los e2e que
 // tocan cualquier regla no tienen que abrirlas. Los e2e del acordeón piden su estado con resetApp({ rulesOpen: [...] }).
-const BASE_SETTINGS = { destination: DEST, onboarded: true, rulesOpen: ["limits", "order", "output", "extras"], rulesPanelOpen: true };
+const BASE_SETTINGS = { destination: DEST, onboarded: true, rulesOpen: ["limits", "order", "output", "extras"], rulesPanelOpen: true, notifyOnFinish: false };
 
 /** Ventana de la app; es un enlace vivo: se asigna al lanzar. */
 export let page;
@@ -275,9 +275,17 @@ export const ask = () => Promise.resolve(true);
 export const confirm = () => Promise.resolve(true);
 `;
 
+/** Módulo que sustituye a `@tauri-apps/plugin-notification`: no muestra nada en el escritorio y registra lo que se enviaría. */
+const NOTIFY_STUB = `
+export const isPermissionGranted = () => Promise.resolve(true);
+export const requestPermission = () => Promise.resolve("granted");
+export const sendNotification = (options) => { (window.__notifyCalls ??= []).push(options); };
+`;
+
 /** Intercepta la carga del módulo de diálogos (solo con Vite: el binario de producción lo lleva empaquetado). */
 async function installDialogStub() {
   await page.route(/plugin-dialog/, (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: DIALOG_STUB }));
+  await page.route(/plugin-notification/, (route) => route.fulfill({ status: 200, contentType: "text/javascript", body: NOTIFY_STUB }));
 }
 
 /**
@@ -293,6 +301,11 @@ export async function stubDialogs(answers) {
 }
 
 export const dialogCalls = () => page.evaluate(() => window.__dialogCalls ?? []);
+
+/** Notificaciones que la app habría enviado a Windows (el módulo de notificaciones está sustituido: no sale nada al escritorio). */
+export const notifyCalls = () => page.evaluate(() => window.__notifyCalls ?? []);
+/** Fuerza lo que la ventana responde a «¿tengo el foco?» (la app decide notificar según `document.hasFocus()`). */
+export const forceFocus = (focused) => page.evaluate((v) => { document.hasFocus = () => v; }, focused);
 
 /**
  * Intercepta comandos Tauri concretos en la ventana: el puente los envía con `fetch` a http://ipc.localhost/<comando>,

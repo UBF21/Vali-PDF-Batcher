@@ -36,9 +36,9 @@ function setup(view: View = "batch", running = false, open = true, historyCount 
 }
 
 describe("AppSidebar", () => {
-  it("ofrece Lotes, Perfiles, Historial y Ayuda (con Ctrl+1, 3, 4 y 2)", () => {
+  it("ofrece Lotes, Perfiles, Historial, Ajustes y Ayuda (con Ctrl+1, 3, 4, 5 y 2)", () => {
     setup();
-    const labels = ["Lotes", "Perfiles", "Historial", "Ayuda"];
+    const labels = ["Lotes", "Perfiles", "Historial", "Ajustes", "Ayuda"];
     const names = screen.getAllByRole("button").map((b) => labels.find((l) => b.textContent?.startsWith(l)));
     expect(names.filter(Boolean)).toEqual(labels);
   });
