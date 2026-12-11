@@ -13,6 +13,8 @@ pub enum OrderKey {
     Created,
     Size,
     Pages,
+    /// El orden que la persona dio a mano: no se reordena.
+    Manual,
 }
 
 fn take_digits(it: &mut Peekable<Chars>) -> String {
@@ -61,6 +63,7 @@ pub fn sort_docs(docs: &mut [DocInfo], key: OrderKey, descending: bool) {
             OrderKey::Created => a.created.cmp(&b.created),
             OrderKey::Size => a.size.cmp(&b.size),
             OrderKey::Pages => a.pages.unwrap_or(0).cmp(&b.pages.unwrap_or(0)),
+            OrderKey::Manual => Ordering::Equal,
         };
         if descending { o.reverse() } else { o }
     });
@@ -108,6 +111,21 @@ mod tests {
         assert_eq!(names(&v), vec!["b.pdf", "c.pdf", "a.pdf"]);
         sort_docs(&mut v, OrderKey::Created, true);
         assert_eq!(names(&v), vec!["a.pdf", "c.pdf", "b.pdf"]);
+    }
+
+    #[test]
+    fn manual_keeps_the_given_order_even_if_descending() {
+        let base = vec![d("b10.pdf", 5, 9, 30), d("b2.pdf", 9, 1, 10), d("a.pdf", 1, 5, 20)];
+        for descending in [false, true] {
+            let mut v = base.clone();
+            sort_docs(&mut v, OrderKey::Manual, descending);
+            assert_eq!(names(&v), vec!["b10.pdf", "b2.pdf", "a.pdf"], "descending={descending}");
+        }
+    }
+
+    #[test]
+    fn manual_is_read_from_the_camel_case_key_the_interface_sends() {
+        assert_eq!(serde_json::from_str::<OrderKey>("\"manual\"").unwrap(), OrderKey::Manual);
     }
 
     #[test]

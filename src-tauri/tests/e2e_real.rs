@@ -247,7 +247,7 @@ fn cancel_after_the_first_lot_keeps_it_and_leaves_no_part_files() {
 }
 
 #[test]
-fn a_document_that_disappears_fails_only_its_lot() {
+fn a_document_that_disappears_is_excluded_and_its_lot_is_sealed_with_a_notice() {
     let e = require_engines!();
     let input = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
@@ -261,9 +261,11 @@ fn a_document_that_disappears_fails_only_its_lot() {
     let victim = &docs[plan.lots[1].docs[1]];
     fs::remove_file(&victim.path).unwrap();
     let results = run(e, &request(&docs, &plan, output.path(), &BTreeMap::new()));
-    assert_eq!(results.iter().map(|r| r.status).collect::<Vec<_>>(), vec![LotStatus::Sealed, LotStatus::Failed, LotStatus::Sealed]);
-    assert!(results[1].error.as_deref().is_some_and(|m| !m.is_empty()));
-    assert_eq!(files_in(output.path()), vec!["Lote_001_p50.pdf", "Lote_003_p50.pdf"], "sin `.part` y sin lote 2");
+    assert_eq!(results.iter().map(|r| r.status).collect::<Vec<_>>(), vec![LotStatus::Sealed; 3]);
+    assert!(results[1].warning.as_deref().is_some_and(|w| w.contains("Se excluyó del lote")), "el aviso nombra la exclusión: {:?}", results[1].warning);
+    let names = files_in(output.path());
+    assert_eq!(names.len(), 3, "los tres lotes existen, el 2.º sin el documento borrado: {names:?}");
+    assert!(names.iter().all(|n| !n.ends_with(".part")), "sin `.part`");
 }
 
 #[test]

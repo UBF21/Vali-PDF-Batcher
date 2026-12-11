@@ -287,7 +287,10 @@ fn check_request(req: &MergeRequest) -> Result<(), String> {
         if !input.path.is_absolute() {
             return Err("Los documentos deben indicarse con su ruta completa.".into());
         }
-        if !input.path.is_file() {
+        // Un archivo que desapareció pero del que se conoce tamaño y fecha lo revalida el motor: se excluye con aviso
+        // (spec §13) en vez de rechazar toda la unión. Una carpeta o un archivo sin forma de revalidarlo, no.
+        let revalidated = input.size.is_some() || input.modified.is_some();
+        if !input.path.is_file() && (input.path.exists() || !revalidated) {
             return Err(format!("El documento ya no está: {}", input.path.display()));
         }
     }
@@ -562,6 +565,20 @@ mod tests {
         assert!(check_request(&r).is_err());
         // Una carpeta no es un PDF.
         let mut r = valid_request(t.path());
+        r.lots[0].inputs[0].path = t.path().to_path_buf();
+        assert!(check_request(&r).is_err());
+    }
+
+    #[test]
+    fn check_request_lets_a_vanished_analyzed_document_reach_the_revalidation() {
+        // El análisis conoce tamaño y fecha: si el archivo desaparece, el motor lo excluye con aviso en vez de rechazar todo.
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.lots[0].inputs[0].size = Some(10);
+        r.lots[0].inputs[0].modified = Some(1);
+        r.lots[0].inputs[0].path = t.path().join("se-fue.pdf");
+        assert_eq!(check_request(&r), Ok(()));
+        // Una carpeta nunca es un documento, aunque traiga tamaño y fecha.
         r.lots[0].inputs[0].path = t.path().to_path_buf();
         assert!(check_request(&r).is_err());
     }

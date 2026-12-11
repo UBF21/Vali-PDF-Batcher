@@ -153,7 +153,9 @@ pub fn apply_originals(req: &MergeRequest, results: &mut [LotResult]) -> Option<
     for r in results.iter_mut().filter(|r| r.status == LotStatus::Sealed) {
         let Some(job) = req.lots.iter().find(|l| l.n == r.n) else { continue };
         let intact = sealed_output_is_intact(r);
-        for (doc, input) in r.docs.iter_mut().zip(&job.inputs) {
+        // Por ruta, no por posición: un documento excluido del lote (cambió o desapareció) no figura en `r.docs`.
+        for doc in r.docs.iter_mut() {
+            let Some(input) = job.inputs.iter().find(|i| i.path.to_string_lossy() == doc.path.as_str()) else { continue };
             doc.original = Some(if intact {
                 process_one(input, &dir, remove)
             } else {

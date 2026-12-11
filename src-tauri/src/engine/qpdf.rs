@@ -646,10 +646,21 @@ impl QpdfMerger {
             Some(0) | Some(3) => self.count_pages(output),
             _ => {
                 let raw = format!("{} {}", String::from_utf8_lossy(&stderr), String::from_utf8_lossy(&stdout));
-                Err(EngineError::Corrupt(redact(raw.trim(), inputs)))
+                Err(merge_failure(&redact(raw.trim(), inputs)))
             }
         }
     }
+}
+
+/// Clasifica el texto de error de un qpdf que falló al unir: problemas al escribir el resultado (permisos, disco lleno) no son
+/// un PDF dañado, y así el aviso lleva a la causa real (spec §13).
+fn merge_failure(raw: &str) -> EngineError {
+    let lower = raw.to_lowercase();
+    let write_problem = ["permission denied", "access is denied", "no space left", "disk full", "read-only file system"];
+    if write_problem.iter().any(|p| lower.contains(p)) {
+        return EngineError::Io(format!("no se pudo escribir en la carpeta de destino (permisos o espacio en disco): {raw}"));
+    }
+    EngineError::Corrupt(raw.to_owned())
 }
 
 /// Texto de una cadena PDF tal como la lista `qpdf --json=2`: `u:` lleva el texto tal cual; `b:` los bytes en hexadecimal,
@@ -920,6 +931,22 @@ mod tests {
             args,
             vec!["--empty", "--pages", "a.pdf", "1-z", "b.pdf", "--password=s3cr3t", "1-z", "--", "out.pdf.part"]
         );
+    }
+
+    #[test]
+    fn a_write_failure_is_not_reported_as_a_damaged_pdf() {
+        for raw in [
+            "qpdf: open C:/out/Lote_001_p2.pdf.part: Permission denied",
+            "qpdf: write error: No space left on device",
+            "qpdf: open out.part: Access is denied.",
+        ] {
+            let e = merge_failure(raw);
+            assert!(matches!(e, EngineError::Io(_)), "{raw}: {e:?}");
+            assert!(e.to_string().contains("carpeta de destino"), "{e}");
+            assert!(!e.to_string().contains("dañado"), "{e}");
+        }
+        // Un fallo de lectura del documento sí es un PDF dañado.
+        assert!(matches!(merge_failure("qpdf: a.pdf: can't find startxref"), EngineError::Corrupt(_)));
     }
 
     #[test]

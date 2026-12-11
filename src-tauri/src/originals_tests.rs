@@ -274,3 +274,23 @@ fn old_requests_without_the_new_fields_still_deserialize() {
     .unwrap();
     assert_eq!((r.originals, r.originals_dir.as_str(), r.bookmarks), (OriginalsMode::Move, "D:/P", true));
 }
+
+#[test]
+fn a_document_excluded_from_a_sealed_lot_is_not_moved_and_the_others_are_matched_by_path() {
+    let t = tempdir().unwrap();
+    let dir_in = t.path().join("in");
+    let a = source(&dir_in, "a.pdf", b"A");
+    let b = source(&dir_in, "b.pdf", b"B");
+    let c = source(&dir_in, "c.pdf", b"C");
+    let r = req(&t.path().join("out"), OriginalsMode::Move, vec![vec![a.clone(), b.clone(), c.clone()]]);
+    let mut res = sealed(&r, all_sealed);
+    // El motor excluyó «b» del lote (cambió tras el análisis): el resultado solo lista a y c.
+    res[0].docs.retain(|d| !d.path.ends_with("b.pdf"));
+    let dir = apply_originals(&r, &mut res).unwrap();
+    assert!(!a.path.exists() && !c.path.exists(), "los unidos se movieron");
+    assert!(b.path.exists(), "el excluido se queda donde estaba");
+    assert!(!dir.join("b.pdf").exists());
+    assert_eq!(fs::read(dir.join("c.pdf")).unwrap(), b"C", "c no se confundió con b");
+    assert_eq!(res[0].docs.len(), 2);
+    assert!(res[0].docs.iter().all(|d| d.original.as_ref().is_some_and(|o| o.error.is_none())));
+}

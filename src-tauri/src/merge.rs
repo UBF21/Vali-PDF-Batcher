@@ -280,8 +280,37 @@ impl Drop for PartGuard {
     }
 }
 
+/// Sella un lote. Los documentos que desaparecieron o cambiaron desde el análisis se excluyen con un aviso (spec §13): el
+/// resto del lote se une con sus páginas reales. Si no queda ninguno, el lote falla con el motivo del primero.
 fn seal_one(
     job: &LotJob,
+    total: u32,
+    req: &MergeRequest,
+    merger: &dyn PdfMerger,
+    now: &chrono::DateTime<chrono::Local>,
+    sealed_now: &mut HashSet<PathBuf>,
+    cancel: &AtomicBool,
+) -> Option<LotResult> {
+    let notes: Vec<String> = job.inputs.iter().filter_map(changed_since_analysis).collect();
+    if notes.is_empty() || notes.len() == job.inputs.len() {
+        return seal_checked(job, &[], total, req, merger, now, sealed_now, cancel);
+    }
+    let kept: Vec<MergeInput> = job.inputs.iter().filter(|i| changed_since_analysis(i).is_none()).cloned().collect();
+    let stem = |i: &MergeInput| i.path.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let trimmed = LotJob {
+        first: kept.first().map_or_else(|| job.first.clone(), stem),
+        last: kept.last().map_or_else(|| job.last.clone(), stem),
+        inputs: kept,
+        ..job.clone()
+    };
+    let notes: Vec<String> = notes.into_iter().map(|n| format!("Se excluyó del lote: {n}")).collect();
+    seal_checked(&trimmed, &notes, total, req, merger, now, sealed_now, cancel)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn seal_checked(
+    job: &LotJob,
+    notes: &[String],
     total: u32,
     req: &MergeRequest,
     merger: &dyn PdfMerger,
@@ -356,7 +385,7 @@ fn seal_one(
     // Si el motor entra en pánico, el guardián retira el `.part` y la carpeta que creamos.
     let mut guard = PartGuard { part: part.clone(), folder: created_folder.then(|| folder.clone()), armed: true };
     let written = merger.merge_cancellable(&job.inputs, &part, cancel);
-    let mut warnings: Vec<String> = Vec::new();
+    let mut warnings: Vec<String> = notes.to_vec();
     let mut index_pages = 0u32;
     // `w` son las páginas realmente escritas (qpdf las cuenta del archivo generado).
     let outcome = match written {
@@ -805,6 +834,61 @@ mod tests {
         let r = run_one(t.path(), job, &Counting(Default::default()));
         assert_eq!(r.status, LotStatus::Failed);
         assert!(r.error.as_deref().is_some_and(|e| e.contains("a.pdf")), "{r:?}");
+    }
+
+    /// Lote de dos documentos reales analizados: `a.pdf` (3 págs.) y `b.pdf` (3 págs.), con su tamaño y fecha.
+    fn two_analyzed(dir: &Path) -> (LotJob, PathBuf, PathBuf) {
+        let (mut job, a) = analyzed_job(dir, b"%PDF-1.4 uno");
+        let b = dir.join("b.pdf");
+        fs::write(&b, b"%PDF-1.4 dos").unwrap();
+        let mut second = job.inputs[0].clone();
+        second.path = b.clone();
+        second.size = Some(fs::metadata(&b).unwrap().len());
+        second.modified = Some(mtime(&b));
+        job.inputs.push(second);
+        job.last = "b".into();
+        (job, a, b)
+    }
+
+    #[test]
+    fn a_vanished_document_is_excluded_and_the_rest_of_the_lot_is_sealed_with_a_notice() {
+        let t = tempdir().unwrap();
+        let (job, _a, b) = two_analyzed(t.path());
+        fs::remove_file(&b).unwrap();
+        let m = Counting(Default::default());
+        let r = run_one(t.path(), job, &m);
+        assert_eq!(r.status, LotStatus::Sealed, "{r:?}");
+        assert_eq!(r.pages, 3, "solo cuenta el documento que sí se unió");
+        assert_eq!(r.docs.len(), 1, "el excluido no figura entre los unidos");
+        assert!(r.docs[0].path.ends_with("a.pdf"));
+        assert!(r.warning.as_deref().is_some_and(|w| w.contains("b.pdf") && w.contains("ya no está")), "{r:?}");
+        assert!(r.file.as_deref().is_some_and(|f| f.contains("p3")), "el nombre lleva las páginas reales: {r:?}");
+        assert_eq!(m.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_document_that_changed_is_excluded_from_a_multi_document_lot() {
+        let t = tempdir().unwrap();
+        let (job, a, _b) = two_analyzed(t.path());
+        fs::write(&a, b"%PDF-1.4 uno pero mucho mas largo").unwrap();
+        let r = run_one(t.path(), job, &Counting(Default::default()));
+        assert_eq!(r.status, LotStatus::Sealed, "{r:?}");
+        assert_eq!(r.docs.len(), 1);
+        assert!(r.docs[0].path.ends_with("b.pdf"));
+        assert!(r.warning.as_deref().is_some_and(|w| w.contains("a.pdf") && w.contains("cambió")), "{r:?}");
+    }
+
+    #[test]
+    fn a_lot_whose_documents_all_vanished_fails_naming_the_first() {
+        let t = tempdir().unwrap();
+        let (job, a, b) = two_analyzed(t.path());
+        fs::remove_file(&a).unwrap();
+        fs::remove_file(&b).unwrap();
+        let m = Counting(Default::default());
+        let r = run_one(t.path(), job, &m);
+        assert_eq!(r.status, LotStatus::Failed);
+        assert!(r.error.as_deref().is_some_and(|e| e.contains("a.pdf")), "{r:?}");
+        assert_eq!(m.0.load(Ordering::SeqCst), 0);
     }
 
     #[test]

@@ -52,3 +52,37 @@ Lo que **no** cubre la automatización y queda para esta lista: la ventana (arra
 ## 6. Decisión D2
 
 - [ ] Confirmar que los errores se muestran en tinta neutra, no en rojo.
+
+## 7. Cierre del MVP (lote E): pasos solo humanos
+
+Estos puntos no se pueden comprobar desde la automatización (sin Bitdefender, sin diálogos nativos reales, sin Explorador real, sin instalador firmado). Cada uno indica qué esperar.
+
+### 7.1 Bitdefender sobre el instalador (spec §14 y §17, riesgo del antivirus)
+- [ ] Compilar con `pnpm tauri build` y copiar `src-tauri/target/release/bundle/nsis/Vali-PDF-Batcher_0.1.0_x64-setup.exe` a una máquina con Bitdefender activo.
+- [ ] Analizar el instalador con Bitdefender (botón derecho, «Analizar con Bitdefender»): esperado, sin detecciones.
+- [ ] Instalar, abrir la app y unir un lote de 3 PDFs: esperado, sin bloqueos de `qpdf.exe` ni `pdfium.dll` y sin avisos de comportamiento sospechoso. Anotar versión de Bitdefender y firma de definiciones.
+- [ ] Si hay una detección, anotar el nombre y probar enviar el archivo como falso positivo.
+
+### 7.2 Explorador real con el archivo seleccionado (spec §5.20 «Abrir ubicación»)
+- [ ] En una fila, pulsar el icono de carpeta «Abrir ubicación»: se abre el Explorador de Windows con ese PDF resaltado.
+- [ ] Hacerlo con una ruta con tildes, espacios y `&`: el resaltado sigue funcionando.
+- [ ] Con el documento ya borrado: la app avisa y no abre nada raro.
+- [ ] En el resumen final, «Abrir carpeta» abre la carpeta de salida y «Reporte» guarda la copia donde se elija.
+
+### 7.3 Diálogos nativos de Windows
+- [ ] «Añadir PDFs» abre el selector nativo con filtro de PDF y permite elegir varios; al cancelar no pasa nada.
+- [ ] «Añadir una carpeta» y «Guardar en» abren el selector de carpetas; la ruta elegida aparece en el campo.
+- [ ] «Reporte» (guardar como) propone un nombre `.csv`; sobrescribir pide confirmación de Windows.
+- [ ] Con la ventana en un monitor con escala 125 % o 150 %: los diálogos aparecen sobre la ventana y no detrás.
+- [ ] Soltar desde el Explorador (arrastrar PDFs y una carpeta) sobre la ventana: se agregan; con Ctrl+V tras copiar archivos en el Explorador (Ctrl+C) la aplicación solo toma rutas en texto, no archivos copiados: anotar si esto es aceptable.
+
+### 7.4 Instalador NSIS y firma (spec §16.2)
+- [ ] Instalar para el usuario actual (sin pedir administrador) y ejecutar desde el menú Inicio.
+- [ ] Abrir la app desde la carpeta instalada: los motores cargan desde ahí y se une un lote.
+- [ ] Verificar la firma: botón derecho en el instalador, Propiedades, Firmas digitales. Mientras no haya certificado, SmartScreen mostrará «Editor desconocido»: es lo esperado hoy y queda como riesgo del spec.
+- [ ] Desinstalar desde «Aplicaciones»: se quita la carpeta de la aplicación; los datos en `%APPDATA%\vali.pdf.batcher` (ajustes, perfiles, historial, caché de miniaturas) se conservan o se borran según se decida; anotar lo observado.
+- [ ] Actualizar instalando una versión nueva encima: los ajustes y el historial se conservan.
+
+### 7.5 Cierre de la aplicación y notificaciones (no implementados, ver la auditoría)
+- [ ] Cerrar la ventana durante una unión: hoy la unión se interrumpe sin pedir confirmación; los `.part` no deben quedar tras cerrar. Anotar lo observado.
+- [ ] Al terminar una unión con la ventana minimizada no hay notificación de Windows (no implementada).
