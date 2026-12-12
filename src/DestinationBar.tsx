@@ -12,6 +12,8 @@ interface Props {
   /** ¿El panel de reglas está visible? */
   rulesOpen: boolean;
   onToggleRules: () => void;
+  /** Se pidió editar el nombre del lote (en ventana compacta abre el panel de reglas). */
+  onEditName?: () => void;
   /** Aviso de un fallo al abrir la carpeta (lo muestra quien tiene la zona de mensajes). */
   onError?: (message: string) => void;
 }
@@ -48,17 +50,20 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
  * carpeta), cómo se llamará cada lote y el botón «Reglas» que muestra u oculta el panel de la derecha.
  * El destino y el nombre viven solo aquí: la sección «Salida» del panel no los repite (conserva la edición del nombre).
  */
-export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onToggleRules, onError }: Props) {
+export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onToggleRules, onEditName, onError }: Props) {
   const hasDest = settings.destination.trim() !== "";
   const openDest = () => api.openPath(settings.destination).catch((e) => onError?.(`No se pudo abrir la carpeta: ${String(e)}`));
-  const editName = () => onSettings({ ...settings, rulesPanelOpen: true, rulesOpen: ["output"] });
+  const editName = () => {
+    onSettings({ ...settings, rulesPanelOpen: true, rulesOpen: ["output"] });
+    onEditName?.();
+  };
   return (
-    <div className="flex flex-wrap items-center gap-3 border-t px-6 py-3 max-[900px]:px-4">
+    <div className="flex flex-wrap items-center gap-3 border-t px-6 py-3 max-[900px]:px-4 short:gap-2 short:py-2">
       <DestinationButton settings={settings} onSettings={onSettings} disabled={disabled} />
       {hasDest && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button type="button" variant="outline" size="icon-lg" className="size-12 rounded-xl" aria-label="Abrir la carpeta de destino" onClick={openDest}>
+            <Button type="button" variant="outline" size="icon-lg" className="size-12 rounded-xl short:size-10" aria-label="Abrir la carpeta de destino" onClick={openDest}>
               <FolderSearch aria-hidden />
             </Button>
           </TooltipTrigger>
@@ -67,7 +72,7 @@ export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onTo
       )}
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button type="button" variant="outline" disabled={disabled} onClick={editName} aria-label={`Cómo se llaman los lotes: ${settings.template}`} className="h-12 min-w-44 max-w-72 justify-start gap-3 rounded-xl bg-card px-3 text-left font-normal max-[1100px]:max-w-52">
+          <Button type="button" variant="outline" disabled={disabled} onClick={editName} aria-label={`Cómo se llaman los lotes: ${settings.template}`} className="h-12 short:h-10 min-w-44 max-w-72 justify-start gap-3 rounded-xl bg-card px-3 text-left font-normal max-[1100px]:max-w-52">
             <Tag className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="text-xs text-muted-foreground">Nombre del lote</span>
@@ -79,7 +84,7 @@ export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onTo
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button type="button" variant={rulesOpen ? "secondary" : "outline"} className="h-12 rounded-xl px-4" aria-pressed={rulesOpen} aria-controls="reglas-cuerpo" aria-label="Mostrar u ocultar las reglas" onClick={onToggleRules}>
+          <Button type="button" variant={rulesOpen ? "secondary" : "outline"} className="h-12 rounded-xl px-4 short:h-10" aria-pressed={rulesOpen} aria-controls="reglas-cuerpo" aria-label="Mostrar u ocultar las reglas" onClick={onToggleRules}>
             <SlidersHorizontal aria-hidden /> Reglas
           </Button>
         </TooltipTrigger>

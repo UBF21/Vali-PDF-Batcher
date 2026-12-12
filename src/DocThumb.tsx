@@ -7,7 +7,7 @@ import type { DocInfo } from "./types";
 
 const BOX: Record<ThumbVariant, string> = {
   // Fila de la lista: 32×44, como la hoja pequeña del diseño.
-  row: "h-11 w-8 shrink-0 rounded-[4px]",
+  row: "h-11 w-8 shrink-0 rounded-[4px] short:h-9 short:w-7",
   // Tarjeta de la rejilla: rellena la hoja que le da la tarjeta.
   card: "size-full rounded-lg",
   // Ampliada: la página entera, sin recortar.

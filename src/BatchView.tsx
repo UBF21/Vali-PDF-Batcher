@@ -18,7 +18,9 @@ import { RulesPanel, type PanelProfiles } from "./RulesPanel";
 import { RunPanel } from "./RunPanel";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -65,18 +67,18 @@ function useDropTarget(onPaths: (p: string[]) => void) {
   return over;
 }
 
-/** Ventana angosta: el panel de reglas pasa de la derecha a ir debajo de la lista. Sin matchMedia (pruebas), ancha. */
-function useNarrow(): boolean {
-  const query = () => (typeof window === "undefined" || !window.matchMedia ? null : window.matchMedia("(max-width: 1023px)"));
-  const [narrow, setNarrow] = useState(() => query()?.matches ?? false);
+/** Ventana compacta (menos de 1024 px de ancho o 700 de alto): Reglas deja de ir acoplada y se abre como panel lateral (Sheet), así la lista gana todo el espacio. Sin matchMedia (pruebas), amplia. */
+function useCompact(): boolean {
+  const query = () => (typeof window === "undefined" || !window.matchMedia ? null : window.matchMedia("(max-width: 1023px), (max-height: 699px)"));
+  const [compact, setCompact] = useState(() => query()?.matches ?? false);
   useEffect(() => {
     const mq = query();
     if (!mq) return;
-    const on = () => setNarrow(mq.matches);
+    const on = () => setCompact(mq.matches);
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
-  return narrow;
+  return compact;
 }
 
 /** Motivo textual por el que Unir está desactivado, o null si puede iniciar. */
@@ -198,8 +200,10 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
     batch.start();
   };
 
-  const narrow = useNarrow();
-  const rulesOpen = settings.rulesPanelOpen;
+  const compact = useCompact();
+  // En ventana compacta Reglas es un panel lateral que arranca cerrado; en ancha va acoplada y se recuerda en los ajustes.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const rulesOpen = compact ? sheetOpen : settings.rulesPanelOpen;
   // El tamaño se recuerda al soltar el borde (con un pequeño retardo, para no escribir en disco mientras se arrastra).
   const latest = useRef({ settings, onSettings });
   useEffect(() => {
@@ -208,7 +212,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(saveTimer.current), []);
   const rememberSize = (pct: number) => {
-    if (narrow) return;
+    if (compact) return;
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       const { settings: cur, onSettings: save } = latest.current;
@@ -216,7 +220,8 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
       if (size !== cur.rulesPanelSize) save({ ...cur, rulesPanelSize: size });
     }, 400);
   };
-  const toggleRules = () => onSettings({ ...settings, rulesPanelOpen: !rulesOpen });
+  const docked = rulesOpen && !compact;
+  const toggleRules = () => (compact ? setSheetOpen((o) => !o) : onSettings({ ...settings, rulesPanelOpen: !rulesOpen }));
 
   // Con un lote en marcha o terminado el área principal es SOLO el resultado (o el progreso), a todo el alto y con su
   // propio scroll: la barra de destino y el panel de reglas no se muestran (nunca cortados ni empujados fuera de vista)
@@ -225,7 +230,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
   const showBanners = !!batch.error || phase === "running" || (phase === "finished" && !!batch.finished);
 
   const bannerNode = showBanners ? (
-    <div aria-live="polite" className="flex flex-col gap-3">
+    <div aria-live="polite" className={cn("flex flex-col gap-3", phase === "running" && "min-h-0 flex-1")}>
       {batch.error && !(phase === "finished" && batch.finished?.error === batch.error) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
           <p className="flex min-w-0 flex-1 items-start gap-2">
@@ -244,7 +249,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
           )}
         </div>
       )}
-      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} onCancel={batch.cancel} onPause={batch.pause} originalsMode={settings.originals} />}
+      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} docs={docs} onCancel={batch.cancel} onPause={batch.pause} originalsMode={settings.originals} />}
       {phase === "finished" && batch.finished && (
         <ResultBanner
           finished={batch.finished}
@@ -261,25 +266,28 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
-        <div className="px-6 pt-6 pb-4 max-[900px]:px-4 max-[900px]:pt-4">
+        <div className="px-6 pt-6 pb-4 max-[900px]:px-4 max-[900px]:pt-4 short:pt-3 short:pb-2">
           <PageHeader title="Nuevo lote" subtitle="Une tus PDFs en lotes con límite de páginas o de peso" leading={menuButton}>
             <Steps phase={phase} hasRows={docs.length > 0} />
           </PageHeader>
         </div>
         {!busy && bannerNode && <div className="px-6 pb-4 max-[900px]:px-4">{bannerNode}</div>}
         {!busy && (
-          <DestinationBar settings={settings} onSettings={onSettings} disabled={false} rulesOpen={rulesOpen} onToggleRules={toggleRules} onError={setListError} />
+          <DestinationBar settings={settings} onSettings={onSettings} disabled={false} rulesOpen={rulesOpen} onToggleRules={toggleRules} onEditName={() => setSheetOpen(true)} onError={setListError} />
         )}
         <div data-testid="batch-layout" className="flex min-h-0 flex-1 border-t">
-        {busy ? (
+        {phase === "running" ? (
+          // La unión en curso ocupa todo el alto disponible: su cuerpo se adapta y solo él desplaza si la ventana es muy baja.
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6 py-4 max-[900px]:px-4">{bannerNode}</div>
+        ) : busy ? (
           <ScrollArea className="min-h-0 flex-1">
             <div className="flex min-w-0 flex-col gap-3 px-6 py-4 max-[900px]:px-4">{bannerNode}</div>
           </ScrollArea>
         ) : (
-        <ResizablePanelGroup key={`${narrow ? "v" : "h"}-${rulesOpen}`} orientation={narrow ? "vertical" : "horizontal"} className="min-h-0 flex-1">
-          <ResizablePanel defaultSize={rulesOpen ? (narrow ? "48%" : `${100 - settings.rulesPanelSize}%`) : "100%"} minSize={narrow ? "28%" : "40%"} className="flex min-h-0 flex-col">
+        <ResizablePanelGroup key={`${docked}`} orientation="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel defaultSize={docked ? `${100 - settings.rulesPanelSize}%` : "100%"} minSize="40%" className="flex min-h-0 flex-col">
             <ScrollArea className="min-h-0 flex-1">
-              <div className="flex min-w-0 flex-col gap-4 p-6 max-[900px]:p-4">
+              <div className="flex min-w-0 flex-col gap-4 p-6 max-[900px]:p-4 short:gap-2 short:p-3">
                 {phase === "idle" && docs.length === 0 && <DropZone over={over} onAdd={batch.addPaths} />}
                 {phase === "idle" && batch.analyzeProgress && batch.analyzeProgress.total > 0 ? (
                   <div className="flex flex-col gap-2">
@@ -309,40 +317,42 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                 )}
                 {phase === "idle" && plan && (
                   <>
-                    {readOnlyCount > 0 && (
-                      <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
-                        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                        {readOnlyCount === 1
-                          ? "1 documento con restricciones de permisos se unirá igualmente"
-                          : `${readOnlyCount} documentos con restricciones de permisos se unirán igualmente`}
-                      </p>
-                    )}
-                    {cloudCount > 0 && (
-                      <p role="status" data-testid="cloud-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
-                        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                        {cloudCount === 1
-                          ? "1 documento está solo en la nube (OneDrive) y no se unirá: descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
-                          : `${cloudCount} documentos están solo en la nube (OneDrive) y no se unirán: descárgalos con «Mantener siempre en este dispositivo» y vuelve a añadirlos.`}
-                      </p>
-                    )}
-                    {batch.hasEncryptedSource && (
-                      <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
-                        <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                        Los lotes se guardarán sin contraseña.
-                      </p>
-                    )}
-                    {dupCount > 0 && (
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                        <p role="status" className="flex min-w-0 flex-1 items-start gap-2">
+                    <div data-testid="plan-notes" className="flex flex-col gap-4 empty:hidden short:flex-row short:flex-wrap short:items-center short:gap-x-4 short:gap-y-1 short:[&_p]:text-xs">
+                      {readOnlyCount > 0 && (
+                        <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                          {dupCount === 1 ? "1 documento duplicado" : `${dupCount} documentos duplicados`}
+                          {readOnlyCount === 1
+                            ? "1 documento con restricciones de permisos se unirá igualmente"
+                            : `${readOnlyCount} documentos con restricciones de permisos se unirán igualmente`}
                         </p>
-                        <Button type="button" variant="outline" onClick={batch.removeDuplicates}>
-                          Quitar duplicados
-                        </Button>
-                      </div>
-                    )}
-                    {hasLockedPending && <CommonPassword onApply={batch.applyPasswordToAll} />}
+                      )}
+                      {cloudCount > 0 && (
+                        <p role="status" data-testid="cloud-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
+                          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                          {cloudCount === 1
+                            ? "1 documento está solo en la nube (OneDrive) y no se unirá: descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
+                            : `${cloudCount} documentos están solo en la nube (OneDrive) y no se unirán: descárgalos con «Mantener siempre en este dispositivo» y vuelve a añadirlos.`}
+                        </p>
+                      )}
+                      {batch.hasEncryptedSource && (
+                        <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+                          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                          Los lotes se guardarán sin contraseña.
+                        </p>
+                      )}
+                      {dupCount > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                          <p role="status" className="flex min-w-0 flex-1 items-start gap-2">
+                            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                            {dupCount === 1 ? "1 documento duplicado" : `${dupCount} documentos duplicados`}
+                          </p>
+                          <Button type="button" variant="outline" onClick={batch.removeDuplicates}>
+                            Quitar duplicados
+                          </Button>
+                        </div>
+                      )}
+                      {hasLockedPending && <CommonPassword onApply={batch.applyPasswordToAll} />}
+                    </div>
                     <div className="flex flex-wrap items-center gap-3 text-sm">
                       <label className="flex items-center gap-2">
                         <Checkbox
@@ -407,15 +417,15 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                 )}
               </div>
             </ScrollArea>
-            {phase === "idle" && plan && <StatsStrip plan={plan} />}
+            {phase === "idle" && plan && plan.lots.length > 0 && <StatsStrip plan={plan} maxPages={settings.maxPages} />}
           </ResizablePanel>
-          {rulesOpen && (
+          {docked && (
             <>
               <ResizableHandle withHandle />
               <ResizablePanel
-                defaultSize={narrow ? "52%" : `${settings.rulesPanelSize}%`}
-                minSize={narrow ? "25%" : "260px"}
-                maxSize={narrow ? "70%" : "420px"}
+                defaultSize={`${settings.rulesPanelSize}%`}
+                minSize="260px"
+                maxSize="420px"
                 onResize={(size) => rememberSize(size.asPercentage)}
                 className="min-h-0"
               >
@@ -429,8 +439,17 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
         </ResizablePanelGroup>
         )}
         </div>
+        <Sheet open={compact && sheetOpen && !busy} onOpenChange={setSheetOpen}>
+          <SheetContent side="right" className="w-[min(400px,100vw)] gap-0 p-0 sm:max-w-[400px]">
+            <SheetHeader className="sr-only">
+              <SheetTitle>Reglas de unión</SheetTitle>
+              <SheetDescription>Límites, orden, salida y extras de los lotes.</SheetDescription>
+            </SheetHeader>
+            <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} />
+          </SheetContent>
+        </Sheet>
         {phase === "idle" && plan && (
-          <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-card px-6 py-3 max-[900px]:px-4">
+          <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-card px-6 py-3 max-[900px]:px-4 short:py-2">
             <span className="text-sm text-muted-foreground tabular-nums">
               {lotsLabel(plan.stats.lots)} · {plan.stats.pages} págs
               {plan.pending.length > 0 && ` · ${pendingLabel(plan.pending.length)}`}

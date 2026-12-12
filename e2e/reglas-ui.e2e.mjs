@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { APPDATA, DEST, corpusPdfs, drop, joinButton, listDir, page, resetApp, shot, useApp, waitFor } from "./harness.mjs";
 import { names } from "./miniaturas-comun.mjs";
-import { loadReal, pick, restoreViewport, rulesBar, viewport } from "./ui-helpers.mjs";
+import { ensureRulesVisible, loadReal, pick, restoreViewport, rulesBar, viewport } from "./ui-helpers.mjs";
 
 useApp();
 afterEach(restoreViewport);
@@ -39,6 +39,7 @@ describe("acordeón del panel de Reglas", { skip }, () => {
     await viewport(900, 640);
     await resetApp({ rulesOpen: ["limits"], rulesPanelOpen: true });
     await loadReal(3);
+    await ensureRulesVisible();
     assert.equal(await panel().locator("h3 button[aria-expanded=true]").count(), 1, "parte con «Límites» abierta");
     assert.equal(await header("Límites").getAttribute("aria-expanded"), "true");
     const fixed = await page.evaluate(() => {
@@ -68,6 +69,7 @@ describe("acordeón del panel de Reglas", { skip }, () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await resetApp({ rulesOpen: ["limits"], rulesPanelOpen: true });
     await loadReal(2);
+    await ensureRulesVisible();
     const heights = await page.evaluate(async () => {
       const btn = [...document.querySelectorAll("aside[aria-label=Reglas] h3 button")].find((b) => b.textContent.startsWith("Salida"));
       const region = () => document.querySelector("aside[aria-label=Reglas] [role=region][aria-label=Salida]");
@@ -143,6 +145,7 @@ describe("límites rápidos", { skip }, () => {
     await viewport(900, 640);
     await resetApp({ rulesOpen: ["limits"], rulesPanelOpen: true });
     await loadReal(2);
+    await ensureRulesVisible();
     for (const n of [25, 50, 100]) {
       await page.getByRole("radio", { name: `${n} págs` }).click();
       assert.equal(await page.getByLabel("Máx. páginas por lote").inputValue(), String(n));

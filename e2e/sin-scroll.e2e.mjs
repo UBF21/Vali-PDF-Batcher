@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { corpusPdfs, joinButton, page, resetApp, shot, useApp } from "./harness.mjs";
-import { loadMany, pageScroll, restoreViewport, rulesBar, scrollers, viewport } from "./ui-helpers.mjs";
+import { closeRulesSheet, ensureRulesVisible, loadMany, pageScroll, restoreViewport, rulesBar, scrollers, viewport } from "./ui-helpers.mjs";
 
 useApp();
 afterEach(restoreViewport);
@@ -18,7 +18,7 @@ const SIZES = [
 ];
 
 /** Pasan: el visor de la lista (ScrollArea), el cuerpo del panel de Reglas y la lista de lotes del resultado. */
-const allowed = (s) => s.slot === "scroll-area-viewport" || s.id === "reglas-cuerpo" || s.inRules;
+const allowed = (s) => s.slot === "scroll-area-viewport" || s.slot === "run-body" || s.slot === "run-lots" || s.id === "reglas-cuerpo" || s.inRules;
 
 async function check(label) {
   const sc = await pageScroll();
@@ -41,7 +41,9 @@ describe("sin desplazamiento global", { skip }, () => {
       await shot(`210-sin-scroll-vacio-${w}x${h}`);
 
       await loadMany(30);
+      await ensureRulesVisible();
       await page.getByLabel("Máx. páginas por lote").fill("1");
+      await closeRulesSheet();
       await page.getByText(/Lote 30 ·/).waitFor();
       await check(`${w}×${h} con 30 facturas`);
       await shot(`211-sin-scroll-30-facturas-${w}x${h}`);

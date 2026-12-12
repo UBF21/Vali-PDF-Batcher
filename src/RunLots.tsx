@@ -82,11 +82,17 @@ export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: 
   const activeRef = useRef<HTMLLIElement | null>(null);
   const activeN = lots.find((l) => isLive(l.status))?.n;
   useEffect(() => {
-    activeRef.current?.scrollIntoView?.({ block: "nearest" });
+    // Solo desplaza la propia lista (scrollIntoView arrastraría también el cuerpo de la unión).
+    const el = activeRef.current;
+    const ul = el?.parentElement;
+    if (!el || !ul) return;
+    const bottom = el.offsetTop + el.offsetHeight;
+    if (el.offsetTop < ul.scrollTop) ul.scrollTop = el.offsetTop;
+    else if (bottom > ul.scrollTop + ul.clientHeight) ul.scrollTop = bottom - ul.clientHeight;
   }, [activeN]);
   if (lots.length === 0) return null;
   return (
-    <ul aria-label="Lotes de la unión" className="flex max-h-80 min-h-0 flex-col gap-2 overflow-y-auto pr-1 max-[900px]:max-h-64">
+    <ul data-slot="run-lots" aria-label="Lotes de la unión" className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
       {lots.map((l) => (
         <LotCard
           key={l.n}

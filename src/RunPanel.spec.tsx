@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunPanel } from "./RunPanel";
@@ -114,14 +114,14 @@ describe("RunPanel · pantalla rediseñada", () => {
   it("lista los lotes con su estado: sellado, en curso y pendiente", () => {
     const p3: Plan = { ...plan, lots: [...plan.lots, { n: 3, docs: [2], pages: 5, estBytes: 1, exceeds: false }] };
     render(<RunPanel progress={progress} plan={p3} onCancel={() => undefined} />);
-    const items = screen.getAllByRole("listitem").map((li) => li.getAttribute("data-status"));
+    const items = within(screen.getByRole("list", { name: "Lotes de la unión" })).getAllByRole("listitem").map((li) => li.getAttribute("data-status"));
     expect(items).toEqual(["sealed", "active", "pending"]);
   });
   it("al pausar el lote en curso figura como Pausado", async () => {
     render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} onPause={async () => true} />);
     await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
     await screen.findByRole("button", { name: "Reanudar" });
-    expect(screen.getAllByRole("listitem").map((li) => li.getAttribute("data-status"))).toEqual(["sealed", "paused"]);
+    expect(within(screen.getByRole("list", { name: "Lotes de la unión" })).getAllByRole("listitem").map((li) => li.getAttribute("data-status"))).toEqual(["sealed", "paused"]);
   });
   it("tranquiliza sobre los originales según la opción", () => {
     const { rerender } = render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} />);

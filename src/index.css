@@ -4,6 +4,8 @@
 @import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
+/* Ventana baja (menos de 700 px de alto): se compacta el cromo para que la lista gane filas. */
+@custom-variant short (@media (max-height: 699px));
 
 @theme inline {
   --font-heading: var(--font-sans);

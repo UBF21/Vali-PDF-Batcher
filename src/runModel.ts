@@ -1,4 +1,4 @@
-import type { Plan, Progress } from "./types";
+import type { DocInfo, Plan, Progress } from "./types";
 
 export type RunLotStatus = "pending" | "active" | "paused" | "sealed" | "failed";
 
@@ -8,6 +8,8 @@ export interface RunLotView {
   docs: number;
   bytes: number;
   status: RunLotStatus;
+  /** Páginas de cada documento del lote, en orden (vacío si no se conocen). */
+  docPages?: number[];
 }
 
 export interface RunModel {
@@ -17,6 +19,10 @@ export interface RunModel {
   /** Documentos y páginas ya unidos dentro del lote en curso. */
   docsInLot: number;
   pagesInLot: number;
+  /** Documentos ya unidos en toda la ejecución (índice global del último = docsDone - 1). */
+  docsDone: number;
+  /** Documentos que no entraron en ningún lote y requieren atención (protegidos, dañados…). */
+  pending: number;
   totalDocs: number;
   totalPages: number;
   sealed: number;
@@ -30,7 +36,7 @@ export interface RunModel {
  * (lote actual, sellados, PDFs y páginas hechas), así que el reparto es por orden: los primeros `lotsSealed`
  * lotes están sellados y los que quedaron atrás sin sellar se cuentan como fallidos.
  */
-export function deriveRun(progress: Progress | null, plan: Plan | null, paused: boolean): RunModel {
+export function deriveRun(progress: Progress | null, plan: Plan | null, paused: boolean, docs?: DocInfo[]): RunModel {
   const planLots = plan?.lots ?? [];
   const sealedCount = progress?.lotsSealed ?? 0;
   const sealing = progress?.phase === "seal";
@@ -53,7 +59,8 @@ export function deriveRun(progress: Progress | null, plan: Plan | null, paused: 
       docsBefore += l.docs.length;
       pagesBefore += l.pages;
     }
-    return { n, pages: l.pages, docs: l.docs.length, bytes: l.estBytes, status };
+    const docPages = docs ? l.docs.map((d) => docs[d]?.pages ?? 0) : undefined;
+    return { n, pages: l.pages, docs: l.docs.length, bytes: l.estBytes, status, docPages };
   });
   const current = progress ? (lots.find((l) => l.n === curN) ?? null) : null;
   if (current && progress) {
@@ -64,12 +71,15 @@ export function deriveRun(progress: Progress | null, plan: Plan | null, paused: 
       pagesInLot = current.pages;
     }
   }
+  const totalDocs = lots.reduce((a, l) => a + l.docs, 0);
   return {
     lots,
     current,
+    docsDone: Math.max(0, Math.min(totalDocs, progress?.pdfsDone ?? 0)),
+    pending: plan?.pending.length ?? 0,
     docsInLot,
     pagesInLot,
-    totalDocs: lots.reduce((a, l) => a + l.docs, 0),
+    totalDocs,
     totalPages: lots.reduce((a, l) => a + l.pages, 0),
     sealed: sealedCount,
     failed,
@@ -86,4 +96,9 @@ export function etaSeconds(elapsed: number, pct01: number): number | null {
 export function clock(s: number): string {
   const t = Math.max(0, Math.floor(s));
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** Fase de la unión para el indicador de pasos: 0 Analizar, 1 Agrupar, 2 Unir, 3 Guardar. Analizar y Agrupar ya pasaron al empezar. */
+export function phaseOf(model: RunModel): 2 | 3 {
+  return model.lots.length > 0 && model.sealed + model.failed >= model.lots.length ? 3 : 2;
 }

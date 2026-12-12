@@ -48,7 +48,7 @@ export function PasswordField({
         ref={input}
         type="password"
         autoComplete="off"
-        className="h-9 max-w-64 flex-1"
+        className="h-9 max-w-64 flex-1 short:h-8"
         placeholder="Contraseña"
         aria-label={`Contraseña de ${name}`}
         aria-invalid={wrong || undefined}
@@ -91,7 +91,7 @@ export function CommonPassword({ onApply }: { onApply: (password: string) => Pro
   };
 
   return (
-    <form className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-xs" onSubmit={submit}>
+    <form className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-xs short:rounded-lg short:p-1.5 short:pl-3" onSubmit={submit}>
       <label htmlFor="common-password" className="text-sm font-medium">
         Contraseña común
       </label>
@@ -99,14 +99,14 @@ export function CommonPassword({ onApply }: { onApply: (password: string) => Pro
         id="common-password"
         type="password"
         autoComplete="off"
-        className="h-9 max-w-64 flex-1"
+        className="h-9 max-w-64 flex-1 short:h-8"
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
           setNote(null);
         }}
       />
-      <Button type="submit" variant="outline" aria-busy={busy || undefined} disabled={busy}>
+      <Button type="submit" variant="outline" className="short:h-8" aria-busy={busy || undefined} disabled={busy}>
         Aplicar a todos
       </Button>
       {note && (

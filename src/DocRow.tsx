@@ -101,7 +101,7 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       data-path={d.path}
       tabIndex={0}
       aria-keyshortcuts="Delete ArrowUp ArrowDown"
-      className={`flex flex-wrap items-center gap-3 px-4 py-1 text-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset ${slotBorder(slot)}`}
+      className={`flex flex-wrap items-center gap-3 px-4 py-1 text-sm short:py-0.5 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset ${slotBorder(slot)}`}
       // Solo con la fila enfocada: dentro del campo de contraseña las teclas editan el texto.
       onKeyDown={rowKeyHandler(props)}
     >

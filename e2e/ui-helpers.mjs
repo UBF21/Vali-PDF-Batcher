@@ -76,3 +76,19 @@ export const rulesBar = () =>
     const b = document.getElementById("reglas-cuerpo");
     return { offsetWidth: b.offsetWidth, clientWidth: b.clientWidth, sh: b.scrollHeight, ch: b.clientHeight };
   });
+
+/** En ventana compacta (<1024 px de ancho o <700 de alto) Reglas es un panel lateral cerrado: lo abre. En ancha ya está acoplado. */
+export async function ensureRulesVisible() {
+  const aside = page.locator("aside[aria-label=Reglas]");
+  if ((await aside.count()) === 0) await page.getByRole("button", { name: "Mostrar u ocultar las reglas" }).click();
+  await aside.waitFor();
+}
+
+/** Cierra el panel lateral de Reglas (ventana compacta) si está abierto, para poder usar el resto de la pantalla. */
+export async function closeRulesSheet() {
+  const dlg = page.getByRole("dialog", { name: "Reglas de unión" });
+  if ((await dlg.count()) > 0) {
+    await page.keyboard.press("Escape");
+    await dlg.waitFor({ state: "detached" });
+  }
+}

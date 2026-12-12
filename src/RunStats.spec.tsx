@@ -5,7 +5,7 @@ import { RunStats } from "./RunStats";
 import type { RunModel } from "./runModel";
 
 afterEach(cleanup);
-const model: RunModel = { lots: [], current: null, docsInLot: 0, pagesInLot: 0, totalDocs: 9, totalPages: 90, sealed: 0, failed: 0, sealing: false };
+const model: RunModel = { lots: [], current: null, docsInLot: 0, pagesInLot: 0, totalDocs: 9, totalPages: 90, sealed: 0, failed: 0, sealing: false, docsDone: 3, pending: 0 };
 
 describe("RunStats", () => {
   it("muestra etiquetas y el tiempo transcurrido", () => {

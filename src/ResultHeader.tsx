@@ -69,7 +69,7 @@ function Stats({ finished, leftOutCount }: { finished: Finished; leftOutCount: n
   const docs = sealed.reduce((a, r) => a + (r.docs?.length ?? 0), 0);
   const weight = splitBytes(sealed.reduce((a, r) => a + r.bytes, 0));
   return (
-    <div className="grid w-full grid-cols-4 gap-3 max-[900px]:grid-cols-2 min-[1100px]:w-auto">
+    <div className="grid w-full grid-cols-2 gap-3 min-[1100px]:w-auto min-[1100px]:auto-cols-fr min-[1100px]:grid-flow-col">
       <Stat value={sealed.length} label={plural(sealed.length, "Lote sellado", "Lotes sellados")} />
       {docs > 0 && <Stat value={docs} label={plural(docs, "Documento unido", "Documentos unidos")} />}
       <Stat value={pages} label={plural(pages, "Página", "Páginas")} />

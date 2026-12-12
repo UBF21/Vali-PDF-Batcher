@@ -6,7 +6,7 @@ import type { RunModel } from "./runModel";
 
 afterEach(cleanup);
 const lot = { n: 2, pages: 30, docs: 3, bytes: 0, status: "active" as const };
-const base: RunModel = { lots: [lot], current: lot, docsInLot: 2, pagesInLot: 18, totalDocs: 3, totalPages: 30, sealed: 0, failed: 0, sealing: false };
+const base: RunModel = { lots: [lot], current: lot, docsInLot: 2, pagesInLot: 18, totalDocs: 3, totalPages: 30, sealed: 0, failed: 0, sealing: false, docsDone: 2, pending: 0 };
 
 describe("RunStage", () => {
   it("apila una hoja por PDF unido y es decorativa", () => {

@@ -7,8 +7,8 @@ export function PageHeader({ title, subtitle, leading, children }: { title: stri
       <div className="flex min-w-0 items-center gap-3">
         {leading}
         <div className="min-w-0">
-          <h1 className="text-2xl leading-tight font-semibold text-balance max-[700px]:text-xl">{title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+          <h1 className="text-2xl leading-tight font-semibold text-balance max-[700px]:text-xl short:text-xl">{title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground short:hidden">{subtitle}</p>
         </div>
       </div>
       {children}

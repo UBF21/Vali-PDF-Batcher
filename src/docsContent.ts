@@ -33,7 +33,7 @@ export const DOCS: DocTopic[] = [
     lead: "Vali-PDF-Batcher une muchos PDFs en lotes, con un límite de páginas o de peso por lote. Los lotes se guardan como archivos nuevos y, por defecto, tus PDFs originales no se tocan (puedes elegir copiarlos o moverlos al terminar).",
     steps: [
       { title: "Elige tus PDFs o una carpeta", text: "Arrástralos a la ventana o usa «Buscar PDFs» y «Elegir carpeta». Puedes sumar más antes de unir." },
-      { title: "Revisa los lotes y los pendientes", text: "La lista muestra qué documentos van en cada lote y cuáles quedan pendientes (protegidos, dañados o sin páginas) y no se unirán. El panel «Reglas» se organiza en cuatro secciones plegables: «Límites» (abierta al empezar), «Orden y duplicados», «Salida» y «Extras». Al abrir una se cierra la anterior; plegada, muestra un resumen de sus valores. En ventanas angostas todo el panel se pliega bajo una cabecera «Reglas»." },
+      { title: "Revisa los lotes y los pendientes", text: "La lista muestra qué documentos van en cada lote y cuáles quedan pendientes (protegidos, dañados o sin páginas) y no se unirán. El panel «Reglas» se organiza en cuatro secciones plegables: «Límites» (abierta al empezar), «Orden y duplicados», «Salida» y «Extras». Al abrir una se cierra la anterior; plegada, muestra un resumen de sus valores. En ventanas pequeñas el panel no ocupa sitio en la lista: se abre como panel lateral con el botón «Reglas»." },
       { title: "Une", text: "Elige la carpeta en «Guardar en» (si no eliges ninguna y tus PDFs vienen de una misma carpeta, se propone una carpeta «Unidos» junto a ellos) y pulsa «Unir». Verás el avance y, al final, un resumen con acceso a la carpeta y a un reporte." },
     ],
     shortcuts: [

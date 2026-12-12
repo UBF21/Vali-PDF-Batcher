@@ -32,3 +32,18 @@ describe("PlanChart", () => {
     expect(screen.queryByTestId("limit-line")).toBeNull();
   });
 });
+
+describe("PlanChart · variante en línea", () => {
+  it("marca ámbar los lotes con poco contenido y mantiene la línea del límite", () => {
+    render(<PlanChart plan={plan} maxPages={50} compact />);
+    expect(screen.getByTestId("limit-line")).toBeTruthy();
+    const states = [...document.querySelectorAll("[data-state]")].map((e) => e.getAttribute("data-state"));
+    expect(states).toEqual(["ok", "low"]);
+    expect(screen.queryByText(/Línea discontinua/)).toBeNull();
+  });
+  it("marca los lotes que exceden el límite", () => {
+    const over: Plan = { ...plan, lots: [{ ...plan.lots[0], pages: 60, exceeds: true }] };
+    render(<PlanChart plan={over} maxPages={50} compact />);
+    expect(document.querySelector("[data-state]")?.getAttribute("data-state")).toBe("exceeds");
+  });
+});

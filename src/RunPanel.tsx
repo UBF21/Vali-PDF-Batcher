@@ -4,11 +4,13 @@ import { Separator } from "@/components/ui/separator";
 import { RunActions } from "./RunActions";
 import { RunHeader } from "./RunHeader";
 import { RunLots } from "./RunLots";
+import { RunPhases } from "./RunPhases";
+import { RunRail } from "./RunRail";
 import { RunStage } from "./RunStage";
 import { RunStats } from "./RunStats";
 import { clampPct } from "./report";
-import { deriveRun, type RunModel } from "./runModel";
-import type { OriginalsMode, Plan, Progress } from "./types";
+import { deriveRun, phaseOf, type RunModel } from "./runModel";
+import type { DocInfo, OriginalsMode, Plan, Progress } from "./types";
 
 const CANCEL_GRACE_MS = 20_000;
 
@@ -58,14 +60,38 @@ function useRunControls(progress: Progress | null, onCancel: () => Promise<boole
   return { cancelling, stalled, paused, pausing, togglePause, cancel };
 }
 
-/** Zona central con su propio scroll: escena del lote en curso y lista de lotes. */
-function RunBody({ model, paused }: { model: RunModel; paused: boolean }) {
+interface BodyProps {
+  model: RunModel;
+  paused: boolean;
+  docsDone: number;
+  pagesDone: number;
+  elapsed: number;
+  pct01: number;
+}
+
+/**
+ * Zona central con su propio scroll (solo si la ventana es muy baja): a la izquierda la escena y la franja de lotes;
+ * a la derecha las estadísticas y la lista de lotes. En ventana angosta todo va en una columna.
+ */
+function RunBody({ model, paused, docsDone, pagesDone, elapsed, pct01 }: BodyProps) {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 overflow-y-auto p-6 max-[900px]:grid-cols-1 max-[900px]:p-4">
-      <RunStage model={model} paused={paused} />
-      <div className="flex min-w-0 flex-col gap-2">
-        <h3 className="text-sm font-semibold">Lotes</h3>
-        <RunLots lots={model.lots} pagesInLot={model.pagesInLot} />
+    <div
+      data-slot="run-body"
+      className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,21rem)] gap-4 overflow-y-auto px-6 py-4 max-[900px]:grid-cols-1 max-[900px]:px-4"
+    >
+      <div className="flex min-h-[300px] min-w-0 flex-col gap-3">
+        <RunStage model={model} paused={paused} />
+        <RunRail lots={model.lots} sealed={model.sealed} />
+      </div>
+      <div className="flex min-h-[220px] min-w-0 flex-col gap-3">
+        <RunStats model={model} docsDone={docsDone} pagesDone={pagesDone} elapsed={elapsed} pct01={pct01} />
+        <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border border-dashed p-3">
+          <h3 className="flex items-baseline justify-between text-xs font-medium text-muted-foreground">
+            <span>Lotes</span>
+            <b className="text-sm text-foreground tabular-nums">{model.sealed}</b>
+          </h3>
+          <RunLots lots={model.lots} pagesInLot={model.pagesInLot} />
+        </div>
       </div>
     </div>
   );
@@ -75,12 +101,15 @@ function RunBody({ model, paused }: { model: RunModel; paused: boolean }) {
 export function RunPanel({
   progress,
   plan,
+  docs,
   onCancel,
   onPause,
   originalsMode = "keep",
 }: {
   progress: Progress | null;
   plan: Plan | null;
+  /** Documentos del plan (para el pie de páginas de cada hoja de la escena). */
+  docs?: DocInfo[];
   onCancel: () => Promise<boolean> | void;
   onPause?: (paused: boolean) => Promise<boolean> | void;
   originalsMode?: OriginalsMode;
@@ -89,15 +118,15 @@ export function RunPanel({
   const elapsed = useElapsed(ctl.paused);
   const pct01 = clampPct(progress?.pct ?? 0);
   const pct = Math.round(pct01 * 100);
-  const model = useMemo(() => deriveRun(progress, plan, ctl.paused), [progress, plan, ctl.paused]);
+  const model = useMemo(() => deriveRun(progress, plan, ctl.paused, docs), [progress, plan, ctl.paused, docs]);
   return (
-    <section className="flex min-h-0 w-full animate-rise flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
+    <section className="flex min-h-0 w-full flex-1 animate-rise flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
       <RunHeader progress={progress} model={model} paused={ctl.paused} pct={pct} />
-      <div className="flex flex-col gap-4 px-6 pt-4 max-[900px]:px-4">
-        <ProgressBar value={pct} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-labelledby="run-lot-line" className="h-3" />
-        <RunStats model={model} docsDone={progress?.pdfsDone ?? 0} pagesDone={progress?.pagesDone ?? 0} elapsed={elapsed} pct01={pct01} />
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 pt-4 max-[900px]:px-4">
+        <RunPhases current={phaseOf(model)} paused={ctl.paused} />
+        <ProgressBar value={pct} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-labelledby="run-lot-line" className="h-3 min-w-48 flex-1" />
       </div>
-      <RunBody model={model} paused={ctl.paused} />
+      <RunBody model={model} paused={ctl.paused} docsDone={progress?.pdfsDone ?? 0} pagesDone={progress?.pagesDone ?? 0} elapsed={elapsed} pct01={pct01} />
       <Separator />
       <RunActions
         originals={originalsMode}

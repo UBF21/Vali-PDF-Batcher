@@ -17,16 +17,16 @@ export function RunHeader({ progress, model, paused, pct }: Props) {
   const Icon = paused ? Pause : Merge;
   const cur = model.current;
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 bg-primary/5 px-6 py-5 max-[900px]:px-4">
+    <header className="flex flex-wrap items-center justify-between gap-4 bg-primary/5 px-6 py-3 max-[900px]:px-4">
       <div className="flex min-w-0 items-center gap-4">
         <span
           data-testid="run-icon"
           className={cn(
-            "grid size-14 shrink-0 place-items-center rounded-full",
+            "grid size-12 shrink-0 place-items-center rounded-full",
             paused ? "bg-warning/15 text-warning" : "bg-primary/10 text-primary motion-safe:animate-live",
           )}
         >
-          <Icon className={cn("size-7", !paused && "motion-safe:animate-float")} aria-hidden />
+          <Icon className={cn("size-6", !paused && "motion-safe:animate-float")} aria-hidden />
         </span>
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight">Uniendo los lotes</h2>

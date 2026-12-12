@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { copyReal, corpusPdfs, drop, joinButton, listDir, DEST, page, resetApp, shot, useApp, waitFor } from "./harness.mjs";
 import { names, radio } from "./miniaturas-comun.mjs";
+import { closeRulesSheet, ensureRulesVisible } from "./ui-helpers.mjs";
 
 useApp();
 
@@ -63,8 +64,10 @@ describe("tamaños de ventana", { skip }, () => {
       const box = await join.boundingBox();
       assert.ok(box && box.x >= 0 && box.x + box.width <= w && box.height >= 36, `«Unir» entra en la ventana (${JSON.stringify(box)})`);
       for (const n of names(files)) assert.ok(await page.getByText(n, { exact: true }).first().isVisible(), `${n} visible`);
+      await ensureRulesVisible();
       await page.getByLabel("Máx. páginas por lote").scrollIntoViewIfNeeded();
       assert.ok(await page.getByLabel("Máx. páginas por lote").isVisible(), "el panel de reglas es alcanzable");
+      await closeRulesSheet();
       await radio("Miniaturas").click();
       await page.getByTestId("lot-grid").waitFor();
       assert.ok((await overflowing()).scroll <= 0, "Miniaturas tampoco desborda");

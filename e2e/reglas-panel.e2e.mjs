@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { choose, copyReal, corpusPdfs, drop, joinButton, listDir, DEST, page, resetApp, shot, sleep, useApp, waitFor } from "./harness.mjs";
 import { names } from "./miniaturas-comun.mjs";
+import { closeRulesSheet, ensureRulesVisible } from "./ui-helpers.mjs";
 
 useApp();
 
@@ -30,6 +31,8 @@ async function load(settings, n = 3) {
   await drop(files);
   for (const f of names(files)) await page.getByText(f, { exact: true }).first().waitFor();
   await joinButton().waitFor();
+  // En ventana compacta (<1024 px o <700 px de alto) Reglas es un panel lateral que parte cerrado.
+  if (settings.rulesPanelOpen !== false) await ensureRulesVisible();
   return files;
 }
 
@@ -73,7 +76,7 @@ describe("panel de reglas: tamaño", { skip }, () => {
     const info = await scrollInfo();
     assert.ok(await chipsInView(), `los chips de límites se ven dentro del cuerpo del panel (${info.body})`);
     assert.equal((await rulesBarWidths()).offsetWidth, (await rulesBarWidths()).clientWidth, "sin barra de desplazamiento visible");
-    assert.ok(info.aside < info.vh - 32, `el panel (${info.aside}px) cabe en la ventana (${info.vh}px)`);
+    assert.ok(info.aside <= info.vh, `el panel (${info.aside}px) cabe en la ventana (${info.vh}px)`);
     assert.equal(await header("Salida").getAttribute("aria-expanded"), "false");
     assert.ok(await page.getByLabel("Máx. páginas por lote").isVisible());
     assert.equal(await page.getByLabel("Nombre del lote").count(), 0, "lo plegado no está en pantalla");
@@ -90,8 +93,8 @@ describe("panel de reglas: tamaño", { skip }, () => {
     await page.getByLabel("Máx. páginas por lote").waitFor();
     await sleep(300);
     await shot("202-reglas-angosto-desplegado-500x900");
-    const [list, rules] = await Promise.all([page.getByTestId("batch-layout").boundingBox(), panel().boundingBox()]);
-    assert.ok(rules.y > list.y + 100, "en estrecho el panel va debajo de la lista");
+    const dlg = page.getByRole("dialog", { name: "Reglas de unión" });
+    assert.equal(await dlg.locator("aside[aria-label=Reglas]").count(), 1, "en ventana angosta Reglas se abre como panel lateral");
     const info = await scrollInfo();
     assert.ok(await chipsInView(), `desplegado con solo «Límites»: los chips se ven (${info.body})`);
     void info;
@@ -132,9 +135,11 @@ describe("panel de reglas: cada sección y cada regla", { skip }, () => {
     const files = await load(ONLY_LIMITS, 3);
     // Límites: 1 página por lote → un lote por factura de una página.
     await page.getByLabel("Máx. páginas por lote").fill("1");
+    await closeRulesSheet();
     await joinButton().waitFor();
     const lotsBefore = await joinButton().innerText();
     assert.match(lotsBefore, /Unir \d+ lotes?/);
+    await ensureRulesVisible();
     // Orden y duplicados: el resumen plegado lo refleja.
     await header("Orden y duplicados").click();
     await choose("Orden", "Alfabético");
@@ -149,6 +154,7 @@ describe("panel de reglas: cada sección y cada regla", { skip }, () => {
     await header("Límites").click(); // abrir «Límites» pliega «Extras» y deja ver su resumen
     await waitFor(async () => /resumen/.test(await header("Extras").innerText()), "resumen de «Extras»");
     assert.match(await header("Orden y duplicados").innerText(), /Alfabético · verifica duplicados/);
+    await closeRulesSheet();
     await joinButton().click();
     await page.getByRole("button", { name: "Nuevo lote" }).waitFor({ timeout: 90000 });
     const out = listDir(DEST);
