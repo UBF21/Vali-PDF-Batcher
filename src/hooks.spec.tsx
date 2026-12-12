@@ -213,6 +213,38 @@ describe("useBatch: orden manual (spec §5.2)", () => {
     act(() => h.result.current.movePath("C:/in/a.pdf", 1));
     await waitFor(() => expect(h.result.current.paths).toEqual(["C:/in/c.pdf", "C:/in/a.pdf", "C:/in/b.pdf"]));
   });
+  it("moveToLot reubica documentos junto a otro lote del plan y devuelve true; con otro criterio no hace nada", async () => {
+    // Dos lotes: [a, b] y [c, d].
+    mocked.planLots.mockImplementation(async (docs) => {
+      const half = Math.ceil(docs.length / 2);
+      const lot = (n: number, ids: number[]) => ({ n, docs: ids, pages: ids.length * 10, estBytes: 100, exceeds: false });
+      return {
+        docs,
+        plan: {
+          lots: [lot(1, docs.slice(0, half).map((_, i) => i)), lot(2, docs.slice(half).map((_, i) => i + half))],
+          pending: [],
+          stats: { lots: 2, pages: docs.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+        },
+      };
+    });
+    const h = setup(manual);
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf", "C:/in/d.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    let ok = false;
+    act(() => {
+      ok = h.result.current.moveToLot(["C:/in/a.pdf"], 2);
+    });
+    expect(ok).toBe(true);
+    expect(h.result.current.paths).toEqual(["C:/in/b.pdf", "C:/in/a.pdf", "C:/in/c.pdf", "C:/in/d.pdf"]);
+    const other = setup(settings);
+    await act(() => other.result.current.addPaths(["C:/in/a.pdf", "C:/in/b.pdf"]));
+    await waitFor(() => expect(other.result.current.ready).toBe(true));
+    act(() => {
+      ok = other.result.current.moveToLot(["C:/in/a.pdf"], 2);
+    });
+    expect(ok).toBe(false);
+    expect(other.result.current.paths).toEqual(["C:/in/a.pdf", "C:/in/b.pdf"]);
+  });
   it("con otro criterio de orden, movePath no hace nada", async () => {
     const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);
     act(() => h.result.current.movePath("C:/in/b.pdf", -1));
@@ -413,6 +445,21 @@ describe("useBatch: duplicados por contenido", () => {
     );
     await loadedDup(["C:/in/a.pdf", "C:/in/roto.pdf", "C:/in/b.pdf"]);
     await waitFor(() => expect(mocked.findDuplicates).toHaveBeenCalledWith(["C:/in/a.pdf", "C:/in/b.pdf"]));
+  });
+  it("duplicateGroups expone los grupos vigentes, cada uno en el orden de la lista, y se encoge al quitar miembros", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/c.pdf", "C:/in/a.pdf", "C:/in/b.pdf"]]);
+    const h = await loadedDup(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    await waitFor(() => expect(h.result.current.duplicateGroups).toHaveLength(1));
+    expect(h.result.current.duplicateGroups[0]).toEqual(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    act(() => h.result.current.removePaths(["C:/in/b.pdf"]));
+    await waitFor(() => expect(h.result.current.duplicateGroups[0]).toEqual(["C:/in/a.pdf", "C:/in/c.pdf"]));
+    act(() => h.result.current.removePaths(["C:/in/c.pdf"]));
+    await waitFor(() => expect(h.result.current.duplicateGroups).toEqual([]));
+  });
+  it("con «Verificar duplicados» apagado no hay grupos", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);
+    expect(h.result.current.duplicateGroups).toEqual([]);
   });
   it("removeDuplicates quita solo las copias", async () => {
     mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);

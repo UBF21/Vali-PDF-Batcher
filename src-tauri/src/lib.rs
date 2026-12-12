@@ -436,29 +436,67 @@ fn check_reveal_path(path: &str) -> Result<PathBuf, String> {
     local_canonical(path, "El archivo ya no existe", |p| p.is_file())
 }
 
-/// Argumento de explorer.exe que abre la carpeta con el archivo seleccionado. Va entre comillas: la ruta puede llevar espacios o comas.
-fn reveal_select_arg(file: &Path) -> String {
-    format!("/select,\"{}\"", file.display())
+/// Valida que `path` sea un PDF local existente (para abrirlo con la aplicación predeterminada) y devuelve su ruta canónica.
+fn check_open_document(path: &str) -> Result<PathBuf, String> {
+    let file = local_canonical(path, "El archivo ya no existe", |p| p.is_file())?;
+    let is_pdf = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    if is_pdf {
+        Ok(file)
+    } else {
+        Err("Solo se pueden abrir PDF locales".into())
+    }
 }
 
-fn explorer_exe() -> PathBuf {
-    // Ruta absoluta: «explorer» a secas se buscaría primero en la carpeta de la app.
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-    Path::new(&root).join("explorer.exe")
+// Abrir carpetas y PDF y mostrarlos en el Explorador lo hace el plugin oficial `tauri-plugin-opener`, pero SOLO desde Rust:
+// la ventana no tiene ningún permiso `opener:*` (ver `capabilities/default.json`), así que la interfaz no puede pedirle al plugin
+// que abra una ruta arbitraria. Estos comandos validan primero (local, existente, del tipo esperado; los PDF, con extensión
+// `.pdf` real tras canonizar) y solo entonces llaman al plugin con la ruta canónica sin prefijo verbatim.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenAction {
+    Open,
+    Reveal,
 }
 
+/// Abre o muestra `path` (ya validada). Solo en compilaciones de depuración, si existe `VALI_OPENER_LOG`, la llamada se anota
+/// en ese archivo (`open<TAB>ruta` o `reveal<TAB>ruta`) en lugar de ejecutarse: así las pruebas verifican la llamada real sin
+/// abrir el Explorador. En release esta rama no existe.
+fn launch_opener(app: &AppHandle, action: OpenAction, path: &Path) -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    if let Some(log) = std::env::var_os("VALI_OPENER_LOG") {
+        use std::io::Write;
+        let tag = if action == OpenAction::Open { "open" } else { "reveal" };
+        let mut f = fs::OpenOptions::new().create(true).append(true).open(log).map_err(|e| e.to_string())?;
+        return writeln!(f, "{tag}\t{}", path.to_string_lossy()).map_err(|e| e.to_string());
+    }
+    use tauri_plugin_opener::OpenerExt;
+    let opener = app.opener();
+    match action {
+        OpenAction::Open => opener.open_path(path.to_string_lossy().into_owned(), None::<&str>),
+        OpenAction::Reveal => opener.reveal_item_in_dir(path),
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// Abre una carpeta local existente en el Explorador.
 #[tauri::command]
-fn open_path(path: String) -> Result<(), String> {
-    let dir = check_open_path(&path)?;
-    std::process::Command::new(explorer_exe()).arg(&dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+async fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
+    let p = check_open_path(&path)?;
+    launch_opener(&app, OpenAction::Open, &p)
 }
 
-/// Abre el Explorador en la carpeta del archivo, con el archivo seleccionado.
+/// Abre el Explorador en la carpeta de un archivo local existente, con el archivo seleccionado.
 #[tauri::command]
-fn reveal_path(path: String) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    let file = check_reveal_path(&path)?;
-    std::process::Command::new(explorer_exe()).raw_arg(reveal_select_arg(&file)).spawn().map(|_| ()).map_err(|e| e.to_string())
+async fn reveal_in_folder(app: AppHandle, path: String) -> Result<(), String> {
+    let p = check_reveal_path(&path)?;
+    launch_opener(&app, OpenAction::Reveal, &p)
+}
+
+/// Abre un PDF local existente con la aplicación predeterminada.
+#[tauri::command]
+async fn open_document(app: AppHandle, path: String) -> Result<(), String> {
+    let p = check_open_document(&path)?;
+    launch_opener(&app, OpenAction::Open, &p)
 }
 
 fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
@@ -480,6 +518,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(Runner::default())
         .setup(|app| {
             // Contraseñas en claro de una ejecución anterior que murió a mitad de una unión.
@@ -497,7 +536,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, cancel_merge, pause_merge, export_text,
-            open_path, reveal_path, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats,
+            open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
@@ -951,8 +990,97 @@ mod tests {
     }
 
     #[test]
-    fn reveal_select_arg_quotes_the_path() {
-        let arg = reveal_select_arg(Path::new(r"C:\Mis facturas\a, b.pdf"));
-        assert_eq!(arg, r#"/select,"C:\Mis facturas\a, b.pdf""#);
+    fn open_document_rejects_unc_urls_folders_non_pdf_and_missing() {
+        assert_eq!(check_open_document(r"\\servidor\share\a.pdf").unwrap_err(), "Solo se pueden abrir rutas locales");
+        assert!(check_open_document("//servidor/share/a.pdf").is_err());
+        assert!(check_open_document("https://ejemplo.com/a.pdf").is_err());
+        assert!(check_open_document("file:///C:/a.pdf").is_err());
+        let t = tempfile::tempdir().unwrap();
+        assert!(check_open_document(&t.path().to_string_lossy()).is_err(), "una carpeta no es un PDF");
+        assert_eq!(check_open_document(&t.path().join("no-existe.pdf").to_string_lossy()).unwrap_err(), "El archivo ya no existe");
+        let exe = t.path().join("programa.exe");
+        fs::write(&exe, b"MZ").unwrap();
+        assert_eq!(check_open_document(&exe.to_string_lossy()).unwrap_err(), "Solo se pueden abrir PDF locales");
+        let sin = t.path().join("sinextension");
+        fs::write(&sin, b"x").unwrap();
+        assert!(check_open_document(&sin.to_string_lossy()).is_err());
+        let falsa = t.path().join("a.pdf.exe");
+        fs::write(&falsa, b"x").unwrap();
+        assert!(check_open_document(&falsa.to_string_lossy()).is_err(), "la extensión que cuenta es la última");
+    }
+
+    #[test]
+    fn open_document_accepts_pdf_in_any_case_without_verbatim_prefix() {
+        let t = tempfile::tempdir().unwrap();
+        for name in ["a.pdf", "B.PDF", "c d (1).Pdf"] {
+            let f = t.path().join(name);
+            fs::write(&f, b"%PDF-").unwrap();
+            let ok = check_open_document(&f.to_string_lossy()).unwrap();
+            assert!(ok.is_file());
+            assert!(!ok.to_string_lossy().starts_with(r"\?\"));
+        }
+    }
+
+    #[test]
+    fn open_document_rejects_every_non_pdf_even_if_it_exists() {
+        let t = tempfile::tempdir().unwrap();
+        // Una lista de bloqueo se queda corta (.msc, .rdp, .inf, .gadget, .settingcontent-ms, .library-ms, .xll...): aquí solo vale .pdf.
+        for name in [
+            "a.exe", "a.EXE", "a.msc", "a.rdp", "a.inf", "a.lnk", "a.gadget", "a.settingcontent-ms", "a.library-ms", "a.xll", "a.bat", "a.cmd", "a.ps1", "a.js", "a.hta", "a.url", "a.pdf.exe",
+            "a.pdf.lnk", "a.pdf.", "a", "a.pdfx", "a.pdf.msc",
+        ] {
+            let f = t.path().join(name);
+            // En Windows «a.pdf.» se normaliza a «a.pdf»; lo que se prueba es lo que acabe existiendo.
+            if fs::write(&f, b"x").is_err() {
+                continue;
+            }
+            let r = check_open_document(&f.to_string_lossy());
+            if name == "a.pdf." {
+                if let Ok(p) = r {
+                    assert!(p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")));
+                }
+            } else {
+                assert_eq!(r.unwrap_err(), "Solo se pueden abrir PDF locales", "{name} debe rechazarse");
+            }
+        }
+        // La extensión que cuenta es la última, tras canonizar: un flujo alterno o un nombre corto no la cambian.
+        let exe = t.path().join("real.exe");
+        fs::write(&exe, b"x").unwrap();
+        assert!(check_open_document(&format!("{}::$DATA", exe.to_string_lossy())).is_err());
+        assert!(check_open_document(&format!("{} ", exe.to_string_lossy())).map_or(true, |p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))));
+    }
+
+    #[test]
+    fn open_document_accepts_a_real_pdf_with_double_extension_only_when_the_last_is_pdf() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("informe.exe.pdf");
+        fs::write(&f, b"%PDF-").unwrap();
+        assert!(check_open_document(&f.to_string_lossy()).is_ok());
+    }
+
+    #[test]
+    fn open_document_does_not_follow_a_link_to_a_non_pdf() {
+        // Un acceso simbólico con nombre .pdf que apunta a un .exe se canoniza al destino y se rechaza (si el sistema deja crearlo).
+        let t = tempfile::tempdir().unwrap();
+        let target = t.path().join("destino.exe");
+        fs::write(&target, b"x").unwrap();
+        let link = t.path().join("enlace.pdf");
+        if std::os::windows::fs::symlink_file(&target, &link).is_ok() {
+            assert_eq!(check_open_document(&link.to_string_lossy()).unwrap_err(), "Solo se pueden abrir PDF locales");
+        }
+    }
+
+    #[test]
+    fn open_commands_validate_before_touching_the_plugin() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("a b.pdf");
+        fs::write(&f, b"x").unwrap();
+        assert!(check_open_document(&f.to_string_lossy()).unwrap().ends_with("a b.pdf"));
+        assert!(check_reveal_path(&f.to_string_lossy()).is_ok());
+        assert!(check_open_path(&t.path().to_string_lossy()).is_ok());
+        assert!(check_open_path(&f.to_string_lossy()).is_err());
+        assert!(check_reveal_path(&t.path().to_string_lossy()).is_err());
+        assert_eq!(check_open_path(&t.path().join("no-hay").to_string_lossy()).unwrap_err(), "La carpeta ya no existe");
+        assert_eq!(check_reveal_path(&t.path().join("no-hay.pdf").to_string_lossy()).unwrap_err(), "El archivo ya no existe");
     }
 }

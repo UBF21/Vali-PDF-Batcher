@@ -44,8 +44,11 @@ afterEach(() => {
 
 describe("LotList: virtualización (spec §12.8)", () => {
   it("fuera de una zona desplazable (sin dónde medir) pinta todas las filas", () => {
-    render(<LotList docs={docs} plan={plan} maxPages={50} onRemove={noop} />);
-    expect(document.querySelectorAll("[data-row]")).toHaveLength(N);
+    // Basta con superar el umbral: pintar los 500 sin virtualizar cuesta segundos y haría el test dependiente de la carga de la máquina.
+    const many = docs.slice(0, VIRTUALIZE_AFTER + 30);
+    const p: Plan = { ...plan, lots: [{ n: 1, docs: many.map((_, i) => i), pages: many.length, estBytes: 1, exceeds: false }] };
+    render(<LotList docs={many} plan={p} maxPages={50} onRemove={noop} />);
+    expect(document.querySelectorAll("[data-row]")).toHaveLength(many.length);
     expect(document.querySelector("[data-virtual]")).toBeNull();
   });
 

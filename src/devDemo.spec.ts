@@ -47,6 +47,13 @@ describe("variantes de ?demo", () => {
   });
   it("?docs=N crea listas grandes o las acorta con documentos sanos", () => {
     expect(buildDemoCatalog(40)).toHaveLength(40);
+    // ?dupes=N: los N primeros pares añadidos comparten contenido (clave), sin cambiar cuántos documentos hay.
+    const withDupes = buildDemoCatalog(40, 5);
+    expect(withDupes).toHaveLength(40);
+    const keys = new Map<string, number>();
+    for (const e of withDupes.slice(17)) keys.set(e.key, (keys.get(e.key) ?? 0) + 1);
+    expect([...keys.values()].filter((n) => n === 2)).toHaveLength(5);
+    expect(withDupes[18].info.size).toBe(withDupes[17].info.size);
     expect(buildDemoCatalog(40).slice(17).every((e) => e.kind === "ok")).toBe(true);
     const few = limitDocs(all, 3);
     expect(few).toHaveLength(3);

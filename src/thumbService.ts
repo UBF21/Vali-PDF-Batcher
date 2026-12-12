@@ -10,6 +10,8 @@ export interface ThumbRequest {
   size: number;
   modified: number;
   password?: string;
+  /** Menor = antes. La cola atiende primero lo más cercano al centro de la pantalla; sin valor cuenta 0 (FIFO entre iguales). */
+  priority?: number;
 }
 
 /** Por qué una petición no dio imagen: cancelada por quien la pidió, o fallo del motor. */
@@ -43,6 +45,7 @@ interface Job {
   key: string;
   refs: number;
   started: boolean;
+  priority: number;
   promise: Promise<string>;
   resolve: (url: string) => void;
   reject: (e: ThumbError) => void;
@@ -70,9 +73,16 @@ export function createThumbService(fetcher: (r: ThumbRequest) => Promise<ArrayBu
     }
   };
 
+  /** Posición del trabajo de menor prioridad (el más antiguo entre iguales). */
+  const nextIndex = (): number => {
+    let best = 0;
+    for (let i = 1; i < queue.length; i++) if (queue[i]!.priority < queue[best]!.priority) best = i;
+    return best;
+  };
+
   const pump = () => {
     while (running < concurrency && queue.length > 0) {
-      const job = queue.shift()!;
+      const job = queue.splice(nextIndex(), 1)[0]!;
       job.started = true;
       running++;
       new Promise<ArrayBuffer>((resolve) => resolve(fetcher(job.req)))
@@ -102,7 +112,7 @@ export function createThumbService(fetcher: (r: ThumbRequest) => Promise<ArrayBu
       reject = rej;
     });
     promise.catch(() => undefined); // nadie más obligado a escuchar: sin avisos de «rechazo no gestionado»
-    return { req, key, refs: 0, started: false, promise, resolve, reject };
+    return { req, key, refs: 0, started: false, priority: req.priority ?? 0, promise, resolve, reject };
   };
 
   function request(req: ThumbRequest): ThumbHandle {
@@ -124,7 +134,7 @@ export function createThumbService(fetcher: (r: ThumbRequest) => Promise<ArrayBu
       job = newJob(req, key);
       inflight.set(key, job);
       queue.push(job);
-    }
+    } else if (!job.started) job.priority = Math.min(job.priority, req.priority ?? 0);
     const mine = job;
     mine.refs++;
     let settled = false;

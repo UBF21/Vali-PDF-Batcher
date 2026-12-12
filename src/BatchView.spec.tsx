@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, onAnalyzeProgress, onFinished, onProgress, pickSavePath } from "./api";
 import { BatchView } from "./BatchView";
+import { useDupePanel } from "./duplicates/useDupePanel";
 import { useBatch } from "./hooks";
 import { resetThumbService } from "./thumbs";
 import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Settings } from "./types";
@@ -232,6 +233,39 @@ describe("BatchView · avisos y progreso", () => {
     await waitFor(() => expect(screen.queryByText("b.pdf")).toBeNull());
     expect(screen.getByText("a.pdf")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Quitar duplicados" })).toBeNull();
+  });
+  it("«Revisar…» abre el panel; elegir y confirmar quita lo elegido y Ctrl+Z lo devuelve a su sitio", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    function WithPanel() {
+      const batch = useBatch({ ...settings, checkDuplicates: true });
+      const dupes = useDupePanel();
+      return <BatchView batch={batch} settings={{ ...settings, checkDuplicates: true }} onSettings={() => undefined} dupes={dupes} />;
+    }
+    render(<WithPanel />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Revisar…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Revisar duplicados" });
+    // Se conserva el segundo: en el grupo marco b.pdf.
+    await userEvent.click(within(dialog).getAllByRole("radio").find((r) => (r.getAttribute("aria-label") ?? "").startsWith("b.pdf"))!);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Quitar 1 duplicado" }));
+    await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
+    expect(screen.getByText("b.pdf")).toBeTruthy();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(await screen.findByText("a.pdf")).toBeTruthy();
+    const rows = Array.from(document.querySelectorAll("[data-row]")).map((r) => r.getAttribute("data-path"));
+    expect(rows).toEqual(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+  });
+  it("la marca «Duplicado» es un botón que abre el panel en su grupo", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    function WithPanel() {
+      const batch = useBatch({ ...settings, checkDuplicates: true });
+      const dupes = useDupePanel();
+      return <BatchView batch={batch} settings={{ ...settings, checkDuplicates: true }} onSettings={() => undefined} dupes={dupes} />;
+    }
+    render(<WithPanel />);
+    await drop("C:/in/a.pdf", "C:/in/b.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Ver duplicados de b.pdf" }));
+    expect(await screen.findByRole("dialog", { name: "Revisar duplicados" })).toBeTruthy();
   });
   it("si find_duplicates falla se ve el error y Unir sigue disponible", async () => {
     mocked.findDuplicates.mockRejectedValue(new Error("Error: sin acceso"));

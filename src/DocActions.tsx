@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, CircleAlert, Copy, Eye, FolderSearch, Info, Trash2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import type { DocInfo } from "./types";
 
@@ -120,7 +121,8 @@ export function PendingStatus({ doc }: { doc: DocInfo }) {
 }
 
 /** Avisos de un documento que sí se une: restricciones de permisos y copia de otro anterior. */
-export function DocFlags({ doc, duplicate }: { doc: DocInfo; duplicate: boolean }) {
+export function DocFlags({ doc, duplicate, onShowDuplicates }: { doc: DocInfo; duplicate: boolean; onShowDuplicates?: (path: string) => void }) {
+  const { t } = useTranslation();
   return (
     <>
       {doc.readOnly && (
@@ -129,11 +131,24 @@ export function DocFlags({ doc, duplicate }: { doc: DocInfo; duplicate: boolean 
           Solo lectura
         </span>
       )}
-      {duplicate && (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Tiene el mismo contenido que un documento anterior">
+      {duplicate && !onShowDuplicates && (
+        <span className="flex items-center gap-1 text-xs text-muted-foreground" title={t("dupes.badgeTitle")}>
           <Copy className="size-3.5" aria-hidden />
-          Duplicado
+          {t("dupes.badge")}
         </span>
+      )}
+      {duplicate && onShowDuplicates && (
+        <button
+          type="button"
+          data-dupe-badge
+          aria-label={t("dupes.badgeAria", { name: doc.name })}
+          title={t("dupes.badgeTitle")}
+          onClick={() => onShowDuplicates(doc.path)}
+          className="flex items-center gap-1 rounded-sm text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <Copy className="size-3.5" aria-hidden />
+          {t("dupes.badge")}
+        </button>
       )}
     </>
   );

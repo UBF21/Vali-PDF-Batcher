@@ -14,7 +14,8 @@ describe("notificación de Windows real", { skip }, () => {
   it("al terminar una unión sin foco, Windows recibe el aviso con el resultado", async () => {
     await resetApp({ notifyOnFinish: true });
     await useRealNotifications();
-    const before = toastHistory(aumid).length;
+    // Windows limita el historial por aplicación: al llenarse, la cantidad deja de crecer. Se compara por el id más alto, no por cuántos hay.
+    const lastId = Math.max(0, ...toastHistory(aumid).map((t) => t.id));
     await forceFocus(false);
     const files = copyReal(2);
     await drop(files);
@@ -24,7 +25,7 @@ describe("notificación de Windows real", { skip }, () => {
     assert.equal(listDir(DEST).filter((f) => f.endsWith(".pdf")).length, 1, "la unión sí se hizo");
     const toast = await waitFor(() => {
       const all = toastHistory(aumid);
-      return all.length > before ? all.find((t) => t.texts.includes("Unión terminada") && t.texts.includes("1 lote unido.")) : null;
+      return all.find((t) => t.id > lastId && t.texts.includes("Unión terminada") && t.texts.includes("1 lote unido.")) ?? null;
     }, "el aviso «Unión terminada · 1 lote unido.» en el servicio de notificaciones de Windows", 15000);
     assert.ok(toast);
   });

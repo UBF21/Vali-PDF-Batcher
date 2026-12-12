@@ -59,4 +59,15 @@ describe("paletteCommands", () => {
     expect(onLanguage).toHaveBeenLastCalledWith("system");
     expect(setup().list.some((c) => c.id.startsWith("language-"))).toBe(false);
   });
+
+  it("«Revisar duplicados…» solo aparece con onReviewDuplicates y lo ejecuta", () => {
+    expect(setup().list.some((c) => c.id === "review-duplicates")).toBe(false);
+    const onReviewDuplicates = vi.fn();
+    const list = paletteCommands({ navigate: vi.fn(), onTheme: vi.fn(), toggleSidebar: vi.fn(), addPaths: vi.fn(), showWelcome: vi.fn(), onReviewDuplicates });
+    const cmd = find(list, "review-duplicates");
+    expect(cmd.label).toBe("Revisar duplicados…");
+    expect(cmd.keys).toBe("Ctrl Shift D");
+    cmd.run();
+    expect(onReviewDuplicates).toHaveBeenCalledTimes(1);
+  });
 });

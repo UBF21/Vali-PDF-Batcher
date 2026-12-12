@@ -18,9 +18,14 @@ export const api = {
   findDuplicates: (paths: string[]) => invoke<string[][]>("find_duplicates", { paths }),
   createSamplePdfs: () => invoke<SampleSet>("create_sample_pdfs"),
   exportText: (path: string, content: string) => invoke<void>("export_text", { path, content }),
-  openPath: (path: string) => invoke<void>("open_path", { path }),
+  // Abrir y mostrar lo hacen comandos del motor que validan la ruta (local, existente, del tipo esperado; los PDF, con extensión .pdf real)
+  // y llaman al plugin opener desde Rust: la ventana no tiene permisos del plugin.
+  /** Abre una carpeta en el Explorador. */
+  openPath: (path: string) => invoke<void>("open_folder", { path }),
   /** Abre el Explorador en la carpeta del archivo, con el archivo seleccionado. */
-  revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  revealPath: (path: string) => invoke<void>("reveal_in_folder", { path }),
+  /** Abre un PDF con la aplicación predeterminada del sistema. */
+  openDocument: (path: string) => invoke<void>("open_document", { path }),
   /** PNG de la primera página (bytes crudos). La contraseña solo se envía para PDFs que el usuario ya desbloqueó. */
   thumbnail: (path: string, width: number, password?: string) => invoke<ArrayBuffer>("thumbnail", { path, width, password: password ?? null }),
   /** Metadatos del panel de detalle: páginas, tamaño de página, versión, cifrado, peso y fecha. */

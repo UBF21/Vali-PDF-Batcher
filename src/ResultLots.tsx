@@ -1,14 +1,43 @@
+import type { ReactNode } from "react";
 import { FileText, FolderSearch, Scissors } from "lucide-react";
 import { useLocale } from "./i18n/useLocale";
 import { errorText, lotLabel, partsList, recutGroups, warningText, type RecutGroup } from "./recut";
 import { Badge } from "@/components/ui/badge";
 import { formatBytes, formatPages } from "./format";
 import { IconAction } from "./ResultPaths";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { MenuEntries } from "./contextMenu/RowContextMenu";
+import { copyText } from "./contextMenu/copy";
+import { buildMenu, type MenuAction } from "./contextMenu/menuModel";
+import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 import type { LotResult } from "./types";
 
 interface Props {
   results: LotResult[];
   onReveal: (path: string) => void;
+  /** Abre el PDF generado con la aplicación predeterminada (menú contextual). */
+  onOpen?: (path: string) => void;
+}
+
+/** Menú contextual de un archivo generado: abrirlo, mostrarlo y copiar su ruta o nombre (spec 2 §2.6). */
+function OutputMenu({ path, onReveal, onOpen, children }: { path: string; onReveal: (p: string) => void; onOpen?: (p: string) => void; children: ReactNode }) {
+  const { t } = useTranslation();
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const items = buildMenu({ kind: "output", doc: { path, name, status: "ok", lot: null } }, { manualOrder: false, selected: new Set(), inDuplicateGroup: new Set(), lots: 0, canPreview: false }).filter((i) => onOpen || i.id !== "open");
+  const perform = (a: MenuAction) => {
+    if (a.type === "open") onOpen?.(a.path);
+    else if (a.type === "reveal") onReveal(a.path);
+    else if (a.type === "copy") void copyText(a.text).then((ok) => (ok ? toast.success(t(a.what === "name" ? "ctx.toast.nameCopied" : "ctx.toast.pathCopied")) : toast.error(t("ctx.err.copy"))));
+  };
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent className="min-w-56">
+        <MenuEntries items={items} perform={perform} />
+      </ContextMenuContent>
+    </ContextMenu>
+  );
 }
 
 /** Bloque de un lote re-cortado por peso: la división, lo que pesó cada parte frente al límite y por qué se hizo. */
@@ -32,7 +61,7 @@ function RecutNote({ r, group }: { r: LotResult; group: RecutGroup }) {
 }
 
 /** Lotes generados: tarjeta compacta por lote con nombre, páginas, peso, estado y «abrir ubicación». Scroll interno si son muchos. */
-export function ResultLots({ results, onReveal }: Props) {
+export function ResultLots({ results, onReveal, onOpen }: Props) {
   const { t, fmt } = useLocale();
   if (results.length === 0) return null;
   const groups = recutGroups(results);
@@ -43,8 +72,8 @@ export function ResultLots({ results, onReveal }: Props) {
         const name = r.file ?? `Lote ${lotLabel(r.n, r.part)}`;
         const group = groups.find((g) => g.n === r.n);
         const warning = warningText(r);
-        return (
-          <li key={`${r.n}-${r.part ?? 1}`} className="flex min-w-0 items-center gap-3 rounded-lg border bg-background/60 px-3 py-2.5">
+        const item = (
+          <li key={`${r.n}-${r.part ?? 1}`} data-output-path={r.output ?? undefined} className="flex min-w-0 items-center gap-3 rounded-lg border bg-background/60 px-3 py-2.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
               <FileText className="size-4" aria-hidden />
             </span>
@@ -74,6 +103,13 @@ export function ResultLots({ results, onReveal }: Props) {
               </IconAction>
             )}
           </li>
+        );
+        return sealed && r.output ? (
+          <OutputMenu key={`${r.n}-${r.part ?? 1}`} path={r.output} onReveal={onReveal} onOpen={onOpen}>
+            {item}
+          </OutputMenu>
+        ) : (
+          item
         );
       })}
     </ul>

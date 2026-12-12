@@ -18,6 +18,8 @@ function setup(phase: "idle" | "running" | "finished" = "idle", snapshot: Remova
     restorePaths: vi.fn(),
     phase,
     duplicatePaths: ["d"],
+    // La lista tras quitar: la instantánea de prueba quita «b» y «c» de [a, b, c, d].
+    paths: ["a", "d"],
   };
   const h = renderHook((p: { b: typeof batch }) => useUndoRemoval(p.b), { initialProps: { b: batch } });
   return { batch, h };
@@ -56,6 +58,37 @@ describe("teclas", () => {
     expect(typingInField(document.createElement("textarea"))).toBe(true);
     expect(typingInField(document.createElement("button"))).toBe(false);
     expect(typingInField(null)).toBe(false);
+  });
+});
+
+describe("useUndoRemoval: invalidación por otra edición de la lista (spec 4)", () => {
+  it("añadir un documento después de quitar descarta el aviso y Ctrl+Z ya no restaura", () => {
+    const { batch, h } = setup();
+    act(() => void h.result.current.remove(["b", "c"]));
+    h.rerender({ b: { ...batch, paths: ["a", "d", "nuevo"] } });
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-1");
+    ctrlZ();
+    expect(batch.restorePaths).not.toHaveBeenCalled();
+  });
+  it("la misma lista (otra referencia) no invalida; quitar otro más sí", () => {
+    const { batch, h } = setup();
+    act(() => void h.result.current.remove(["b", "c"]));
+    h.rerender({ b: { ...batch, paths: ["a", "d"] } });
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    h.rerender({ b: { ...batch, paths: ["a"] } });
+    expect(toast.dismiss).toHaveBeenCalled();
+  });
+  it("reordenar invalida", () => {
+    const { batch, h } = setup();
+    act(() => void h.result.current.remove(["b", "c"]));
+    h.rerender({ b: { ...batch, paths: ["d", "a"] } });
+    ctrlZ();
+    expect(batch.restorePaths).not.toHaveBeenCalled();
+  });
+  it("con nombre, el aviso dice cuál se quitó", async () => {
+    const { h } = setup("idle", snap(["b"]));
+    act(() => void h.result.current.remove(["b"], "b.pdf"));
+    expect(vi.mocked(toast).mock.calls[0]?.[0]).toBe("Se quitó «b.pdf» de la lista.");
   });
 });
 

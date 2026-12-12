@@ -24,6 +24,7 @@ sha2 = "0.11.3"
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-notification = "2.8.1"
+tauri-plugin-opener = "2.7.3"
 zeroize = { version = "1.9.2", features = ["derive"] }
 
 [build-dependencies]

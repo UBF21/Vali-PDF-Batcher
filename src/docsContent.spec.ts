@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "cancelar", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "cancelar", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -238,6 +238,11 @@ describe("DOCS: cierre del MVP (lote E)", () => {
   });
   it("documenta el tema y la carpeta «Unidos» por defecto", () => {
     expect(text("vistas")).toMatch(/Tema claro, oscuro o del sistema/);
+    expect(text("vistas")).toMatch(/Rejilla de cientos de documentos/);
+    expect(text("menu")).toContain("Mayús + F10");
+    expect(text("menu")).toMatch(/Mover a otro lote/);
+    expect(text("duplicados")).toMatch(/Revisar duplicados/);
+    expect(text("duplicados")).toContain("Ctrl + Z");
     expect(text("empezar")).toMatch(/«Unidos»/);
   });
   it("el aviso de un original que desapareció dice lo que hace el motor: se excluye y el resto del lote se une", () => {

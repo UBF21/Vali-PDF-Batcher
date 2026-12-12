@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos de la ventana principal",
+  "description": "Permisos de la ventana principal. Sin permisos `opener:*`: abrir y mostrar lo hacen comandos propios que validan la ruta (open_document, open_folder, reveal_in_folder).",
   "windows": ["main"],
   "permissions": [
     "core:default",

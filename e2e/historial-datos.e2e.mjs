@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { choose, interceptCommands, page, shot, sleep, useApp, DEST, waitFor, drop } from "./harness.mjs";
+import { choose, clearOpenerLog, openerCalls, page, shot, sleep, useApp, DEST, waitFor, drop } from "./harness.mjs";
 import { detail, go, items, limitSelect, readStore, savedHistory, seed, shown, seedEntry, storeFile } from "./historial-helpers.mjs";
 import { copies, corpus, load, runAndWait } from "./lote-b.mjs";
 import { resetApp, writeStore } from "./harness.mjs";
@@ -104,7 +104,7 @@ describe("límite, recorte, borrado y búsqueda del historial (spec §5.17)", { 
 });
 
 describe("abrir ubicación, carpeta y reporte desde el historial", { skip }, () => {
-  it("usa reveal_path y open_path con las rutas reales (sin abrir el Explorador) y avisa si el archivo ya no está", async () => {
+  it("llama al plugin opener desde el motor con las rutas reales (registro de pruebas, sin abrir el Explorador) y avisa si el archivo ya no está", async () => {
     await load(copies([0, 1, 2]));
     await runAndWait();
     await go(4, "Historial");
@@ -112,20 +112,19 @@ describe("abrir ubicación, carpeta y reporte desde el historial", { skip }, () 
     const e = (await savedHistory(1)).entries[0];
     const lot = e.lots[0];
     const report = e.reports.find((r) => r.kind === "report");
-    const spy = await interceptCommands(["reveal_path", "open_path"]);
+    clearOpenerLog();
     await page.getByRole("button", { name: `Abrir ubicación de ${path.basename(lot.file)}` }).click();
     await page.getByRole("button", { name: "Abrir carpeta de destino" }).click();
     await page.getByRole("button", { name: "Ver reporte" }).click();
-    await waitFor(async () => (await spy.calls()).length >= 3, "las tres llamadas");
-    const calls = await spy.calls();
-    await spy.stop();
+    await waitFor(async () => openerCalls().length >= 3, "las tres llamadas");
+    const calls = openerCalls();
     const norm = (p) => path.normalize(p).toLowerCase();
-    assert.equal(calls[0].cmd, "reveal_path");
-    assert.equal(norm(calls[0].args.path), norm(lot.file));
-    assert.equal(calls[1].cmd, "open_path");
-    assert.equal(norm(calls[1].args.path), norm(DEST));
-    assert.equal(calls[2].cmd, "reveal_path");
-    assert.equal(norm(calls[2].args.path), norm(report.path));
+    assert.equal(calls[0].action, "reveal");
+    assert.equal(norm(calls[0].path), norm(lot.file));
+    assert.equal(calls[1].action, "open");
+    assert.equal(norm(calls[1].path), norm(DEST));
+    assert.equal(calls[2].action, "reveal");
+    assert.equal(norm(calls[2].path), norm(report.path));
     assert.equal(await page.getByRole("alert").count(), 0);
     await shot("140-historial-detalle-lotes");
 

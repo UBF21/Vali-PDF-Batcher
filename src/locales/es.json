@@ -1,6 +1,7 @@
 {
   "common": {
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "cancel": "Cancelar"
   },
   "settings": {
     "language": {
@@ -21,7 +22,8 @@
     "removed_other": "Se quitaron {{count}} documentos de la lista.",
     "restored_one": "Se restauró {{count}} documento.",
     "restored_other": "Se restauraron {{count}} documentos.",
-    "expired": "Ya no se puede deshacer: la lista cambió."
+    "expired": "Ya no se puede deshacer: la lista cambió.",
+    "removedNamed": "Se quitó «{{name}}» de la lista."
   },
   "rules": {
     "recut": {
@@ -145,5 +147,145 @@
         }
       }
     }
+  },
+  "lots": {
+    "cut": "Lote {{n}} · {{pages}} págs · ≈ {{size}}",
+    "exceeds": "excede el límite",
+    "pendingHeader": "Pendientes · {{count}} · quedan fuera de los lotes hasta que los resuelvas"
+  },
+  "grid": {
+    "list": "Documentos por lote",
+    "pendingLabel": "Pendientes",
+    "lotLabel": "Lote {{n}}",
+    "page": "Pág {{from}}",
+    "pages": "Págs {{from}}–{{to}}",
+    "select": "Seleccionar {{name}}",
+    "cardLabel": "{{name}}, lote {{lot}}, orden {{order}}",
+    "cardLabelPending": "{{name}}, pendiente",
+    "position": "Documento {{index}} de {{total}}"
+  },
+  "ctx": {
+    "doc": {
+      "preview": "Ver miniatura",
+      "details": "Detalles…",
+      "open": "Abrir PDF",
+      "reveal": "Mostrar en el Explorador",
+      "copyPath": "Copiar ruta",
+      "copyName": "Copiar nombre",
+      "select": "Seleccionar",
+      "deselect": "Quitar de la selección",
+      "up": "Subir",
+      "down": "Bajar",
+      "moveTo": "Mover a otro lote",
+      "moveToPrev": "Al lote anterior",
+      "moveToNext": "Al lote siguiente",
+      "moveToPick": "Elegir lote…",
+      "moveNeedsManual": "Mover (requiere orden manual)",
+      "moveNeedsManualHint": "Cambia el orden a «Manual» en Reglas para mover documentos entre lotes",
+      "dupes": "Ver duplicados…",
+      "remove": "Quitar de la lista"
+    },
+    "many": {
+      "remove": "Quitar {{count}} seleccionados de la lista",
+      "copyPaths": "Copiar {{count}} rutas",
+      "move": "Mover {{count}} documentos…",
+      "clearSelection": "Quitar la selección"
+    },
+    "pending": {
+      "password": "Introducir contraseña…"
+    },
+    "lot": {
+      "select": "Seleccionar los {{count}} documentos",
+      "deselect": "Quitar la selección del lote",
+      "copyList": "Copiar la lista de documentos",
+      "remove": "Quitar los {{count}} documentos de la lista"
+    },
+    "pendingHeader": {
+      "password": "Probar una contraseña en todos…",
+      "remove": "Quitar todos los pendientes"
+    },
+    "confirm": {
+      "keep": "Conservar",
+      "lot": {
+        "title": "¿Quitar {{count}} documentos del lote {{n}}?",
+        "desc": "Solo salen de la lista; tus archivos no se borran. Podrás deshacerlo.",
+        "confirm": "Quitar de la lista"
+      }
+    },
+    "move": {
+      "title": "Elegir lote",
+      "desc": "Escribe el número del lote al que quieres mover {{items}}.",
+      "label": "Lote de destino",
+      "range": "De 1 a {{max}}",
+      "confirm": "Mover",
+      "invalid": "Elige un número entre 1 y {{max}}.",
+      "itemsOne": "el documento",
+      "itemsMany": "los {{count}} documentos"
+    },
+    "toast": {
+      "pathCopied": "Ruta copiada",
+      "nameCopied": "Nombre copiado",
+      "pathsCopied": "Rutas copiadas",
+      "listCopied": "Lista copiada",
+      "movedExact": "Movido al lote {{n}}.",
+      "movedElsewhere": "Se movió «{{name}}» junto al lote {{asked}}. Con el límite actual quedó en el lote {{got}}.",
+      "movedManyElsewhere": "Se movieron {{count}} documentos junto al lote {{asked}}. Con el límite actual quedaron repartidos entre los lotes {{got}}."
+    },
+    "err": {
+      "open": "No se pudo abrir el documento: {{reason}}",
+      "copy": "No se pudo copiar al portapapeles.",
+      "password": "No hay campo de contraseña que mostrar.",
+      "openOutput": "No se pudo abrir el documento."
+    }
+  },
+  "dupes": {
+    "review": "Revisar…",
+    "quickRemove": "Quitar duplicados",
+    "badge": "Duplicado",
+    "badgeAria": "Ver duplicados de {{name}}",
+    "notice_one": "{{count}} documento duplicado",
+    "notice_other": "{{count}} documentos duplicados",
+    "title": "Revisar duplicados",
+    "desc": "Estos documentos tienen exactamente el mismo contenido. Elige cuál conservar en cada grupo; los demás solo se quitan de la lista (tus archivos no se borran).",
+    "keepLabel": "Conservar",
+    "keepBy": {
+      "first": "El primero de la lista",
+      "oldest": "El más antiguo",
+      "newest": "El más reciente",
+      "folder": "El de la carpeta…",
+      "all": "Conservar todos"
+    },
+    "folder": "Carpeta preferida",
+    "applyAll": "Aplicar a todos los grupos",
+    "applyGroup": "Aplicar criterio a este grupo",
+    "confirmResetTitle": "¿Aplicar el criterio a todos los grupos?",
+    "confirmReset": "Se perderán tus ajustes por grupo.",
+    "summaryGroups_one": "{{count}} grupo",
+    "summaryGroups_other": "{{count}} grupos",
+    "summaryDocs_one": "{{count}} documento",
+    "summaryDocs_other": "{{count}} documentos",
+    "summaryRemove_one": "se quitará {{count}}",
+    "summaryRemove_other": "se quitarán {{count}}",
+    "group_one": "Grupo {{n}} · {{count}} copia · {{size}}",
+    "group_other": "Grupo {{n}} · {{count}} copias · {{size}}",
+    "member": {
+      "keep": "se conserva",
+      "remove": "se quitará",
+      "oldest": "más antiguo",
+      "newest": "más reciente",
+      "lot": "Lote {{n}}",
+      "created": "Creado: {{date}}"
+    },
+    "showMore_one": "Mostrar la {{count}} restante",
+    "showMore_other": "Mostrar las {{count}} restantes",
+    "cancel": "Cancelar",
+    "confirm_one": "Quitar {{count}} duplicado",
+    "confirm_other": "Quitar {{count}} duplicados",
+    "toast_one": "Se quitó {{count}} duplicado de la lista.",
+    "toast_other": "Se quitaron {{count}} duplicados de la lista.",
+    "cmd": "Revisar duplicados…",
+    "folderTitle": "Carpeta: {{path}}",
+    "listLabel": "Grupos de documentos duplicados",
+    "badgeTitle": "Tiene el mismo contenido que un documento anterior"
   }
 }

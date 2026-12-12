@@ -3,7 +3,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
-import { moveInOrder } from "./manualOrder";
+import { moveInOrder, moveToLot as moveToLotOrder } from "./manualOrder";
 import type { AnalyzeProgress, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
@@ -199,19 +199,17 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     };
   }, [analysis, settings.checkDuplicates]);
 
-  // Copias: todo miembro de un grupo salvo el primero según el orden de la lista.
-  const duplicates = useMemo(() => {
-    const out = new Set<string>();
-    if (!settings.checkDuplicates || !analysis || !dupGroups) return out;
+  // Grupos de contenido idéntico vigentes (2 o más rutas presentes), cada uno en el orden de la lista. Vacío si la verificación está
+  // apagada o el análisis de duplicados aún no corresponde a la lista actual.
+  const duplicateGroups = useMemo(() => {
+    if (!settings.checkDuplicates || !analysis || !dupGroups) return [];
     const okPaths = analysis.docs.filter((d) => d.status === "ok").map((d) => d.path);
-    if (dupGroups.key !== JSON.stringify(okPaths)) return out;
+    if (dupGroups.key !== JSON.stringify(okPaths)) return [];
     const index = new Map(analysis.paths.map((p, i) => [p, i]));
-    for (const g of dupGroups.groups) {
-      const present = g.filter((p) => index.has(p)).sort((a, b) => index.get(a)! - index.get(b)!);
-      present.slice(1).forEach((p) => out.add(p));
-    }
-    return out;
+    return dupGroups.groups.map((g) => g.filter((p) => index.has(p)).sort((a, b) => index.get(a)! - index.get(b)!)).filter((g) => g.length > 1);
   }, [settings.checkDuplicates, analysis, dupGroups]);
+  // Copias: todo miembro de un grupo salvo el primero según el orden de la lista.
+  const duplicates = useMemo(() => new Set(duplicateGroups.flatMap((g) => g.slice(1))), [duplicateGroups]);
 
   // Cambiar la lista de documentos descarta el aviso de un inicio fallido (ya no se refiere a lo mismo).
   useEffect(() => setStartError(null), [paths]);
@@ -362,6 +360,17 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
       if (settings.order !== "manual" || !ordered) return;
       const movable = new Set(ordered.plan.lots.flatMap((l) => l.docs.map((i) => ordered.docs[i].path)));
       setPaths((p) => moveInOrder(p, path, delta, movable));
+    },
+    [settings.order, ordered],
+  );
+
+  /** Orden manual: reubica documentos junto a un lote (el plan, secuencial, decide en cuál acaban). Devuelve false si no se puede. */
+  const moveToLot = useCallback(
+    (moved: string[], toLot: number): boolean => {
+      if (settings.order !== "manual" || !ordered) return false;
+      const lots = ordered.plan.lots.map((l) => l.docs.map((i) => ordered.docs[i].path));
+      setPaths((p) => moveToLotOrder(p, moved, toLot, lots));
+      return true;
     },
     [settings.order, ordered],
   );
@@ -531,9 +540,11 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     addPaths,
     removePath,
     movePath,
+    moveToLot,
     removePaths,
     removeWithUndo,
     restorePaths,
+    duplicateGroups,
     duplicatePaths: useMemo(() => [...duplicates], [duplicates]),
     retryPending,
     removeDuplicates,

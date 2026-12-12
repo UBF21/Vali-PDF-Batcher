@@ -1,28 +1,30 @@
 import { Lock } from "lucide-react";
 import { useCallback, useRef, type KeyboardEvent } from "react";
 import { DocRow, slotAttrs, slotBorder, type Slot } from "./DocRow";
-import { formatBytes } from "./format";
+import { useTranslation } from "react-i18next";
+import { cutText } from "./lotText";
 import { buildRows, type Row } from "./lots";
+import { useAnchorScroll, type Anchor } from "./anchor";
 import { jumpToEnd } from "./virtualJump";
-import { useVirtualRows } from "./virtualRows";
+import { useVirtualRows, VIRTUALIZE_AFTER } from "./virtualRows";
 import type { DocInfo, DocStatus, Lot, Plan } from "./types";
 
 /** Alto aproximado de una fila (el real se mide al pintarla): las de documento son más altas que los chips. */
 const estimateRow = (rows: Row[]) => (i: number) => (rows[i]?.kind === "doc" || rows[i]?.kind === "pending" ? 52 : 36);
 
 function PendingHeaderRow({ count, slot }: { count: number; slot?: Slot }) {
+  const { t } = useTranslation();
   return (
-    <li {...slotAttrs(slot)} className={`flex items-center gap-2 bg-muted/50 px-4 py-2 text-xs font-medium text-warn ${slotBorder(slot)}`}>
+    <li {...slotAttrs(slot)} data-pending-header className={`flex items-center gap-2 bg-muted/50 px-4 py-2 text-xs font-medium text-warn ${slotBorder(slot)}`}>
       <Lock className="size-3.5" aria-hidden />
-      <span>
-        Pendientes · {count} · quedan fuera de los lotes hasta que los resuelvas
-      </span>
+      <span>{t("lots.pendingHeader", { count })}</span>
     </li>
   );
 }
 
 /** Chip de corte de un lote: sus páginas y peso estimado; destella 1 s si el lote acaba de cambiar (spec §4.5). */
 function CutRow({ lot, maxPages, flashing, slot }: { lot: Lot; maxPages: number | null; flashing: boolean; slot?: Slot }) {
+  const { t } = useTranslation();
   return (
     <li
       {...slotAttrs(slot)}
@@ -31,11 +33,7 @@ function CutRow({ lot, maxPages, flashing, slot }: { lot: Lot; maxPages: number 
       className={`flex items-center gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-brand tabular-nums ${slotBorder(slot)} ${flashing ? "animate-lot-flash motion-reduce:animate-none" : ""}`}
     >
       <span className="h-px flex-1 border-t border-dashed border-brand/40" />
-      <span>
-        Lote {lot.n} · {lot.pages}
-        {maxPages ? `/${maxPages}` : ""} págs · ≈ {formatBytes(lot.estBytes)}
-        {lot.exceeds && " · excede el límite"}
-      </span>
+      <span>{cutText(t, lot, maxPages)}</span>
       <span className="h-px flex-1 border-t border-dashed border-brand/40" />
     </li>
   );
@@ -61,8 +59,12 @@ export interface LotListProps {
   passwordFor?: (path: string) => string | undefined;
   /** Con el orden manual: subir (-1) o bajar (+1) un documento de un lote. */
   onMove?: (path: string, delta: -1 | 1) => void;
+  /** Abre la revisión de duplicados en el grupo del documento. */
+  onShowDuplicates?: (path: string) => void;
   /** Lotes que acaban de cambiar al recalcularse el plan: su chip destella 1 s (spec §4.5). */
   flash?: ReadonlySet<number>;
+  /** Documento al que volver al llegar de la otra vista (se desplaza a él una vez). */
+  anchor?: Anchor | null;
 }
 
 /** Una fila cualquiera de la lista (encabezado de pendientes, chip de lote o documento), con su lugar si está virtualizada. */
@@ -85,6 +87,7 @@ function ListRow({ row, index, slot, props, onJump }: { row: Row; index: number;
       onReveal={props.onReveal}
       onPreview={props.onPreview}
       onMove={props.onMove}
+      onShowDuplicates={props.onShowDuplicates}
       onJump={onJump}
     />
   );
@@ -126,6 +129,11 @@ export function LotList(props: LotListProps) {
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const { virtualizer } = v;
+  useAnchorScroll(props.anchor, v.virtual || rows.length <= VIRTUALIZE_AFTER, (path) => {
+    const index = rowsRef.current.findIndex((r) => (r.kind === "doc" || r.kind === "pending") && r.doc.path === path);
+    if (v.virtual && index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
+    else v.listRef.current?.querySelector<HTMLElement>(`[data-row][data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "start" });
+  });
   const onJump = useCallback((e: KeyboardEvent<HTMLElement>) => jumpToEnd(e, rowsRef.current, virtualizer), [virtualizer]);
   if (v.virtual) return <VirtualUl rows={rows} props={props} v={v} onJump={onJump} />;
   return (

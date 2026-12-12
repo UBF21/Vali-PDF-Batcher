@@ -119,6 +119,18 @@ export function makeInput(specs) {
   return specs.map((spec) => writeSpec(dir, spec));
 }
 
+/** Registro de las llamadas al plugin opener que el binario de depuracion habria hecho (open<TAB>ruta / reveal<TAB>ruta). */
+export const OPENER_LOG = path.join(WORK, "opener.log");
+/** Llamadas al opener desde el ultimo clearOpenerLog(): [{ action: "open" | "reveal", path }]. */
+export function openerCalls() {
+  if (!fs.existsSync(OPENER_LOG)) return [];
+  return fs.readFileSync(OPENER_LOG, "utf8").split(/\r?\n/).filter(Boolean).map((l) => {
+    const [action, ...rest] = l.split("\t");
+    return { action, path: rest.join("\t") };
+  });
+}
+export const clearOpenerLog = () => fs.rmSync(OPENER_LOG, { force: true });
+
 export function writeStore(name, value) {
   fs.mkdirSync(APPDATA, { recursive: true });
   fs.writeFileSync(path.join(APPDATA, `${name}.json`), JSON.stringify(value));
@@ -147,6 +159,8 @@ async function launch(opts = {}) {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`,
       WEBVIEW2_USER_DATA_FOLDER: path.join(WORK, "webview"),
+      // Solo en el binario de depuración: abrir/mostrar se anota aquí en vez de abrir el Explorador (en release se ignora).
+      VALI_OPENER_LOG: OPENER_LOG,
     },
   });
   const cdp = `http://127.0.0.1:${CDP_PORT}`;

@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { copyReal, corpusPdfs, drop, interceptCommands, page, rawInvoke, resetApp, shot, useApp, waitFor, WORK } from "./harness.mjs";
+import { clearOpenerLog, copyReal, corpusPdfs, drop, openerCalls, page, rawInvoke, resetApp, shot, useApp, waitFor, WORK } from "./harness.mjs";
 
 useApp();
 
@@ -83,32 +83,81 @@ describe("acciones sobre la lista (spec §5.1)", { skip }, () => {
     await page.getByText(a, { exact: true }).waitFor();
   });
 
-  it("«Abrir ubicación» por fila llama a reveal_path con la ruta de ese archivo (sin abrir el Explorador)", async () => {
+  it("«Abrir ubicación» por fila: el comando reveal_in_folder valida la ruta y llama al plugin desde el motor (registro de pruebas, sin abrir el Explorador)", async () => {
     const files = await load(3);
     const target = files[1];
-    // Red de seguridad: sin el archivo, aunque la intercepción fallara el backend real rechazaría la ruta y nunca abriría el Explorador.
-    fs.rmSync(target);
-    const spy = await interceptCommands(["reveal_path"]);
+    clearOpenerLog();
     await page.getByRole("button", { name: `Abrir ubicación de ${path.basename(target)}` }).click();
-    await waitFor(async () => (await spy.calls()).length > 0, "la llamada a reveal_path").catch(async (e) => {
+    await waitFor(async () => openerCalls().length > 0, "la llamada al plugin opener").catch(async (e) => {
       throw new Error(`${e.message}; avisos en pantalla: ${JSON.stringify(await page.getByRole("alert").allInnerTexts())}`);
     });
-    await spy.stop();
-    const calls = await spy.calls();
+    const calls = openerCalls();
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].cmd, "reveal_path");
-    assert.equal(path.normalize(calls[0].args.path).toLowerCase(), path.normalize(target).toLowerCase());
+    assert.equal(calls[0].action, "reveal");
+    assert.equal(path.normalize(calls[0].path).toLowerCase(), path.normalize(target).toLowerCase());
     assert.equal(await page.getByRole("alert").filter({ hasText: "No se pudo abrir la ubicación" }).count(), 0);
   });
 
-  it("el comando reveal_path del backend real rechaza lo que no es un archivo local (sin lanzar nada)", async () => {
+  it("los comandos open_document, open_folder y reveal_in_folder del exe real rechazan todo lo que no sea un PDF/carpeta/archivo local, sin llamar al plugin", async () => {
     await resetApp();
-    const missing = await rawInvoke("reveal_path", { path: path.join(WORK, "no-existe.pdf") });
-    assert.match(missing.error, /ya no existe/);
-    const folder = await rawInvoke("reveal_path", { path: WORK });
-    assert.match(folder.error, /ya no existe/, "una carpeta no es un archivo");
-    const unc = await rawInvoke("reveal_path", { path: "\\\\servidor\\share\\a.pdf" });
-    assert.match(unc.error, /rutas locales/);
+    clearOpenerLog();
+    const dir = path.join(WORK, "rechazos");
+    fs.mkdirSync(dir, { recursive: true });
+    const make = (name) => {
+      const f = path.join(dir, name);
+      fs.writeFileSync(f, "no es un PDF");
+      return f;
+    };
+    // Ninguno es un PDF: aunque existan, el comando los rechaza (una lista de bloqueo dejaría pasar .msc, .rdp, .inf, .xll...).
+    for (const name of ["a.exe", "a.EXE", "a.msc", "a.rdp", "a.inf", "a.lnk", "a.xll", "a.gadget", "a.settingcontent-ms", "a.library-ms", "a.bat", "a.js", "a.url", "factura.pdf.exe", "factura.pdf.lnk", "sin-extension"]) {
+      const r = await rawInvoke("open_document", { path: make(name) });
+      assert.match(r.error ?? "", /Solo se pueden abrir PDF locales/, `${name} debe rechazarse: ${JSON.stringify(r)}`);
+    }
+    assert.match((await rawInvoke("open_document", { path: String.raw`\\servidor\share\a.pdf` })).error ?? "", /rutas locales/, "UNC");
+    assert.match((await rawInvoke("open_document", { path: "//servidor/share/a.pdf" })).error ?? "", /rutas locales/, "UNC con barras");
+    assert.match((await rawInvoke("open_document", { path: "https://ejemplo.com/a.pdf" })).error ?? "", /rutas locales/, "URL");
+    assert.match((await rawInvoke("open_document", { path: "file:///C:/Windows/notepad.exe" })).error ?? "", /rutas locales/, "URL file:");
+    assert.match((await rawInvoke("open_document", { path: dir })).error ?? "", /ya no existe/, "una carpeta no es un PDF");
+    assert.match((await rawInvoke("open_document", { path: path.join(dir, "no-existe.pdf") })).error ?? "", /ya no existe/, "ruta inexistente");
+    assert.ok((await rawInvoke("open_document", { path: "relativa.pdf" })).error, "ruta relativa inexistente");
+    assert.match((await rawInvoke("open_folder", { path: path.join(dir, "no-hay-carpeta") })).error ?? "", /ya no existe/);
+    assert.match((await rawInvoke("open_folder", { path: make("archivo.txt") })).error ?? "", /ya no existe/, "un archivo no es una carpeta");
+    assert.match((await rawInvoke("open_folder", { path: String.raw`\\servidor\share`})).error ?? "", /rutas locales/);
+    assert.match((await rawInvoke("reveal_in_folder", { path: dir })).error ?? "", /ya no existe/, "una carpeta no es un archivo");
+    assert.match((await rawInvoke("reveal_in_folder", { path: path.join(dir, "no-existe.pdf") })).error ?? "", /ya no existe/);
+    assert.match((await rawInvoke("reveal_in_folder", { path: "https://ejemplo.com/a.pdf" })).error ?? "", /rutas locales/);
+    assert.deepEqual(openerCalls(), [], "ningún rechazo llegó al plugin");
+  });
+
+  it("la interfaz YA NO puede invocar el plugin opener directamente (la llamada falla por permiso) y «Abrir PDF» funciona por el comando validado", async () => {
+    await resetApp();
+    clearOpenerLog();
+    // Se pide un archivo que no existe a propósito: si el permiso existiera, Windows mostraría un cuadro modal; sin permiso, el puente lo rechaza antes.
+    const probe = path.join(WORK, "sin-permiso.pdf");
+    const denied = /not allowed|Not allowed|forbidden|permission|permiso/i;
+    for (const [cmd, args] of [
+      ["plugin:opener|open_path", { path: probe }],
+      ["plugin:opener|open_path", { path: path.join(WORK, "probe.exe") }],
+      ["plugin:opener|open_path", { path: probe, with: "cmd" }],
+      ["plugin:opener|reveal_item_in_dir", { paths: [probe] }],
+      ["plugin:opener|open_url", { url: "https://ejemplo.com" }],
+    ]) {
+      const r = await rawInvoke(cmd, args);
+      assert.match(r.error ?? "", denied, `${cmd} debe fallar por permiso: ${JSON.stringify(r)}`);
+    }
+    assert.deepEqual(openerCalls(), []);
+    // Lo permitido pasa por el comando propio, que valida y llama al plugin desde Rust (aquí, al registro de pruebas).
+    const [pdf] = copyReal(1);
+    const ok = await rawInvoke("open_document", { path: pdf });
+    assert.deepEqual(ok, { ok: null });
+    const folder = await rawInvoke("open_folder", { path: path.dirname(pdf) });
+    assert.deepEqual(folder, { ok: null });
+    const norm = (p) => path.normalize(p).toLowerCase();
+    const calls = openerCalls();
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls.map((c) => c.action), ["open", "open"]);
+    assert.equal(norm(calls[0].path), norm(pdf));
+    assert.equal(norm(calls[1].path), norm(path.dirname(pdf)));
   });
 
   it("si el comando falla, la fila lo dice en pantalla", async () => {

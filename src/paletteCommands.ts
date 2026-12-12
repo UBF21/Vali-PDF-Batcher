@@ -13,6 +13,8 @@ export interface PaletteHandlers {
   showWelcome: () => void;
   /** Cambia el idioma de la interfaz; si falta, la paleta no ofrece los comandos de idioma. */
   onLanguage?: (pref: LanguagePref) => void;
+  /** Abre la revisión de duplicados; si falta (no hay grupos), la paleta no ofrece el comando. */
+  onReviewDuplicates?: () => void;
 }
 
 const VIEWS: { id: View; label: string }[] = [
@@ -45,6 +47,7 @@ export function paletteCommands(h: PaletteHandlers): PaletteCommand[] {
       run: () => void pickFolder().then((dir) => dir && h.addPaths([dir])),
     },
     { id: "welcome", label: "Ver la bienvenida", run: h.showWelcome },
+    ...(h.onReviewDuplicates ? [{ id: "review-duplicates", label: i18next.t("dupes.cmd"), keys: "Ctrl Shift D", run: h.onReviewDuplicates }] : []),
     ...languageCommands(h),
   ];
 }

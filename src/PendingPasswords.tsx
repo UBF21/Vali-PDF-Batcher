@@ -46,6 +46,7 @@ export function PasswordField({
     <form className="flex basis-full flex-wrap items-center gap-2 pb-2 pl-7" onSubmit={submit}>
       <Input
         ref={input}
+        data-password-for={path}
         type="password"
         autoComplete="off"
         className="h-9 max-w-64 flex-1 short:h-8"

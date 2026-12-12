@@ -1,6 +1,7 @@
 {
   "common": {
-    "undo": "Undo"
+    "undo": "Undo",
+    "cancel": "Cancel"
   },
   "settings": {
     "language": {
@@ -21,7 +22,8 @@
     "removed_other": "{{count}} documents were removed from the list.",
     "restored_one": "{{count}} document was restored.",
     "restored_other": "{{count}} documents were restored.",
-    "expired": "It can no longer be undone: the list has changed."
+    "expired": "It can no longer be undone: the list has changed.",
+    "removedNamed": "“{{name}}” was removed from the list."
   },
   "rules": {
     "recut": {
@@ -145,5 +147,145 @@
         }
       }
     }
+  },
+  "lots": {
+    "cut": "Batch {{n}} · {{pages}} pages · ≈ {{size}}",
+    "exceeds": "exceeds the limit",
+    "pendingHeader": "Pending · {{count}} · they stay out of the batches until you resolve them"
+  },
+  "grid": {
+    "list": "Documents by batch",
+    "pendingLabel": "Pending",
+    "lotLabel": "Batch {{n}}",
+    "page": "Page {{from}}",
+    "pages": "Pages {{from}}–{{to}}",
+    "select": "Select {{name}}",
+    "cardLabel": "{{name}}, batch {{lot}}, position {{order}}",
+    "cardLabelPending": "{{name}}, pending",
+    "position": "Document {{index}} of {{total}}"
+  },
+  "ctx": {
+    "doc": {
+      "preview": "View thumbnail",
+      "details": "Details…",
+      "open": "Open PDF",
+      "reveal": "Show in File Explorer",
+      "copyPath": "Copy path",
+      "copyName": "Copy name",
+      "select": "Select",
+      "deselect": "Remove from selection",
+      "up": "Move up",
+      "down": "Move down",
+      "moveTo": "Move to another batch",
+      "moveToPrev": "To the previous batch",
+      "moveToNext": "To the next batch",
+      "moveToPick": "Choose batch…",
+      "moveNeedsManual": "Move (needs manual order)",
+      "moveNeedsManualHint": "Set the order to “Manual” in Rules to move documents between batches",
+      "dupes": "View duplicates…",
+      "remove": "Remove from list"
+    },
+    "many": {
+      "remove": "Remove {{count}} selected from the list",
+      "copyPaths": "Copy {{count}} paths",
+      "move": "Move {{count}} documents…",
+      "clearSelection": "Clear the selection"
+    },
+    "pending": {
+      "password": "Enter password…"
+    },
+    "lot": {
+      "select": "Select the {{count}} documents",
+      "deselect": "Clear the batch selection",
+      "copyList": "Copy the document list",
+      "remove": "Remove the {{count}} documents from the list"
+    },
+    "pendingHeader": {
+      "password": "Try one password on all…",
+      "remove": "Remove all pending documents"
+    },
+    "confirm": {
+      "keep": "Keep",
+      "lot": {
+        "title": "Remove {{count}} documents from batch {{n}}?",
+        "desc": "They only leave the list; your files are not deleted. You can undo it.",
+        "confirm": "Remove from list"
+      }
+    },
+    "move": {
+      "title": "Choose batch",
+      "desc": "Type the number of the batch you want to move {{items}} to.",
+      "label": "Destination batch",
+      "range": "From 1 to {{max}}",
+      "confirm": "Move",
+      "invalid": "Choose a number between 1 and {{max}}.",
+      "itemsOne": "the document",
+      "itemsMany": "the {{count}} documents"
+    },
+    "toast": {
+      "pathCopied": "Path copied",
+      "nameCopied": "Name copied",
+      "pathsCopied": "Paths copied",
+      "listCopied": "List copied",
+      "movedExact": "Moved to batch {{n}}.",
+      "movedElsewhere": "“{{name}}” was moved next to batch {{asked}}. With the current limit it ended up in batch {{got}}.",
+      "movedManyElsewhere": "{{count}} documents were moved next to batch {{asked}}. With the current limit they ended up spread over batches {{got}}."
+    },
+    "err": {
+      "open": "The document could not be opened: {{reason}}",
+      "copy": "Could not copy to the clipboard.",
+      "password": "There is no password field to show.",
+      "openOutput": "The document could not be opened."
+    }
+  },
+  "dupes": {
+    "review": "Review…",
+    "quickRemove": "Remove duplicates",
+    "badge": "Duplicate",
+    "badgeAria": "View duplicates of {{name}}",
+    "notice_one": "{{count}} duplicate document",
+    "notice_other": "{{count}} duplicate documents",
+    "title": "Review duplicates",
+    "desc": "These documents have exactly the same content. Choose which one to keep in each group; the others are only removed from the list (your files are not deleted).",
+    "keepLabel": "Keep",
+    "keepBy": {
+      "first": "The first in the list",
+      "oldest": "The oldest",
+      "newest": "The newest",
+      "folder": "The one in the folder…",
+      "all": "Keep all"
+    },
+    "folder": "Preferred folder",
+    "applyAll": "Apply to all groups",
+    "applyGroup": "Apply criterion to this group",
+    "confirmResetTitle": "Apply the criterion to all groups?",
+    "confirmReset": "Your per-group adjustments will be lost.",
+    "summaryGroups_one": "{{count}} group",
+    "summaryGroups_other": "{{count}} groups",
+    "summaryDocs_one": "{{count}} document",
+    "summaryDocs_other": "{{count}} documents",
+    "summaryRemove_one": "{{count}} will be removed",
+    "summaryRemove_other": "{{count}} will be removed",
+    "group_one": "Group {{n}} · {{count}} copy · {{size}}",
+    "group_other": "Group {{n}} · {{count}} copies · {{size}}",
+    "member": {
+      "keep": "kept",
+      "remove": "will be removed",
+      "oldest": "oldest",
+      "newest": "newest",
+      "lot": "Batch {{n}}",
+      "created": "Created: {{date}}"
+    },
+    "showMore_one": "Show the remaining {{count}}",
+    "showMore_other": "Show the remaining {{count}}",
+    "cancel": "Cancel",
+    "confirm_one": "Remove {{count}} duplicate",
+    "confirm_other": "Remove {{count}} duplicates",
+    "toast_one": "{{count}} duplicate was removed from the list.",
+    "toast_other": "{{count}} duplicates were removed from the list.",
+    "cmd": "Review duplicates…",
+    "folderTitle": "Folder: {{path}}",
+    "listLabel": "Groups of duplicate documents",
+    "badgeTitle": "It has the same content as an earlier document"
   }
 }

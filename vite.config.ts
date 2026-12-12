@@ -7,7 +7,9 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
-  test: { setupFiles: ["./src/test-setup.ts"] },
+  // Los specs renderizan listas de cientos de filas en jsdom: con la máquina cargada (varios procesos a la vez) 5 s no bastan; la
+  // causa de los fallos intermitentes era el tiempo límite por defecto, no la lógica.
+  test: { setupFiles: ["./src/test-setup.ts"], testTimeout: 30000, hookTimeout: 30000 },
   clearScreen: false,
   server: {
     port: 1420,

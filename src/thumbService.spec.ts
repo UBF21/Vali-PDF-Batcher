@@ -132,3 +132,52 @@ describe("cola de miniaturas", () => {
     expect(h.fetcher.mock.calls[0][0].password).toBe("secreto");
   });
 });
+
+describe("prioridad y memoria de la cola (rejilla virtualizada)", () => {
+  it("atiende antes lo de menor prioridad y respeta el orden de llegada entre iguales", async () => {
+    const h = harness({ concurrency: 1 });
+    h.service.request(req("primero")); // ya empezó
+    h.service.request(req("lejos", { priority: 900 }));
+    h.service.request(req("cerca", { priority: 10 }));
+    h.service.request(req("cerca2", { priority: 10 }));
+    h.pending[0].ok(bytes());
+    await h.settle();
+    h.pending[1].ok(bytes());
+    await h.settle();
+    h.pending[2].ok(bytes());
+    await h.settle();
+    expect(h.fetcher.mock.calls.map((c) => c[0].path)).toEqual(["primero", "cerca", "cerca2", "lejos"]);
+  });
+
+  it("repetir una petición en cola con mejor prioridad la adelanta", async () => {
+    const h = harness({ concurrency: 1 });
+    h.service.request(req("a"));
+    h.service.request(req("b", { priority: 500 }));
+    h.service.request(req("c", { priority: 400 }));
+    h.service.request(req("b", { priority: 1 }));
+    h.pending[0].ok(bytes());
+    await h.settle();
+    expect(h.fetcher.mock.calls[1][0].path).toBe("b");
+  });
+
+  it("al desplazar rápido, lo que sale de vista antes de empezar se cancela y no llega al motor", async () => {
+    const h = harness({ concurrency: 1 });
+    h.service.request(req("a"));
+    const hs = ["b", "c", "d"].map((p) => h.service.request(req(p)));
+    hs.forEach((x) => x.cancel());
+    h.pending[0].ok(bytes());
+    await h.settle();
+    expect(h.fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("maxCached configurable: la más antigua se libera", async () => {
+    const h = harness({ concurrency: 1, maxCached: 2 });
+    for (const p of ["a", "b", "c"]) {
+      const r = h.service.request(req(p));
+      h.pending.at(-1)!.ok(bytes());
+      await r.promise;
+      await h.settle();
+    }
+    expect(h.revoked).toEqual(["blob:1"]);
+  });
+});

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { DEST, TEST_PASSWORD, WORK, corpusPdfs, copyReal, drop, interceptCommands, joinButton, listDir, page, qpdf, resetApp, shot, useApp, waitFor } from "./harness.mjs";
+import { DEST, TEST_PASSWORD, WORK, corpusPdfs, clearOpenerLog, copyReal, drop, joinButton, listDir, openerCalls, page, qpdf, resetApp, shot, useApp, waitFor } from "./harness.mjs";
 import { names } from "./miniaturas-comun.mjs";
 import { loadMany, pageScroll, restoreViewport, viewport } from "./ui-helpers.mjs";
 
@@ -48,11 +48,10 @@ describe("variantes del resultado", { skip }, () => {
     const lots = page.getByRole("list", { name: "Lotes generados" });
     await lots.waitFor();
     assert.ok((await lots.locator("li").count()) >= 1);
-    const reveal = interceptCommands(["reveal_path", "open_path"]);
-    const track = await reveal;
+    clearOpenerLog();
     await lots.getByRole("button", { name: "Abrir ubicación" }).first().click();
-    await waitFor(async () => (await track.calls()).length > 0, "«Abrir ubicación» llama al sistema");
-    await track.stop();
+    await waitFor(async () => openerCalls().length > 0, "«Abrir ubicación» llama al sistema");
+    assert.equal(openerCalls()[0].action, "reveal");
     const paths = page.getByRole("list", { name: "Rutas" });
     await paths.waitFor();
     assert.ok((await paths.textContent()).includes(DEST), "la ruta completa del destino está en el texto accesible");

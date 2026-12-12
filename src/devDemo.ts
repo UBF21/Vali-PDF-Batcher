@@ -11,6 +11,7 @@
  *   ?demo=danado           sanos + un dañado (sin protegido): pendiente «Dañado»
  *   ?demo=fallo            el lote 1 se sella y los demás fallan al escribir (motivo legible, reintentar)
  *   ?demo=fallo-medio      solo falla el lote 2 (fallo intermitente): los demás se sellan
+ *   ?dupes=N               (con ?docs=N > 17) los N primeros pares de documentos añadidos son copias exactas: sirve para revisar duplicados en bloque
  *   ?docs=N  ?paginas=N    (con cualquier variante) N documentos y N páginas por lote como máximo (cuántos lotes salen)
  *   &lento                 (con cualquier variante) cada documento tarda ~1 s: para verlo todo con calma
  *   ?demo=fallo-total      todos los lotes fallan y la unión devuelve un error
@@ -118,7 +119,7 @@ export function recutParts(n: number, docs: LotResult["docs"] & object, dest: st
 }
 
 /** Catálogo de documentos de demostración (determinista). */
-export function buildDemoCatalog(total = 17): Entry[] {
+export function buildDemoCatalog(total = 17, dupePairs = 0): Entry[] {
   const r = rng(42);
   const out: Entry[] = [];
   const mk = (i: number, ruc: string, serie: string, kind: Entry["kind"], opts: Partial<DocInfo> = {}, key?: string) => {
@@ -151,7 +152,14 @@ export function buildDemoCatalog(total = 17): Entry[] {
   mk(16, rucs[1], "F002-00006300", "ok");
   mk(17, rucs[2], "F002-00006311", "ok", { readOnly: true });
   // Con ?docs=N mayor que 17 se añaden documentos sanos (para ver listas y escenas grandes).
-  for (let i = 18; i <= total; i++) mk(i, rucs[i % rucs.length], `F00${i % 3}-${String(6226 + i * 7).padStart(8, "0")}`, "ok");
+  for (let i = 18; i <= total; i++) {
+    // Con ?dupes=N, los primeros N pares de documentos añadidos son copias exactas (mismo contenido, otro nombre).
+    const prev = out[out.length - 1];
+    const copy = (i - 18) % 2 === 1 && (i - 19) / 2 < dupePairs && prev?.kind === "ok";
+    const serie = `F00${i % 3}-${String(6226 + i * 7).padStart(8, "0")}`;
+    if (!copy) mk(i, rucs[i % rucs.length], serie, "ok");
+    else mk(i, rucs[i % rucs.length], `${serie}_copia`, "ok", { size: prev.info.size, pages: prev.info.pages }, prev.key);
+  }
   return out;
 }
 
@@ -200,7 +208,7 @@ export function installDevDemo(): boolean {
   // ?docs=N fija cuántos documentos hay; ?paginas=N, el máximo de páginas por lote (cuántos lotes salen).
   const docsN = Number(params.get("docs")) || 0;
   const pagesN = Number(params.get("paginas")) || 0;
-  const catalog = limitDocs(selectForMode(mode, buildDemoCatalog(Math.max(17, docsN))), docsN);
+  const catalog = limitDocs(selectForMode(mode, buildDemoCatalog(Math.max(17, docsN), Number(params.get("dupes")) || 0)), docsN);
   const byPath = new Map(catalog.map((e) => [e.info.path, e]));
   const unlocked = new Set<string>();
   const memory = new Map<string, unknown>();
@@ -298,8 +306,10 @@ export function installDevDemo(): boolean {
       return null;
     },
     export_text: (_c, a) => toast(`export_text → ${a.path} (${String(a.content).length} caracteres, no se escribe en el navegador)`),
-    open_path: (_c, a) => toast(`open_path → ${a.path}`),
-    reveal_path: (_c, a) => toast(`reveal_path → ${a.path}`),
+    // Abrir y mostrar: el motor valida y abre desde Rust (aquí solo se anota).
+    open_folder: (_c, a) => toast(`open_folder → ${a.path}`),
+    reveal_in_folder: (_c, a) => toast(`reveal_in_folder → ${a.path}`),
+    open_document: (_c, a) => toast(`open_document → ${a.path}`),
     cancel_merge: () => {
       cancelled = true;
     },

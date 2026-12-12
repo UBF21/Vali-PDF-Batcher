@@ -4,6 +4,7 @@ import { DocsView } from "./DocsView";
 import { HistoryView } from "./HistoryView";
 import { SettingsView } from "./SettingsView";
 import type { Batch } from "./hooks";
+import type { DupePanel } from "./duplicates/useDupePanel";
 import type { ProfileRules } from "./profiles";
 import { ProfilesView } from "./ProfilesView";
 import type { PanelProfiles } from "./RulesPanel";
@@ -26,13 +27,14 @@ interface Props {
   menu: ReactNode;
   onShowWelcome: () => void;
   onTrySample: () => void;
+  dupes: DupePanel;
 }
 
 /** La vista de la sección elegida en la barra lateral. */
 export function ViewSwitch(p: Props) {
   switch (p.view) {
     case "batch":
-      return <BatchView batch={p.batch} settings={p.settings} onSettings={p.onSettings} menuButton={p.menu} profiles={p.panelProfiles} />;
+      return <BatchView batch={p.batch} settings={p.settings} onSettings={p.onSettings} menuButton={p.menu} profiles={p.panelProfiles} dupes={p.dupes} />;
     case "docs":
       return <DocsView leading={p.menu} onShowWelcome={p.onShowWelcome} onTrySample={p.onTrySample} />;
     case "settings":

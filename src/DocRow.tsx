@@ -45,16 +45,18 @@ export interface DocRowProps {
   onReveal?: (path: string) => void;
   onPreview?: (path: string, details: boolean) => void;
   onMove?: (path: string, delta: -1 | 1) => void;
+  /** Abre el panel de revisión de duplicados en el grupo del documento (la marca «Duplicado» pasa a ser un botón). */
+  onShowDuplicates?: (path: string) => void;
   /** Con la lista virtualizada: Inicio y Fin pueden apuntar a una fila no pintada. */
   onJump?: (e: KeyboardEvent<HTMLElement>) => boolean;
 }
 
 /** Páginas y peso de un documento que sí se une, o el motivo por el que no. */
-function RowInfo({ doc, pending, duplicate }: { doc: DocInfo; pending: boolean; duplicate: boolean }) {
+function RowInfo({ doc, pending, duplicate, onShowDuplicates }: { doc: DocInfo; pending: boolean; duplicate: boolean; onShowDuplicates?: (path: string) => void }) {
   if (pending) return <PendingStatus doc={doc} />;
   return (
     <>
-      <DocFlags doc={doc} duplicate={duplicate} />
+      <DocFlags doc={doc} duplicate={duplicate} onShowDuplicates={onShowDuplicates} />
       <span className="text-xs text-muted-foreground tabular-nums">
         {formatPages(doc.pages ?? 0)} · {formatBytes(doc.size)}
       </span>
@@ -100,7 +102,8 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       data-row
       data-path={d.path}
       tabIndex={0}
-      aria-keyshortcuts="Delete ArrowUp ArrowDown"
+      aria-haspopup="menu"
+      aria-keyshortcuts="Delete ArrowUp ArrowDown ContextMenu Shift+F10"
       className={`flex flex-wrap items-center gap-3 px-4 py-1 text-sm short:py-0.5 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset ${slotBorder(slot)}`}
       // Solo con la fila enfocada: dentro del campo de contraseña las teclas editan el texto.
       onKeyDown={rowKeyHandler(props)}
@@ -112,7 +115,7 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       <span className="min-w-0 flex-1 truncate" title={d.path}>
         {d.name}
       </span>
-      <RowInfo doc={d} pending={pending} duplicate={duplicate} />
+      <RowInfo doc={d} pending={pending} duplicate={duplicate} onShowDuplicates={props.onShowDuplicates} />
       <RowActions doc={d} pending={pending} onMove={props.onMove} onPreview={onPreview} onReveal={props.onReveal} onRemove={props.onRemove} />
       {pending && isProtected(d) && onTryPassword && <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />}
     </li>

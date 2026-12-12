@@ -15,6 +15,7 @@ import { paletteCommands } from "./paletteCommands";
 import { rulesOf, sameRules } from "./profiles";
 import type { PanelProfiles } from "./RulesPanel";
 import { useShortcuts } from "./shortcuts";
+import { useDupePanel } from "./duplicates/useDupePanel";
 import { useLegacyThemeMigration } from "./theme";
 import { useTheme } from "next-themes";
 import { AppSidebar, type View } from "./Sidebar";
@@ -94,7 +95,19 @@ export default function App() {
   const trySample = useSample({ destination: settings.destination, updateSettings: patch, batch, goToBatch });
   const welcome = useWelcome({ ready, onboarded: settings.onboarded, markDone: () => patch({ onboarded: true }), trySample });
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const shortcuts = useMemo(() => ({ ...shortcutsFor(setView), "ctrl+k": () => setPaletteOpen((o) => !o) }), []);
+  // Revisar duplicados (paleta y Ctrl+Mayús+D): solo hay algo que revisar si hay grupos y la lista es editable.
+  const dupes = useDupePanel();
+  const canReview = batch.duplicateGroups.length > 0 && batch.phase === "idle";
+  const reviewDupes = useCallback(() => {
+    setView("batch");
+    dupes.show();
+  }, [dupes]);
+  const reviewRef = useRef({ canReview, reviewDupes });
+  reviewRef.current = { canReview, reviewDupes };
+  const shortcuts = useMemo(
+    () => ({ ...shortcutsFor(setView), "ctrl+k": () => setPaletteOpen((o) => !o), "ctrl+shift+d": () => reviewRef.current.canReview && reviewRef.current.reviewDupes() }),
+    [],
+  );
   useShortcuts(shortcuts);
   const { setTheme } = useTheme();
   const clearLegacyTheme = useCallback(() => patch({ theme: "system" }), [patch]);
@@ -142,6 +155,7 @@ export default function App() {
             menu={<MenuButton />}
             onShowWelcome={welcome.showAgain}
             onTrySample={trySample}
+            dupes={dupes}
           />
         </div>
       </SidebarInset>
@@ -177,6 +191,7 @@ export default function App() {
           },
           showWelcome: welcome.showAgain,
           onLanguage: (language) => patch({ language }),
+          onReviewDuplicates: canReview ? reviewDupes : undefined,
         })}
       />
       {welcome.show && <Onboarding open destination={settings.destination} onPickDestination={pickDestination} onFinish={welcome.finish} />}

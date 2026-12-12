@@ -10,7 +10,11 @@ type ToastId = string | number;
 interface Pending {
   snapshot: RemovalSnapshot;
   toastId: ToastId;
+  /** Cómo quedó la lista justo tras quitar: si cambia por cualquier otra causa, la instantánea ya no vale. */
+  expected: string[];
 }
+
+const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((p, i) => p === b[i]);
 
 /** ¿El foco está en un campo de texto? Ahí Ctrl+Z es del campo, no nuestro. */
 export function typingInField(target: EventTarget | null): boolean {
@@ -37,8 +41,9 @@ function useUndoShortcut(active: () => boolean, run: () => void) {
 }
 
 /** El aviso «Se quitaron N documentos» con su botón «Deshacer»; `onClosed` se llama al pasar los 10 s. */
-function showRemoved(count: number, onUndo: () => void, onClosed: () => void): ToastId {
-  return toast(i18next.t("undo.removed", { count }), {
+function showRemoved(count: number, name: string | undefined, message: string | undefined, onUndo: () => void, onClosed: () => void): ToastId {
+  const text = message ?? (count === 1 && name ? i18next.t("undo.removedNamed", { name }) : i18next.t("undo.removed", { count }));
+  return toast(text, {
     duration: UNDO_MS,
     action: { label: i18next.t("common.undo"), onClick: onUndo },
     onAutoClose: onClosed,
@@ -49,10 +54,11 @@ function showRemoved(count: number, onUndo: () => void, onClosed: () => void): T
  * Quitar documentos de la lista con «Deshacer» (aviso de 10 s y Ctrl+Z). Solo hay un quitado deshacible a la vez: uno nuevo reemplaza al
  * anterior. Deja de poder deshacerse si empieza una unión (la lista ya no es editable) o al pasar el tiempo.
  */
-export function useUndoRemoval(batch: Pick<Batch, "removeWithUndo" | "restorePaths" | "phase" | "duplicatePaths">) {
+export function useUndoRemoval(batch: Pick<Batch, "removeWithUndo" | "restorePaths" | "phase" | "duplicatePaths" | "paths">) {
   const pending = useRef<Pending | null>(null);
   const { removeWithUndo, restorePaths, duplicatePaths } = batch;
   const idle = batch.phase === "idle";
+  const { paths } = batch;
 
   const dismiss = useCallback(() => {
     if (pending.current) toast.dismiss(pending.current.toastId);
@@ -71,18 +77,24 @@ export function useUndoRemoval(batch: Pick<Batch, "removeWithUndo" | "restorePat
   undoRef.current = undo;
 
   const remove = useCallback(
-    (gone: string[]): boolean => {
+    (gone: string[], name?: string, message?: string): boolean => {
       const snapshot = removeWithUndo(gone);
       if (!snapshot) return false;
       dismiss();
-      const toastId = showRemoved(snapshot.removed.length, () => undoRef.current(), () => {
+      const toastId = showRemoved(snapshot.removed.length, name, message, () => undoRef.current(), () => {
         if (pending.current?.toastId === toastId) pending.current = null;
       });
-      pending.current = { snapshot, toastId };
+      const dropped = new Set(snapshot.removed);
+      pending.current = { snapshot, toastId, expected: snapshot.before.filter((p) => !dropped.has(p)) };
       return true;
     },
     [dismiss, removeWithUndo],
   );
+
+  // Otra edición de la lista (añadir, quitar, reordenar, reintentar) invalida la instantánea: no se restaura un orden obsoleto (spec 4 §2.3).
+  useEffect(() => {
+    if (pending.current && !sameList(pending.current.expected, paths)) dismiss();
+  }, [paths, dismiss]);
 
   // Una unión en marcha congela la lista: lo pendiente de deshacer ya no vale. Al salir del componente, tampoco.
   useEffect(() => {

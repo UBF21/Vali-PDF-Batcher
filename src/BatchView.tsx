@@ -10,6 +10,11 @@ import { DropZone } from "./DropZone";
 import { DestinationBar } from "./DestinationBar";
 import { StatsStrip } from "./StatsStrip";
 import { LotList } from "./LotList";
+import { useTranslation } from "react-i18next";
+import type { DupePanel } from "./duplicates/useDupePanel";
+import { DuplicatesDialog } from "./duplicates/DuplicatesDialog";
+import { RowContextMenu } from "./contextMenu/RowContextMenu";
+import { useMenuPerform } from "./contextMenu/useMenuPerform";
 import { LotGrid } from "./LotGrid";
 import { DocPreview, type Placement, type PreviewTarget } from "./DocPreview";
 import { ViewToggle } from "./ViewToggle";
@@ -30,6 +35,7 @@ import { lotsLabel, pendingLabel, selectedLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
 import { useUndoRemoval } from "./useUndoRemoval";
 import { usePastedPaths } from "./paste";
+import { firstVisiblePath, type Anchor } from "./anchor";
 import { useLotFlash } from "./flash";
 import { exportPlan } from "./planCsv";
 import type { Settings } from "./types";
@@ -102,9 +108,12 @@ interface BatchViewProps {
   menuButton?: ReactNode;
   /** Selector rápido de perfil del panel de reglas (spec §7.5). */
   profiles?: PanelProfiles;
+  /** Panel de revisión de duplicados (su estado lo comparten la paleta y el atajo, que viven en App). */
+  dupes?: DupePanel;
 }
 
-export function BatchView({ batch, settings, onSettings, menuButton, profiles }: BatchViewProps) {
+export function BatchView({ batch, settings, onSettings, menuButton, profiles, dupes }: BatchViewProps) {
+  const { t } = useTranslation();
   const { phase, plan, docs } = batch;
   const [runKey, setRunKey] = useState(0);
   const over = useDropTarget(batch.addPaths);
@@ -180,6 +189,37 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
     }
   };
 
+  // Al cambiar de vista se vuelve al documento que se estaba viendo (las alturas de lista y rejilla son distintas).
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  useEffect(() => {
+    if (!anchor) return;
+    const timer = setTimeout(() => setAnchor(null), 2000); // ya se aplicó: no volver a ella más tarde
+    return () => clearTimeout(timer);
+  }, [anchor]);
+  const changeView = (view: Settings["view"]) => {
+    const path = firstVisiblePath();
+    setAnchor(path ? { path, token: Date.now() } : null);
+    onSettings({ ...settings, view });
+  };
+
+  const inDuplicateGroup = useMemo(() => new Set(batch.duplicateGroups.flat()), [batch.duplicateGroups]);
+  const menu = useMenuPerform({
+    docs,
+    plan,
+    setPicked,
+    openPreview,
+    openDoc: api.openDocument,
+    reveal,
+    move: batch.movePath,
+    moveToLot: batch.moveToLot,
+    remove: (paths, name) => {
+      undoable.remove(paths, name);
+      setPicked((p) => new Set([...p].filter((x) => !paths.includes(x))));
+    },
+    showDuplicates: (path) => dupes?.show(path),
+    onError: setListError,
+  });
+
   const listProps = {
     docs,
     plan: plan!,
@@ -193,7 +233,9 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
     onPreview: openPreview,
     passwordFor,
     onMove: settings.order === "manual" ? batch.movePath : undefined,
+    onShowDuplicates: dupes && settings.checkDuplicates ? dupes.show : undefined,
     flash,
+    anchor,
   };
 
   const start = () => {
@@ -343,10 +385,15 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                           <p role="status" className="flex min-w-0 flex-1 items-start gap-2">
                             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                            {dupCount === 1 ? "1 documento duplicado" : `${dupCount} documentos duplicados`}
+                            {t("dupes.notice", { count: dupCount })}
                           </p>
+                          {dupes && (
+                            <Button type="button" variant="outline" data-dupes-review onClick={() => dupes.show()}>
+                              {t("dupes.review")}
+                            </Button>
+                          )}
                           <Button type="button" variant="outline" onClick={undoable.removeDuplicates}>
-                            Quitar duplicados
+                            {t("dupes.quickRemove")}
                           </Button>
                         </div>
                       )}
@@ -364,7 +411,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                         </span>
                       </label>
                       <div className="ml-auto flex flex-wrap items-center gap-2">
-                        <ViewToggle value={settings.view} onChange={(view) => onSettings({ ...settings, view })} />
+                        <ViewToggle value={settings.view} onChange={changeView} />
                         {selected.size > 0 && (
                           <Button
                             type="button"
@@ -400,7 +447,33 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                         {listError}
                       </p>
                     )}
-                    {settings.view === "thumbs" ? <LotGrid {...listProps} /> : <LotList {...listProps} />}
+                    <RowContextMenu
+                      docs={docs}
+                      plan={plan}
+                      selected={selected}
+                      manualOrder={settings.order === "manual"}
+                      inDuplicateGroup={inDuplicateGroup}
+                      canPreview
+                      perform={menu.perform}
+                    >
+                      {settings.view === "thumbs" ? <LotGrid {...listProps} /> : <LotList {...listProps} />}
+                    </RowContextMenu>
+                    {menu.dialogs}
+                    {dupes && (
+                      <DuplicatesDialog
+                        open={dupes.open && phase === "idle"}
+                        onOpenChange={dupes.setOpen}
+                        groups={batch.duplicateGroups}
+                        docs={docs}
+                        lotOf={(path) => placements.get(path)?.lot ?? null}
+                        passwordFor={passwordFor}
+                        target={dupes.target}
+                        onConfirm={(paths) => {
+                          undoable.remove(paths, undefined, t("dupes.toast", { count: paths.length }));
+                          setPicked((p) => new Set([...p].filter((x) => !paths.includes(x))));
+                        }}
+                      />
+                    )}
                     <DocPreview
                       docs={previewDocs}
                       target={preview}

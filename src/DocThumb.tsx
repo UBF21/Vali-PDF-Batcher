@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { FileText, FileX, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,12 @@ function ThumbContent({ state, variant, alt }: { state: ThumbState; variant: Thu
 export function DocThumb({ doc, variant, password, alt = "" }: { doc: DocInfo; variant: ThumbVariant; password?: string; alt?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const visible = useInView(box, variant === "zoom");
-  const state = useThumb(doc, THUMB_WIDTH[variant], password, visible);
+  // Lo más cercano al centro de la pantalla se pide antes (al desplazar rápido no se atienden primero las que ya quedaron lejos).
+  const priority = useCallback(() => {
+    const r = box.current?.getBoundingClientRect();
+    return r ? Math.round(Math.abs(r.top + r.height / 2 - window.innerHeight / 2)) : 0;
+  }, []);
+  const state = useThumb(doc, THUMB_WIDTH[variant], password, visible, priority);
   return (
     <div
       ref={box}

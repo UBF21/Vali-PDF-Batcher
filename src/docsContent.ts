@@ -1,4 +1,4 @@
-import { ArrowDownUp, CopyCheck, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, History, LayoutGrid, LifeBuoy, Lightbulb, Lock, PauseCircle, Tags } from "lucide-react";
+import { ArrowDownUp, CopyCheck, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, History, LayoutGrid, LifeBuoy, Lightbulb, Lock, PauseCircle, Tags } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface DocItem {
@@ -45,6 +45,8 @@ export const DOCS: DocTopic[] = [
       ["Ctrl + B", "Plegar o expandir el menú lateral"],
       ["Ctrl + K", "Abrir la paleta de comandos"],
       ["Ctrl + V", "Pegar rutas de archivos o carpetas copiadas"],
+      ["Ctrl + Z", "Deshacer lo último que quitaste de la lista (10 segundos)"],
+      ["Ctrl + Mayús + D", "Revisar duplicados (si hay grupos)"],
     ],
     tip: "Si es tu primera vez, usa «Probar con un ejemplo»: crea unos PDFs de práctica (uno cifrado y uno dañado) y los carga por ti. No toca tus archivos.",
   },
@@ -58,10 +60,10 @@ export const DOCS: DocTopic[] = [
       { title: "Buscar PDFs", text: "Abre el explorador para elegir varios archivos a la vez. Con la lista ya cargada, el botón «Añadir PDFs» de la barra inferior hace lo mismo." },
       { title: "Elegir una carpeta", text: "Se buscan los PDFs que contiene, incluidas sus subcarpetas (en «Ajustes» puedes apagar «Incluir subcarpetas» para tomar solo los de la propia carpeta). Se reconocen por su contenido, no por la extensión." },
       { title: "Pegar rutas", text: "Con Ctrl + V (fuera de un campo de texto) se agregan las rutas completas que hayas copiado, una por línea, con o sin comillas; lo que no sea una ruta se ignora." },
-      { title: "Con el teclado", text: "Con una fila o tarjeta enfocada: las flechas (y Inicio y Fin) pasan de un documento a otro, Espacio la marca, Intro abre «Detalles» y Supr la quita. Dentro del campo de contraseña esas teclas son del campo." },
+      { title: "Con el teclado", text: "Con una fila o tarjeta enfocada: las flechas (y Inicio y Fin) pasan de un documento a otro, Espacio la marca, Intro abre «Detalles» y Supr la quita. La tecla Menú o Mayús + F10 abre su menú contextual. Dentro del campo de contraseña esas teclas son del campo." },
       { title: "Quitar un documento", text: "Cada fila tiene su papelera «Quitar». Con la fila enfocada también sirve la tecla Supr." },
       { title: "Quitar varios a la vez", text: "Marca la casilla de cada fila (o «Seleccionar todo») y pulsa «Quitar seleccionados»; la barra de arriba indica cuántas llevas. «Quitar todo» vacía la lista y olvida las contraseñas escritas." },
-      { title: "Abrir ubicación", text: "El icono de carpeta de cada fila abre el Explorador de Windows con ese PDF seleccionado. Es útil para comprobar de dónde viene un documento o revisar uno dañado." },
+      { title: "Abrir ubicación", text: "El icono de carpeta de cada fila abre el Explorador de Windows con ese PDF seleccionado. Es útil para comprobar de dónde viene un documento o revisar uno dañado. Lo hace con el componente oficial de Tauri para abrir archivos; solo puede abrir PDF y carpetas locales, nunca programas ni scripts." },
       { title: "Pendientes arriba", text: "Los documentos que no se pueden unir (protegidos, dañados, sin páginas) aparecen en el grupo «Pendientes», encima de los lotes, para que los veas antes de unir." },
       { title: "Si no aparece nada", text: "Aparece el aviso «No se encontraron archivos PDF en lo que seleccionaste.» cuando lo elegido no contiene ninguno." },
     ],
@@ -77,12 +79,33 @@ export const DOCS: DocTopic[] = [
       { title: "Vista Lista", text: "Cada fila lleva una miniatura pequeña de la primera página, a la izquierda del nombre." },
       { title: "Vista Miniaturas", text: "Una tarjeta por documento, agrupadas por lote bajo la misma línea de corte que en la lista, con los pendientes arriba. Cada tarjeta muestra su orden dentro del lote, sus páginas, su peso y las páginas que ocupa en el lote; las hojas apiladas detrás indican un documento más largo." },
       { title: "Las mismas acciones", text: "La casilla de selección, «Quitar», «Abrir ubicación», «Detalles» y la contraseña de los protegidos funcionan igual en las dos vistas. En las tarjetas los botones aparecen al pasar el ratón o al enfocarlas con el teclado." },
+      { title: "Rejilla de cientos de documentos", text: "Con más de 120 documentos la vista Miniaturas solo dibuja las tarjetas que estás viendo (y unas filas de margen), así que 500 PDFs se desplazan con fluidez. Con el teclado, las flechas ← → ↑ ↓ se mueven por la rejilla (↑ y ↓ saltan una fila de tarjetas y cruzan de un lote al siguiente), Inicio y Fin van a la primera y a la última tarjeta y RePág y AvPág avanzan una página. Al cambiar de vista, o al cambiar el ancho de la ventana, vuelves al mismo documento que estabas viendo." },
       { title: "Carga diferida", text: "Solo se dibujan las miniaturas que estás viendo (y las que están a punto de verse), unas pocas a la vez, así una lista de cientos de PDFs se abre sin esperar. Mientras llega una, se ve un esqueleto; si alguna no se puede dibujar, la fila o la tarjeta muestra un icono de documento y sigue funcionando." },
       { title: "Ampliar miniatura", text: "Pulsa una miniatura («Ampliar miniatura de…») para ver la primera página en grande. Con las flechas ← y → pasas al documento anterior o al siguiente; con Esc, o con «Cerrar», vuelves a la lista y el foco regresa a la miniatura." },
       { title: "Detalles", text: "El botón «Detalles» de cada documento, o el de la ampliada, abre un panel con las páginas, el tamaño de página (por ejemplo 595 × 842 pt, A4), la versión de PDF, si está cifrado y con qué algoritmo, el peso, la fecha de modificación y la ubicación. Un documento dañado muestra el motivo en vez de datos." },
       { title: "Protegidos con contraseña", text: "Un PDF protegido muestra un candado y no tiene miniatura hasta que lo desbloqueas: escribe su contraseña en la lista y la miniatura aparece. La contraseña solo vive en la memoria de esta sesión. Sin contraseña, «Detalles» enseña solo lo que se sabe sin abrir el PDF: peso, fecha y tipo de cifrado." },
       { title: "Los cifrados no se guardan", text: "La miniatura de un PDF que desbloqueaste no se guarda en el disco: se dibuja de nuevo cada vez, para que nadie pueda verla sin la contraseña." },
       { title: "Caché de miniaturas", text: "Las miniaturas de los PDFs sin contraseña se guardan en la carpeta de datos de la aplicación (thumbs), hasta 500 MB; al llenarse se descartan las menos usadas. Si un archivo cambia, se vuelve a dibujar." },
+    ],
+  },
+  {
+    id: "menu",
+    title: "Menú contextual",
+    icon: MousePointerClick,
+    lead: "El clic derecho (o la tecla Menú, o Mayús + F10) sobre un documento, un lote o el grupo de pendientes ofrece sus acciones, sin buscar botones.",
+    points: [
+      { title: "Sobre un documento", text: "Ver miniatura, Detalles, Abrir PDF, Mostrar en el Explorador, Copiar ruta, Copiar nombre, Seleccionar, Subir y Bajar (con el orden «Manual»), Mover a otro lote y Quitar de la lista. Sin orden manual, «Mover» sale deshabilitada y explica cómo activarla." },
+      { title: "Con varios marcados", text: "Si haces clic derecho sobre un documento que forma parte de una selección, el menú es el del conjunto: copiar las rutas, mover, quitar la selección y quitarlos de la lista (con «Deshacer»). Sobre un documento sin marcar, el menú es solo suyo." },
+      { title: "Mover a otro lote", text: "Con el orden «Manual»: al lote anterior, al siguiente o «Elegir lote…». Los lotes se arman en secuencia, así que mover es colocar el documento en el orden; si por el límite actual queda en otro lote, un aviso dice en cuál." },
+      { title: "Sobre un lote", text: "Sobre la línea de corte de un lote: seleccionar sus documentos, copiar su lista y quitarlos de la lista. Quitar más de 10 pide confirmación." },
+      { title: "Pendientes", text: "Un documento protegido ofrece «Introducir contraseña…», que lleva el foco a su campo. El encabezado de pendientes ofrece probar una contraseña en todos y quitarlos." },
+      { title: "Duplicados", text: "Un documento con copias ofrece «Ver duplicados…», que abre la revisión en su grupo." },
+      { title: "Archivos generados", text: "En el resumen final, el clic derecho sobre un lote generado ofrece abrirlo, mostrarlo en el Explorador y copiar su ruta o su nombre." },
+      { title: "Con el teclado", text: "La tecla Menú, o Mayús + F10, abre el menú de la fila o tarjeta enfocada; las flechas lo recorren, Intro elige, la flecha → abre un submenú y Esc lo cierra devolviendo el foco a la fila." },
+      { title: "Qué no hace", text: "Nunca borra archivos: «Quitar de la lista» solo saca el documento de la lista." },
+    ],
+    shortcuts: [
+      ["Menú · Mayús + F10", "Abrir el menú contextual del elemento enfocado"],
     ],
   },
   {
@@ -233,7 +256,10 @@ export const DOCS: DocTopic[] = [
     points: [
       { title: "Verificar duplicados", text: "Es una opción de «Reglas», desactivada por defecto. Al activarla se compara el contenido de los documentos, no el nombre." },
       { title: "Qué se marca", text: "En cada grupo de copias se conserva el primero que agregaste y las demás se marcan «Duplicado». No se quita nada por sí solo: por defecto se conservan todos." },
-      { title: "Quitar duplicados", text: "El botón «Quitar duplicados» saca de la lista las copias marcadas. Sigues teniendo los archivos originales." },
+      { title: "Quitar duplicados", text: "El botón «Quitar duplicados» saca de la lista las copias marcadas (se conserva el primero de cada grupo) y avisa con «Deshacer». Sigues teniendo los archivos originales: quitar es solo de la lista." },
+      { title: "Revisar duplicados", text: "El botón «Revisar…» (también la marca «Duplicado» de una fila, «Ver duplicados…» en el menú contextual, la paleta de comandos con Ctrl + K y el atajo Ctrl + Mayús + D) abre un panel con un grupo por cada conjunto de copias. En cada grupo marcas cuál conservar; los demás se quitarán de la lista. El selector «Conservar» aplica un criterio a todos los grupos: el primero de la lista, el más antiguo, el más reciente, el de una carpeta o conservar todos. «Aplicar a todos los grupos» descarta tus ajustes por grupo (pide confirmación si los hay). El resumen dice cuántos grupos, documentos y cuántos se quitarán. Con Alt + A aplicas a todos y con Ctrl + Intro confirmas." },
+      { title: "Deshacer al quitar", text: "Tras quitar duplicados aparece un aviso con «Deshacer» durante 10 segundos; también sirve Ctrl + Z. Cada documento vuelve a su sitio, con su contraseña si la había desbloqueado. Si antes de deshacer cambias la lista (añades, quitas o reordenas), el aviso desaparece: ya no se puede restaurar un orden que dejó de ser el tuyo." },
+      { title: "Fechas poco fiables", text: "El criterio «más antiguo» usa la fecha de modificación. Si copiaste los archivos, esa fecha puede ser la de la copia: revisa el panel, que muestra la fecha de cada uno, y ajusta el grupo a mano o usa el criterio de carpeta." },
       { title: "Si la verificación falla", text: "Se muestra el motivo, pero no impide unir." },
       { title: "Solo lectura", text: "Los documentos con restricciones de permisos se marcan «Solo lectura» y un aviso indica cuántos se unirán igualmente." },
     ],

@@ -10,12 +10,15 @@ function endRow(rows: Row[], key: "Home" | "End"): { index: number; path: string
   return key === "Home" ? docs[0] : docs.at(-1);
 }
 
+/** Zona de una lista virtualizada (la de filas o la rejilla): ahí se busca la fila a enfocar. */
+const VIRTUAL_LIST = "[data-row-list][data-virtual]";
+
 /** Da el foco a la fila de ese documento en cuanto esté pintada (tras desplazar, tarda unos fotogramas). */
-function focusWhenPainted(path: string, tries = 20): void {
+export function focusWhenPainted(path: string, scope: string = VIRTUAL_LIST, tries = 20): void {
   requestAnimationFrame(() => {
-    const row = document.querySelector<HTMLElement>(`[data-row-list][data-virtual] [data-row][data-path="${CSS.escape(path)}"]`);
+    const row = document.querySelector<HTMLElement>(`${scope} [data-row][data-path="${CSS.escape(path)}"]`);
     if (row) row.focus();
-    else if (tries > 0) focusWhenPainted(path, tries - 1);
+    else if (tries > 0) focusWhenPainted(path, scope, tries - 1);
   });
 }
 

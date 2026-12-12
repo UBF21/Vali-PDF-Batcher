@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Separator } from "@/components/ui/separator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,7 @@ function retryLabel(pending: number, failedLots: number): string {
 
 /** Pantalla de «terminado»: cabecera con estadísticas, lotes generados, rutas/avisos/pendientes y acciones. */
 export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPending, originalsMode = "keep" }: ResultBannerProps) {
+  const { t } = useTranslation();
   const [actionError, setActionError] = useState<string | null>(null);
   const run = async (task: () => Promise<unknown>, message: string) => {
     setActionError(null);
@@ -56,7 +58,7 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
             {hasResults && (
               <div className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-semibold">Lotes generados</h3>
-                <ResultLots results={finished.results} onReveal={reveal} />
+                <ResultLots results={finished.results} onReveal={reveal} onOpen={(p) => void run(() => api.openDocument(p), t("ctx.err.openOutput"))} />
               </div>
             )}
             {hasSide && (
