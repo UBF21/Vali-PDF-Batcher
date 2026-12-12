@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { autoRuns, buildDemoCatalog, failsLot, limitDocs, modeSettings, selectForMode, installDevDemo, naturalCmp, planDemo, sortDocs } from "./devDemo";
+import { recutParts, recutsLot, autoRuns, buildDemoCatalog, failsLot, limitDocs, modeSettings, selectForMode, installDevDemo, naturalCmp, planDemo, sortDocs } from "./devDemo";
 import type { DocInfo, PlanConfig } from "./types";
 
 const cfg = (o: Partial<PlanConfig> = {}): PlanConfig => ({ maxPages: 10, maxBytes: null, slackPercent: 0, exceedsIgnoresSlack: true, ...o });
@@ -82,5 +82,31 @@ describe("instalación", () => {
   it("no se instala bajo vitest", () => {
     expect(installDevDemo()).toBe(false);
     expect((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__).toBeUndefined();
+  });
+});
+
+describe("variantes de re-corte por peso", () => {
+  it("solo re-corta el lote 2 y solo si tiene dos documentos o más", () => {
+    expect(recutsLot("recorte", 2, 3)).toBe(true);
+    expect(recutsLot("recorte-aviso", 2, 2)).toBe(true);
+    expect(recutsLot("recorte", 2, 1)).toBe(false);
+    expect(recutsLot("recorte", 1, 3)).toBe(false);
+    expect(recutsLot("exito", 2, 3)).toBe(false);
+  });
+  it("las variantes pulsan «Unir» solas, con límite de peso y re-corte activo", () => {
+    expect(autoRuns("recorte")).toBe(true);
+    expect(modeSettings("recorte")).toMatchObject({ maxBytes: 10 * 1024 * 1024, recutByWeight: true });
+  });
+  it("las partes suman las páginas del lote, la inicial pesa menos que el límite y la segunda lleva «b»", () => {
+    const doc = (name: string, pages: number) => ({ name, path: `C:/in/${name}`, pages, startPage: 1, endPage: pages, size: 100, original: null });
+    const parts = recutParts(2, [doc("a.pdf", 3), doc("b.pdf", 2), doc("c.pdf", 4)], "C:\o", 10 * 1048576);
+    expect(parts.map((p) => [p.n, p.part, p.pages, p.file])).toEqual([
+      [2, 1, 5, "Lote_002_p5.pdf"],
+      [2, 2, 4, "Lote_002b_p4.pdf"],
+    ]);
+    expect(parts.every((p) => p.bytes < 10 * 1048576 && p.recut?.parts === 2 && p.recut.limitBytes === 10 * 1048576)).toBe(true);
+    expect(parts[0]!.recut?.head).toBe(true);
+    expect(parts[1]!.recut?.head).toBe(false);
+    expect(parts[0]!.docs?.map((d) => [d.startPage, d.endPage])).toEqual([[1, 3], [4, 5]]);
   });
 });

@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { lotLabel } from "./recut";
 import type { DocInfo, Plan, Progress } from "./types";
 
 export type RunLotStatus = "pending" | "active" | "paused" | "sealed" | "skipped" | "failed";
@@ -8,6 +10,14 @@ export interface RunLotView {
   docs: number;
   bytes: number;
   status: RunLotStatus;
+  /** 1 = el lote del plan; 2.. = parte extra de un re-corte por peso (3b, 3c…). */
+  part?: number;
+  /** Cómo se llama: `3`, `3b`. */
+  label?: string;
+  /** Es una parte extra de un re-corte (su peso y sus páginas no se conocen hasta sellarla). */
+  extra?: boolean;
+  /** El motor está re-cortando este lote ahora mismo (su primer intento pesó más que el límite). */
+  recutting?: boolean;
   /** Páginas de cada documento del lote, en orden (vacío si no se conocen). */
   docPages?: number[];
 }
@@ -37,17 +47,67 @@ export interface RunModel {
   /** El lote en curso acaba de sellarse (fase «seal» con desenlace sellado). */
   sealing: boolean;
   stage: RunStage;
+  /** Partes extra de re-cortes por peso que ya existen (sellaron) o están por hacerse. */
+  extraFrom?: number;
   /** Fase concreta anunciada por el motor (null sin progreso). */
   phase: string | null;
 }
 
-const MERGING = new Set(["merge", "index"]);
+const MERGING = new Set(["merge", "index", "recut"]);
 const CLOSING = new Set(["save", "originals", "reports"]);
 
 function stageOf(phase: string | null): RunStage {
   if (phase === null) return "waiting";
   if (phase === "analyze" || phase === "group") return phase;
   return CLOSING.has(phase) ? "save" : "merge";
+}
+
+const live = (st: RunLotStatus) => st === "active" || st === "paused";
+const liveRow = (rows: RunLotView[], n: number) => rows.find((r) => r.n === n && live(r.status));
+const lastRowOf = (rows: RunLotView[], n: number) => [...rows].reverse().find((r) => r.n === n);
+/** Mayor parte con desenlace conocido del lote `n`. */
+const lastPartOf = (progress: Progress | null, n: number): number => Math.max(1, ...(progress?.outcomes ?? []).filter((o) => o.n === n).map((o) => o.part ?? 1));
+
+interface RowInput {
+  planLots: Plan["lots"];
+  docs: DocInfo[] | undefined;
+  progress: Progress | null;
+  curN: number;
+  merging: boolean;
+  paused: boolean;
+  phase: string | null;
+}
+
+/**
+ * Filas de la lista: cada lote del plan seguido de sus partes extra de re-cortes por peso (las que ya sellaron y, mientras el
+ * lote en curso las espera, las que anuncia `extraLots`). Solo la primera fila sin desenlace del lote en curso está «activa».
+ */
+function buildRows({ planLots, docs, progress, curN, merging, paused, phase }: RowInput): { lots: RunLotView[]; extraFrom: number } {
+  const marks = progress?.outcomes ?? [];
+  const mark = (n: number, part: number) => marks.find((o) => o.n === n && (o.part ?? 1) === part)?.status;
+  const knownExtra = marks.filter((o) => (o.part ?? 1) > 1).length;
+  const waiting = Math.max(0, (progress?.extraLots ?? 0) - knownExtra);
+  const rows: RunLotView[] = [];
+  for (const l of planLots) {
+    const docPages = docs ? l.docs.map((d) => docs[d]?.pages ?? 0) : undefined;
+    const parts = [1, ...marks.filter((o) => o.n === l.n && (o.part ?? 1) > 1).map((o) => o.part ?? 1)];
+    if (l.n === curN) {
+      const top = Math.max(...parts);
+      for (let i = 1; i <= waiting; i++) parts.push(top + i);
+    }
+    const group = parts.map((part): RunLotView => {
+      const done = mark(l.n, part);
+      const extra = part > 1;
+      return { n: l.n, pages: extra ? 0 : l.pages, docs: extra ? 0 : l.docs.length, bytes: extra ? 0 : l.estBytes, part, label: lotLabel(l.n, part), extra, recutting: false, status: done ?? "pending", docPages: extra ? undefined : docPages };
+    });
+    const open = group.find((g) => mark(g.n, g.part ?? 1) === undefined);
+    if (open && l.n === curN && merging) {
+      open.status = paused ? "paused" : "active";
+      open.recutting = phase === "recut";
+    }
+    rows.push(...group);
+  }
+  return { lots: rows, extraFrom: rows.filter((r) => r.extra === true).length };
 }
 
 /**
@@ -58,23 +118,19 @@ export function deriveRun(progress: Progress | null, plan: Plan | null, paused: 
   const planLots = plan?.lots ?? [];
   const phase = progress?.phase ?? null;
   const stage = stageOf(phase);
-  const outcomes = new Map((progress?.outcomes ?? []).map((o) => [o.n, o.status] as const));
   const curN = stage === "merge" ? (progress?.lot ?? 0) : 0;
   const merging = phase !== null && MERGING.has(phase);
-  const sealing = phase === "seal" && outcomes.get(curN) === "sealed";
+  const sealing = phase === "seal" && (progress?.outcomes ?? []).some((o) => o.n === curN && o.status === "sealed" && (o.part ?? 1) === lastPartOf(progress, curN));
   let docsBefore = 0;
   let pagesBefore = 0;
-  const lots = planLots.map((l): RunLotView => {
-    const done = outcomes.get(l.n);
-    const status: RunLotStatus = done ?? (l.n === curN && merging ? (paused ? "paused" : "active") : "pending");
+  const { lots, extraFrom } = buildRows({ planLots, docs, progress, curN, merging, paused, phase });
+  for (const l of planLots) {
     if (curN > 0 && l.n < curN) {
       docsBefore += l.docs.length;
       pagesBefore += l.pages;
     }
-    const docPages = docs ? l.docs.map((d) => docs[d]?.pages ?? 0) : undefined;
-    return { n: l.n, pages: l.pages, docs: l.docs.length, bytes: l.estBytes, status, docPages };
-  });
-  const current = curN > 0 ? (lots.find((l) => l.n === curN) ?? null) : null;
+  }
+  const current = curN > 0 ? (liveRow(lots, curN) ?? lastRowOf(lots, curN) ?? null) : null;
   let docsInLot = 0;
   let pagesInLot = 0;
   if (current && progress) {
@@ -93,6 +149,7 @@ export function deriveRun(progress: Progress | null, plan: Plan | null, paused: 
   return {
     lots,
     current,
+    extraFrom,
     docsDone: stage === "merge" || stage === "save" ? Math.max(0, Math.min(totalDocs, progress?.pdfsDone ?? 0)) : 0,
     docsJoined: sealedLots.reduce((a, l) => a + l.docs, 0) + (inLot ? docsInLot : 0),
     pagesJoined: sealedLots.reduce((a, l) => a + l.pages, 0) + (inLot ? pagesInLot : 0),
@@ -140,6 +197,7 @@ export function phaseOf(model: RunModel): -1 | 0 | 1 | 2 | 3 {
 /** Línea de estado (aria-live) con lo que de verdad está haciendo el motor. */
 export function stageLine(progress: Progress | null, model: RunModel): string {
   if (!progress) return "Preparando…";
+  if (progress.phase === "recut") return i18next.t("run.recutting", { n: progress.lot });
   switch (model.stage) {
     case "analyze":
       return progress.pdfsDone > 0 ? `Verificando documentos · ${progress.pdfsDone} de ${model.totalDocs}` : "Verificando documentos";

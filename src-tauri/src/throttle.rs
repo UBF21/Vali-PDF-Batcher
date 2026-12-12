@@ -39,7 +39,7 @@ impl Throttle {
 #[derive(Debug)]
 pub struct MergeGate {
     throttle: Throttle,
-    last: Option<(String, u32, u32, usize)>,
+    last: Option<(String, u32, u32, usize, u32)>,
 }
 
 impl MergeGate {
@@ -48,7 +48,7 @@ impl MergeGate {
     }
 
     pub fn allow(&mut self, now: Instant, p: &crate::merge::Progress) -> bool {
-        let key = (p.phase.clone(), p.lot, p.lots_sealed, p.outcomes.len());
+        let key = (p.phase.clone(), p.lot, p.lots_sealed, p.outcomes.len(), p.extra_lots);
         let changed = self.last.as_ref() != Some(&key);
         let ok = self.throttle.allow(now, changed || p.pct >= 1.0);
         if ok {
@@ -128,7 +128,7 @@ mod tests {
     }
 
     fn progress(phase: &str, lot: u32, sealed: u32, pct: f64) -> crate::merge::Progress {
-        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, pdfs_done: 0, pages_done: 0, lots_sealed: sealed, pct, outcomes: Vec::new() }
+        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, pdfs_done: 0, pages_done: 0, lots_sealed: sealed, pct, outcomes: Vec::new(), extra_lots: 0 }
     }
 
     #[test]

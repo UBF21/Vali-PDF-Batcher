@@ -4,7 +4,12 @@ import { ThemeProvider } from "next-themes";
 import App from "./App";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { initI18n } from "./i18n";
 import "./index.css";
+
+// Síncrono y antes de pintar: los catálogos van en el paquete, así la primera pantalla ya sale en el idioma del sistema
+// (App no pinta hasta cargar los ajustes y entonces aplica el idioma elegido, sin destello del equivocado).
+initI18n();
 
 // Solo en `pnpm dev` y sin Tauri (navegador): puente simulado. Ver src/devDemo.ts.
 if (import.meta.env.DEV && !(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__) (await import("./devDemo")).installDevDemo();

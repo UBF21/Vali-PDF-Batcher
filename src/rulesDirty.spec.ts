@@ -25,3 +25,9 @@ describe("secciones que difieren del perfil activo", () => {
     expect(edit({ destination: "C:/x", rulesOpen: [], view: "thumbs" })).toEqual([]);
   });
 });
+
+describe("re-corte por peso en el panel", () => {
+  it("apagarlo marca «Límites» como modificada", () => {
+    expect(edit({ recutByWeight: false })).toEqual(["limits"]);
+  });
+});

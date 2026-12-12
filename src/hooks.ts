@@ -54,6 +54,23 @@ interface Planned {
 }
 export type Batch = ReturnType<typeof useBatch>;
 
+/** Lo que hace falta para deshacer un quitado de documentos de la lista. */
+export interface RemovalSnapshot {
+  /** La lista completa antes de quitar (para devolver cada uno a su posición). */
+  before: string[];
+  removed: string[];
+  passwords: Record<string, string>;
+}
+
+/** La lista actual con lo quitado de vuelta en su posición original; lo agregado después se queda y sigue en su orden. */
+export function restoreInOrder(before: string[], removed: string[], current: string[]): string[] {
+  const back = new Set(removed);
+  const keep = new Set(current);
+  const merged = before.filter((p) => back.has(p) || keep.has(p));
+  const known = new Set(merged);
+  return [...merged, ...current.filter((p) => !known.has(p))];
+}
+
 /** Lo que se sabe de una unión al terminar: cuándo empezó, cuánto tardó, con qué reglas y qué pendientes quedaron fuera. */
 export interface RunInfo {
   startedAt: number;
@@ -310,6 +327,35 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   }, []);
   const removePath = useCallback((path: string) => removePaths([path]), [removePaths]);
 
+  // Lo último que había en la lista, para poder deshacer un quitado (solo memoria; las contraseñas nunca salen de aquí).
+  const latestPaths = useRef<string[]>([]);
+  const latestPasswords = useRef<Record<string, string>>({});
+  latestPaths.current = paths;
+  latestPasswords.current = passwords;
+
+  /** Quita documentos y devuelve lo necesario para devolverlos a su sitio; null si no había nada que quitar. */
+  const removeWithUndo = useCallback(
+    (gone: string[]): RemovalSnapshot | null => {
+      const out = new Set(gone);
+      const removed = latestPaths.current.filter((p) => out.has(p));
+      if (removed.length === 0) return null;
+      const snapshot: RemovalSnapshot = {
+        before: latestPaths.current,
+        removed,
+        passwords: Object.fromEntries(Object.entries(latestPasswords.current).filter(([k]) => out.has(k))),
+      };
+      removePaths(removed);
+      return snapshot;
+    },
+    [removePaths],
+  );
+
+  /** Devuelve lo quitado a su lugar original. No toca lo que se haya agregado después. */
+  const restorePaths = useCallback((snapshot: RemovalSnapshot) => {
+    setPaths((current) => restoreInOrder(snapshot.before, snapshot.removed, current));
+    setPasswords((pw) => ({ ...snapshot.passwords, ...pw }));
+  }, []);
+
   /** Orden manual (spec §5.2): sube (-1) o baja (+1) un documento entre los que van en los lotes. Solo con el criterio «manual». */
   const movePath = useCallback(
     (path: string, delta: -1 | 1) => {
@@ -486,6 +532,9 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     removePath,
     movePath,
     removePaths,
+    removeWithUndo,
+    restorePaths,
+    duplicatePaths: useMemo(() => [...duplicates], [duplicates]),
     retryPending,
     removeDuplicates,
     tryPassword,

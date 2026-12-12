@@ -2,6 +2,8 @@ import { Ban, CircleCheck, CircleX, Inbox, TriangleAlert, type LucideIcon } from
 import { cn } from "@/lib/utils";
 import { formatPages } from "./format";
 import { pendingLabel } from "./labels";
+import i18next from "i18next";
+import { recutCount } from "./recut";
 import { Stat, splitBytes } from "./ResultStats";
 import type { BannerState } from "./report";
 import type { Finished } from "./types";
@@ -36,6 +38,7 @@ function Subtitle({ state, finished, leftOutCount }: Props) {
   const failed = finished.results.length - sealed.length;
   const pages = sealed.reduce((a, r) => a + r.pages, 0);
   const err = state === "error" && finished.error != null;
+  const recuts = recutCount(finished.results);
   if (state === "empty") {
     return leftOutCount > 0 ? (
       <p className="text-sm text-muted-foreground tabular-nums">{leftOutCount === 1 ? "1 pendiente quedó fuera" : `${leftOutCount} pendientes quedaron fuera`}</p>
@@ -50,6 +53,7 @@ function Subtitle({ state, finished, leftOutCount }: Props) {
         {sealed.length} {sealed.length === 1 ? "lote sellado" : "lotes sellados"} · {formatPages(pages)}
         {failed > 0 && ` · ${failed} ${failed === 1 ? "falló" : "fallaron"}`}
         {leftOutCount > 0 && ` · ${pendingLabel(leftOutCount)} ${leftOutCount === 1 ? "quedó" : "quedaron"} fuera`}
+        {recuts > 0 && ` · ${i18next.t("result.recut.summary", { count: recuts })}`}
       </p>
       )}
       {state === "error" && sealed.length > 0 && (

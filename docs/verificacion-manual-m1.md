@@ -100,3 +100,8 @@ Estos puntos no se pueden comprobar desde la automatización (sin Bitdefender, s
 - [ ] «Ajustes» (Ctrl+5): el tema, «Incluir subcarpetas», «Notificar al terminar», el límite del historial y «Ver la bienvenida» responden y se recuerdan al reabrir la aplicación.
 - [ ] Con «Incluir subcarpetas» apagado, soltar una carpeta con subcarpetas desde el Explorador carga solo los PDF de su primer nivel.
 - [ ] Con 500 PDFs cargados (carpeta grande), desplazar la lista con la rueda del ratón y con la barra: debe verse fluido (objetivo del spec: 60 fps). El e2e `rendimiento-lista` ya mide el build de producción (`target/release`, 60,0 fps, p95 ≤ 17,2 ms con 500 filas); aquí solo falta la impresión humana con la app instalada.
+
+### 7.8 Idioma, Deshacer y re-corte por peso
+- [ ] «Ajustes» (Ctrl+5): «Idioma de la aplicación» ofrece Automático, Español y English; el cambio se aplica al instante y se recuerda al reabrir. Con Automático y Windows en inglés, la app arranca en inglés.
+- [ ] Quitar varios documentos (o «Quitar duplicados»): aparece el aviso con «Deshacer» durante 10 s; Ctrl+Z (fuera de un campo de texto) devuelve los documentos a su lugar. Al empezar una unión el aviso se cierra.
+- [ ] Con un límite de peso ajustado para que un lote real lo supere (por ejemplo 8 MB con facturas de ~1 MB), unir: el lote se re-corta (Lote 3 → 3 y 3b), el resultado sigue siendo «Todo unido correctamente», la tarjeta dice «Re-cortado por peso» y el CSV lleva `3b`. Apagar «Re-cortar por peso real» en Límites › Más opciones: queda un solo lote que pesa de más, con aviso. (Automatizado: e2e `recorte-peso` y `cargo test --test e2e_real recut_real`; aquí solo falta la impresión humana.)

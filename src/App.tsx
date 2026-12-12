@@ -176,6 +176,7 @@ export default function App() {
             void batch.addPaths(paths);
           },
           showWelcome: welcome.showAgain,
+          onLanguage: (language) => patch({ language }),
         })}
       />
       {welcome.show && <Onboarding open destination={settings.destination} onPickDestination={pickDestination} onFinish={welcome.finish} />}

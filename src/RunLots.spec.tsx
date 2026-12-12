@@ -29,4 +29,20 @@ describe("RunLots", () => {
     render(<RunLots lots={lots} pagesInLot={0} />);
     expect(screen.getByRole("list", { name: "Lotes de la unión" }).className).toMatch(/overflow-y-auto/);
   });
+  it("las partes de un re-corte van como «Lote 2b», con su aviso de continuación y sin repetir llaves", () => {
+    const rows: RunLotView[] = [
+      { n: 2, part: 1, label: "2", pages: 20, docs: 2, bytes: 0, status: "sealed" },
+      { n: 2, part: 2, label: "2b", extra: true, pages: 0, docs: 0, bytes: 0, status: "active", recutting: false },
+      { n: 3, part: 1, label: "3", pages: 5, docs: 1, bytes: 0, status: "pending" },
+    ];
+    render(<RunLots lots={rows} pagesInLot={0} />);
+    expect(screen.getByText("Lote 2")).toBeTruthy();
+    expect(screen.getByText("Lote 2b")).toBeTruthy();
+    expect(screen.getByText("Continuación del lote 2")).toBeTruthy();
+  });
+  it("mientras re-corta, la tarjeta dice «Re-cortando»", () => {
+    render(<RunLots lots={[{ n: 1, part: 1, label: "1", pages: 5, docs: 1, bytes: 0, status: "active", recutting: true }]} pagesInLot={1} />);
+    expect(screen.getByText("Re-cortando")).toBeTruthy();
+    expect(screen.queryByText("Uniendo")).toBeNull();
+  });
 });

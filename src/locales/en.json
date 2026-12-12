@@ -1,0 +1,149 @@
+{
+  "common": {
+    "undo": "Undo"
+  },
+  "settings": {
+    "language": {
+      "group": "Language",
+      "label": "App language",
+      "help": "Automatic follows the Windows language. The change applies instantly.",
+      "system": "Automatic",
+      "now": "Now: {{language}}.",
+      "command": "Language: {{language}}"
+    }
+  },
+  "units": {
+    "pages_one": "{{num}} page",
+    "pages_other": "{{num}} pages"
+  },
+  "undo": {
+    "removed_one": "{{count}} document was removed from the list.",
+    "removed_other": "{{count}} documents were removed from the list.",
+    "restored_one": "{{count}} document was restored.",
+    "restored_other": "{{count}} documents were restored.",
+    "expired": "It can no longer be undone: the list has changed."
+  },
+  "rules": {
+    "recut": {
+      "label": "Re-cut by actual weight",
+      "help": "If the merged PDF is heavier than the limit, that batch is split and merged again. Your originals are not touched.",
+      "needsLimit": "Turn it on once you set a weight limit."
+    }
+  },
+  "run": {
+    "recutting": "Re-cutting batch {{n}} by weight…",
+    "continuation": "Continuation of batch {{n}}",
+    "recutBadge": "Re-cutting"
+  },
+  "result": {
+    "recut": {
+      "badge": "Re-cut by weight",
+      "division": "Batch {{from}} → {{parts}}",
+      "partWeight": "{{weight}} of {{limit}}",
+      "explain": "It weighed {{real}} and the limit is {{max}}: the batch was split and merged again. Your originals were not touched.",
+      "title": "It weighed {{real}}; it was split to respect the {{max}} limit",
+      "summary_one": "{{count}} batch re-cut by weight",
+      "summary_other": "{{count}} batches re-cut by weight",
+      "sectionTitle": "Re-cuts by weight",
+      "line": "Batch {{from}} → {{parts}} ({{real}} > {{max}})",
+      "history": "Re-cut by weight (part {{part}})"
+    },
+    "lotPrefix": "Batch {{lot}}: {{text}}",
+    "noDetail": "no detail"
+  },
+  "engine": {
+    "raw": "{{text}}",
+    "list": {
+      "and": "and"
+    },
+    "merge": {
+      "pageMismatch": "Expected {{expected}} pages but {{written}} were written.",
+      "noIndex": "Merged without the index sheet: {{detail}}",
+      "noBookmarks": "Merged without bookmarks: {{detail}}",
+      "noMetadata": "Merged without the batch metadata: {{detail}}",
+      "sourceOutline": "The bookmarks that “{{name}}” already had were not kept: {{detail}}"
+    },
+    "changed": {
+      "gone": "“{{name}}” is gone or cannot be read.",
+      "cloud": "“{{name}}” is now online-only (OneDrive). It is online-only (OneDrive): download it with “Always keep on this device” and add it again.",
+      "size": "“{{name}}” changed size since the analysis. Add it again.",
+      "modified": "“{{name}}” changed since the analysis (it was modified). Add it again."
+    },
+    "excluded": {
+      "gone": "Left out of the batch: “{{name}}” is gone or cannot be read.",
+      "cloud": "Left out of the batch: “{{name}}” is now online-only (OneDrive). It is online-only (OneDrive): download it with “Always keep on this device” and add it again.",
+      "size": "Left out of the batch: “{{name}}” changed size since the analysis. Add it again.",
+      "modified": "Left out of the batch: “{{name}}” changed since the analysis (it was modified). Add it again."
+    },
+    "recut": {
+      "stillOver": "It weighs {{real, bytes}} and the limit is {{max, bytes}}: it could not be reduced further after {{attempts}} retries.",
+      "singleDoc": "It weighs {{real, bytes}} and the limit is {{max, bytes}}, but it has a single document and is not split.",
+      "off": "It weighs {{real, bytes}} and the limit is {{max, bytes}}, but re-cutting by actual weight is turned off in the rules.",
+      "capped": "It weighs {{real, bytes}} and the limit is {{max, bytes}}: the re-cut cap for this merge was reached and it was left as is."
+    },
+    "report": {
+      "sealed": "Sealed",
+      "skipped": "Skipped",
+      "failed": "Failed",
+      "pending": "Pending",
+      "exceeds": "exceeds the limit",
+      "indexNote": "has an index sheet (pages 1-{{pages}})",
+      "originalNotMoved": "Original not moved: {{error}}",
+      "recutNote": "re-cut by weight: batch {{from}} → {{parts}} (first attempt {{first, bytes}} > limit {{limit, bytes}}; this part {{part, bytes}})",
+      "notJoined": "{{reason}}: not merged",
+      "reason": {
+        "pending": "Pending",
+        "protected": "Protected",
+        "corrupt": "Damaged",
+        "unreadable": "Could not be opened",
+        "zeroPages": "No pages",
+        "cloudOnly": "Online only"
+      },
+      "cause": {
+        "pending": "Pending",
+        "needsPassword": "Needs a password",
+        "wrongPassword": "Wrong password",
+        "corrupt": "Damaged",
+        "unreadable": "Could not be opened",
+        "zeroPages": "0 pages",
+        "cloudOnly": "Online only"
+      },
+      "detail": {
+        "pending": "The document did not fit in any batch.",
+        "needsPassword": "It is protected with an open password and none was given: it was not merged.",
+        "wrongPassword": "The given password does not open the document: it was not merged.",
+        "corrupt": "The PDF is damaged or incomplete: it was not merged.",
+        "unreadable": "The file could not be read (in use, no permission or inaccessible): it was not merged.",
+        "zeroPages": "The PDF has no pages: it was not merged.",
+        "cloudOnly": "The file is online-only (OneDrive) and was not downloaded: it was not merged. Download it with “Always keep on this device” and add it again."
+      },
+      "summary": {
+        "yes": "yes",
+        "no": "no",
+        "noLimit": "no limit",
+        "order": {
+          "natural": "Natural",
+          "name": "Alphabetical",
+          "modified": "Modified date",
+          "created": "Created date",
+          "size": "Size",
+          "pages": "Pages"
+        },
+        "originals": {
+          "keep": "Leave them where they are",
+          "copy": "Copy them to a folder",
+          "move": "Move them to a folder"
+        },
+        "layout": {
+          "flat": "All in one folder",
+          "subfolder": "One subfolder per batch"
+        },
+        "conflict": {
+          "rename": "Rename with a suffix",
+          "skip": "Skip",
+          "overwrite": "Overwrite"
+        }
+      }
+    }
+  }
+}

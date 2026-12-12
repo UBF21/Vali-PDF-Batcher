@@ -28,6 +28,7 @@ export const RULE_KEYS = [
   "summary",
   "lotMetadata",
   "indexSheet",
+  "recutByWeight",
 ] as const;
 export type ProfileRules = Pick<Settings, (typeof RULE_KEYS)[number]>;
 
@@ -98,6 +99,8 @@ export function sanitizeRules(raw: unknown): ProfileRules {
     summary: asBool(r.summary, d.summary),
     lotMetadata: asBool(r.lotMetadata, d.lotMetadata),
     indexSheet: asBool(r.indexSheet, d.indexSheet),
+    // Activo salvo que el perfil lo tenga apagado a propósito (un perfil antiguo sin el campo lo trae activo).
+    recutByWeight: r.recutByWeight !== false,
   };
   return hasLimit(rules) ? rules : { ...rules, maxPages: d.maxPages, maxBytes: d.maxBytes };
 }

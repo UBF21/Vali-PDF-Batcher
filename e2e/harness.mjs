@@ -31,7 +31,7 @@ export const TEST_PASSWORD = "clave-e2e";
 
 // Las secciones del panel de reglas parten todas abiertas y el panel desplegado (también en ventana angosta): los e2e que
 // tocan cualquier regla no tienen que abrirlas. Los e2e del acordeón piden su estado con resetApp({ rulesOpen: [...] }).
-const BASE_SETTINGS = { destination: DEST, onboarded: true, rulesOpen: ["limits", "order", "output", "extras"], rulesPanelOpen: true, notifyOnFinish: false };
+const BASE_SETTINGS = { destination: DEST, language: "es", onboarded: true, rulesOpen: ["limits", "order", "output", "extras"], rulesPanelOpen: true, notifyOnFinish: false };
 
 /** Ventana de la app; es un enlace vivo: se asigna al lanzar. */
 export let page;

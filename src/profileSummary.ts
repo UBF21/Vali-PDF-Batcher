@@ -8,6 +8,7 @@ const megabytes = (bytes: number): string => String(Math.round((bytes / 1048576)
 /** Las reglas de un perfil como pares «etiqueta, valor» para mostrarlas, con los mismos nombres que el panel de reglas. */
 export function summarizeRules(r: ProfileRules): { label: string; value: string }[] {
   const order = labelOf(ORDER_OPTIONS, r.order).replace(/ \(.*\)$/, "");
+  const recut = r.recutByWeight === false ? [{ label: "Re-cortar por peso real", value: "No" }] : [];
   return [
     { label: "Páginas por lote", value: r.maxPages == null ? "Sin límite" : String(r.maxPages) },
     { label: "Peso por lote", value: r.maxBytes == null ? "Sin límite" : `${megabytes(r.maxBytes)} MB (holgura ${r.slackPercent} %)` },
@@ -21,5 +22,6 @@ export function summarizeRules(r: ProfileRules): { label: string; value: string 
     { label: "Metadatos del lote", value: yesNo(r.lotMetadata) },
     { label: "Resumen de la corrida", value: yesNo(r.summary) },
     { label: "Verificar duplicados", value: yesNo(r.checkDuplicates) },
+    ...recut,
   ];
 }

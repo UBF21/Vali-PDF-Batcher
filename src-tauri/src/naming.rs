@@ -1,5 +1,7 @@
 pub struct NameVars {
     pub n: u32,
+    /// Letra de las partes de un lote re-cortado por peso (`""`, `"b"`, `"c"`…): `{n}` rinde `003b`.
+    pub n_suffix: String,
     pub total: u32,
     pub pages: u32,
     pub size: String,
@@ -25,6 +27,19 @@ const PER_LOT_UNIQUE: [&str; 1] = ["n"];
 /// Hash FNV-1a de 32 bits: estable entre ejecuciones, para distinguir nombres cortados.
 fn fnv32(s: &str) -> u32 {
     s.bytes().fold(0x811c_9dc5, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+}
+
+/// Letra de la parte `part` de un lote re-cortado: la 1.ª no lleva (`""`), la 2.ª `b`, la 3.ª `c`… la 27.ª `aa`.
+pub fn part_suffix(part: u32) -> String {
+    let letter = |i: u32| char::from(b'a' + (i % 26) as u8);
+    match part {
+        0 | 1 => String::new(),
+        p if p <= 26 => letter(p - 1).to_string(),
+        p => {
+            let j = p - 27;
+            format!("{}{}", letter(j / 26), letter(j))
+        }
+    }
 }
 
 pub fn sanitize(s: &str) -> String {
@@ -65,7 +80,7 @@ pub fn render(template: &str, vars: &NameVars) -> Result<String, String> {
             None => (token, 0),
         };
         let value = match name {
-            "n" => format!("{:0>width$}", vars.n, width = width),
+            "n" => format!("{:0>width$}{}", vars.n, vars.n_suffix, width = width),
             "total" => format!("{:0>width$}", vars.total, width = width),
             "paginas" => format!("{:0>width$}", vars.pages, width = width),
             "peso" => vars.size.clone(),
@@ -107,6 +122,7 @@ fn used_variables(template: &str) -> Vec<&str> {
 pub fn validate_template(template: &str, overwrite_conflict: bool) -> Result<(), String> {
     let sample = NameVars {
         n: 1,
+        n_suffix: String::new(),
         total: 1,
         pages: 1,
         size: "1,0MB".into(),
@@ -140,6 +156,7 @@ mod tests {
     fn vars() -> NameVars {
         NameVars {
             n: 2,
+            n_suffix: String::new(),
             total: 26,
             pages: 50,
             size: "4,6MB".into(),
@@ -241,5 +258,31 @@ mod tests {
     #[test]
     fn repeated_names_are_fine_without_overwrite() {
         assert!(validate_template("Union", false).is_ok());
+    }
+
+    #[test]
+    fn part_letters_go_b_c_and_then_double() {
+        let l = |p| part_suffix(p);
+        assert_eq!((l(1), l(2), l(3), l(26)), (String::new(), "b".into(), "c".into(), "z".into()));
+        assert_eq!((l(27), l(28), l(53)), ("aa".into(), "ab".into(), "ba".into()));
+        assert_eq!(l(0), "");
+    }
+
+    #[test]
+    fn a_part_letter_follows_the_padded_number_and_the_total_stays_the_plans() {
+        let mut v = vars();
+        v.n = 3;
+        assert_eq!(render("Lote_{n:3}_p{paginas}", &v).unwrap(), "Lote_003_p50");
+        v.n_suffix = "b".into();
+        assert_eq!(render("Lote_{n:3}_p{paginas}", &v).unwrap(), "Lote_003b_p50");
+        assert_eq!(render("{n}", &v).unwrap(), "3b");
+        assert_eq!(render("{n:2}/{total}", &v).unwrap_or_default(), "03b_26", "la barra se sanea y el total sigue siendo el del plan");
+    }
+
+    #[test]
+    fn a_template_without_n_is_untouched_by_the_letter() {
+        let mut v = vars();
+        v.n_suffix = "c".into();
+        assert_eq!(render("Union_{fecha}", &v).unwrap(), "Union_2026-12-08");
     }
 }

@@ -15,6 +15,8 @@
  *   &lento                 (con cualquier variante) cada documento tarda ~1 s: para verlo todo con calma
  *   ?demo=fallo-total      todos los lotes fallan y la unión devuelve un error
  *   ?demo=cancelado        se cancela tras el primer lote: «Unión cancelada», con lotes sellados
+ *   ?demo=recorte          el lote 2 pesa más que el límite de peso: se re-corta en 2 y 2b (éxito limpio, con la tarjeta «Re-cortado por peso»)
+ *   ?demo=recorte-aviso    igual, y además el lote 3 es un único documento que sigue pesando de más: sellado con aviso
  *   ?demo=vacio-resultado  solo protegido y dañado: no se puede formar ningún lote (Unir desactivado)
  *   http://localhost:1420/                 sin parámetro también entra en demo (por defecto si no hay Tauri)
  * Contraseña del PDF cifrado de práctica: «ejemplo123». Los ajustes, perfiles e historial se guardan en localStorage
@@ -44,13 +46,16 @@ interface Entry {
 const KB = 1024;
 const T0 = 1_735_689_600; // 2025-01-01 UTC
 
+/** Límite de peso de las variantes de re-corte (10 MB). */
+const DEMO_LIMIT_BYTES = 10 * 1024 * 1024;
+
 /** Variantes de ?demo=… (ver la cabecera). «resultado» es alias de «avisos». */
-export type DemoMode = "" | "vacio" | "resultado" | "avisos" | "exito" | "danado" | "fallo" | "fallo-medio" | "fallo-total" | "cancelado" | "vacio-resultado";
+export type DemoMode = "" | "vacio" | "resultado" | "avisos" | "exito" | "danado" | "fallo" | "fallo-medio" | "fallo-total" | "cancelado" | "recorte" | "recorte-aviso" | "vacio-resultado";
 
 /** Documentos que carga cada variante. */
 export function selectForMode(mode: string, all: Entry[]): Entry[] {
   const noDup = all.filter((e) => e.info.name === e.key && !e.info.readOnly);
-  if (mode === "exito" || mode === "fallo" || mode === "fallo-medio" || mode === "fallo-total" || mode === "cancelado") return noDup.filter((e) => e.kind === "ok");
+  if (mode === "exito" || mode === "recorte" || mode === "recorte-aviso" || mode === "fallo" || mode === "fallo-medio" || mode === "fallo-total" || mode === "cancelado") return noDup.filter((e) => e.kind === "ok");
   if (mode === "danado") return noDup.filter((e) => e.kind !== "encrypted");
   if (mode === "vacio-resultado") return all.filter((e) => e.kind !== "ok");
   return all;
@@ -64,6 +69,7 @@ export function limitDocs(all: Entry[], n: number): Entry[] {
 
 /** Ajustes que fuerza la variante (varios lotes para que haya éxito/fallo/cancelación parciales). */
 export function modeSettings(mode: string): Record<string, unknown> {
+  if (mode === "recorte" || mode === "recorte-aviso") return { maxPages: 20, maxBytes: DEMO_LIMIT_BYTES, recutByWeight: true };
   if (["exito", "fallo", "fallo-medio", "fallo-total", "cancelado", "danado"].includes(mode)) return { maxPages: 20, ...(mode === "exito" ? { originals: "copy", summary: true } : {}) };
   return {};
 }
@@ -76,6 +82,39 @@ export function autoRuns(mode: string): boolean {
 /** Un lote falla al escribirse: todos en «fallo-total», del segundo en adelante en «fallo», solo el segundo en «fallo-medio». */
 export function failsLot(mode: string, n: number): boolean {
   return mode === "fallo-total" || (mode === "fallo" && n >= 2) || (mode === "fallo-medio" && n === 2);
+}
+
+const SINGLE_TEXT = "Pesa 12,0 MB y el límite es 10,0 MB, pero tiene un solo documento y no se parte.";
+
+/** ¿Este lote se re-corta por peso en la variante? (solo con 2 documentos o más: uno solo no se parte). */
+export function recutsLot(mode: string, n: number, docs: number): boolean {
+  return (mode === "recorte" || mode === "recorte-aviso") && n === 2 && docs >= 2;
+}
+
+/** Las dos partes de un lote re-cortado: la mitad de los documentos en cada una, con el peso real frente al límite. */
+export function recutParts(n: number, docs: LotResult["docs"] & object, dest: string, limit: number): LotResult[] {
+  const cut = Math.ceil(docs.length / 2);
+  const firstBytes = Math.round(limit * 1.14);
+  const halves = [docs.slice(0, cut), docs.slice(cut)];
+  return halves.map((part, i) => {
+    const pages = part.reduce((a, d) => a + d.pages, 0);
+    const file = `Lote_${String(n).padStart(3, "0")}${i > 0 ? "b" : ""}_p${pages}.pdf`;
+    return {
+      n,
+      part: i + 1,
+      file,
+      output: `${dest}\${file}`,
+      pages,
+      bytes: Math.round(i === 0 ? limit * 0.64 : limit * 0.46),
+      status: "sealed" as const,
+      error: null,
+      recut: { firstBytes, limitBytes: limit, attempts: 1, head: i === 0, parts: 2 },
+      docs: part.map((d, k) => {
+        const start = part.slice(0, k).reduce((a, x) => a + x.pages, 0) + 1;
+        return { ...d, startPage: start, endPage: start + d.pages - 1 };
+      }),
+    };
+  });
 }
 
 /** Catálogo de documentos de demostración (determinista). */
@@ -304,16 +343,18 @@ export function installDevDemo(): boolean {
     let pdfsDone = 0;
     const dest = req.dest || DEMO_DEST;
     // Igual que el motor real: cada evento lleva el desenlace de los lotes ya tratados.
+    let extra = 0;
     const progress = (phase: string, lot: number) =>
       emit("merge-progress", {
         phase,
         lot,
-        lotsTotal: req.lots.length,
+        lotsTotal: req.lots.length + extra,
+        extraLots: extra,
         pdfsDone,
         pagesDone,
         lotsSealed: results.filter((r) => r.status === "sealed").length,
         pct: pagesDone / total,
-        outcomes: results.map((r) => ({ n: r.n, status: r.status })),
+        outcomes: results.map((r) => ({ n: r.n, status: r.status, part: r.part ?? 1 })),
       });
     // Analizar (verificar documentos) y Agrupar (fijar el plan), como los anuncia el motor al empezar.
     const docsTotal = req.lots.reduce((s, l) => s + l.inputs.length, 0);
@@ -348,6 +389,15 @@ export function installDevDemo(): boolean {
         progress("merge", lot.n);
       }
       if (cancelled) break;
+      if (recutsLot(mode, lot.n, docs.length)) {
+        // El primer intento pesó más que el límite: se anuncia el re-corte y el lote queda en dos partes (2 y 2b).
+        extra += 1;
+        progress("recut", lot.n);
+        await sleep(slow ? 1500 : 450);
+        results.push(...recutParts(lot.n, docs, dest, req.extras.rules.maxBytes ?? DEMO_LIMIT_BYTES));
+        progress("seal", lot.n);
+        continue;
+      }
       if (failsLot(mode, lot.n)) {
         results.push({ n: lot.n, file: null, pages: 0, bytes: 0, status: "failed", error: `No se pudo escribir en ${dest}: el disco está lleno (demostración de error).`, docs: [] });
         progress("seal", lot.n);
@@ -356,6 +406,7 @@ export function installDevDemo(): boolean {
       const pages = page - 1;
       const file = `Lote_${String(lot.n).padStart(3, "0")}_p${pages}.pdf`;
       const withWarning = req.extras.leftOut.length > 0 && lot.n === req.lots.length;
+      const singleWarn = mode === "recorte-aviso" && lot.n === 3;
       results.push({
         n: lot.n,
         file,
@@ -364,7 +415,8 @@ export function installDevDemo(): boolean {
         bytes: Math.round(lot.inputs.reduce((s, i) => s + i.size, 0) * 0.97),
         status: "sealed",
         error: null,
-        warning: withWarning ? "Sellado sin marcadores para 1 documento (demostración de aviso)." : null,
+        warning: withWarning ? "Sellado sin marcadores para 1 documento (demostración de aviso)." : singleWarn ? SINGLE_TEXT : null,
+        warningMsgs: singleWarn ? [{ code: "engine.recut.singleDoc", params: { real: String(Math.round(DEMO_LIMIT_BYTES * 1.2)), max: String(DEMO_LIMIT_BYTES) } }] : [],
         exceeds: req.extras.exceeds.includes(lot.n),
         docs,
       });

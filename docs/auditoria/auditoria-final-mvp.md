@@ -24,7 +24,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 |---|---|---|---|---|
 | 4.1 orden preservado, nada partido, el «excede» va solo | `plan.rs` | U (incluye propiedades); E `layout` | Cumplido | `cargo test` |
 | 4.2 peso estimado y holgura | `plan.rs`, `RulesPanel.tsx` | U | Cumplido | |
-| 4.2 re-corte por peso real tras unir | no existe | n/a | No cumplido | diferido por spec (M3) |
+| 4.2 re-corte por peso real tras unir | `merge.rs` (`attempt`, `choose_cut`), `recut.ts`, `ResultLots.tsx`, `RulesLimits.tsx` | U (24 cargo en `merge.rs`, 7+9+14 vitest), E `recorte-peso` (UI real), E Rust `recut_real_*` con qpdf y el corpus de facturas | Cumplido | un caso se pasa del límite y se re-corta (lote `1` → `1`+`1b`, sin `.part`), otro no se puede partir y se sella con aviso; el re-corte exitoso no marca «con avisos» y se muestra en tarjeta, CSV (`lote` = `3b`, nota) e historial |
 | 4.3 ejemplos P=50 | `plan.rs` | U `spec_example_sequence` | Cumplido | |
 | 4.4 estadísticas | `plan.rs`, métricas | U; E `layout` | Cumplido | |
 | 4.5 recalculado al instante | `hooks.ts` | U; E `lista` | Cumplido | |
@@ -75,7 +75,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 5.20 reintentar solo fallidos | «Reintentar pendientes» | U BatchView | Parcial | Reintenta pendientes; el reintento de lotes fallidos no se verificó |
 | 5.20 atajos de teclado | `shortcuts`, `rowKeys.ts`, `paste.ts` | U; E `ventana-teclado` (180-187) | Cumplido | |
 | 5.20 paleta de comandos | `CommandPalette.tsx`, `paletteCommands.ts` | U (4+3+1); E `ventana-teclado` (192) | Cumplido | lote E |
-| 5.20 interfaz en español, preparada para i18n | `labels.ts` | U | Parcial | Español sí; no hay capa de i18n |
+| 5.20 interfaz en español, preparada para i18n | `src/i18n/*`, `src/locales/{es,en}.json`, `src-tauri/src/i18n.rs`, selector en Ajustes | U (guardias de paridad es↔en, variables, plurales, claves usadas, ratchet de literales) | Parcial | Infraestructura completa y probada (idioma Automático/Español/English, formatos por idioma, motor y reportes localizados). La migración de los textos de la interfaz sigue pendiente: el baseline de `i18n-baseline.json` cuenta los literales por migrar; la hoja índice y los errores de nombres siguen en español |
 | 5.20 modo claro/oscuro/sistema | `theme.ts`, `ThemeToggle.tsx` | U; E `tema-movimiento` (170-179) | Cumplido | lote E; contraste AA medido en cada vista |
 | 5.20 notificación de Windows | `tauri-plugin-notification`, `notify.ts`, ajuste `notifyOnFinish` | U `notify.spec`; E `ajustes` (decisión, módulo sustituido); E `notificacion-real` (plugin y backend reales, sin sustituir nada) | Cumplido | e2e `notificacion-real`: la app termina una unión real con la ventana sin foco y el servicio de notificaciones de Windows (WPN, `wpndatabase.db`) recibe el aviso «Unión terminada» / «1 lote unido.» (el binario de depuración se atribuye al AppUserModelID de PowerShell). Atribución instalada: el instalador NSIS generado (`target/release/nsis/x64/installer.nsi` + `shell.nsh`) fija el AppUserModelID `vali.pdf.batcher` (= `identifier`, el que usa el plugin en la app instalada) en los accesos directos; no se pudo ejecutar el instalador aquí (la ejecución fue denegada), por eso la comprobación visual del banner y de la atribución instalada queda en la guía manual 7.5 |
 
@@ -225,7 +225,7 @@ Destello de lotes (§4.5), exportar el plan como CSV (§5.20), notificación de 
 
 ## Viable pero no implementado
 
-Re-corte por peso real (diferido por spec, M3), menú contextual por fila, virtualización de la vista Miniaturas (rejilla), acciones en bloque sobre duplicados y la capa de i18n. Arrastrar filas choca con `dragDropEnabled`; se cubre con Subir/Bajar y teclado.
+Menú contextual por fila, virtualización de la vista Miniaturas (rejilla), acciones en bloque sobre duplicados (la infraestructura de «Deshacer» ya existe: `useUndoRemoval`, conectada a «Quitar duplicados» y «Quitar seleccionados») y la migración masiva de textos a i18n. Arrastrar filas choca con `dragDropEnabled`; se cubre con Subir/Bajar y teclado.
 
 ## No verificable aquí
 

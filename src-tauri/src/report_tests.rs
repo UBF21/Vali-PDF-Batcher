@@ -29,6 +29,10 @@ fn lot(n: u32, status: LotStatus, docs: Vec<LotDoc>) -> LotResult {
         warning: None,
         exceeds: false,
         index_pages: 0,
+        part: 1,
+        recut: None,
+        error_msg: None,
+        warning_msgs: Vec::new(),
         docs,
     }
 }
@@ -156,7 +160,7 @@ fn summary_lists_totals_time_rules_and_the_app_version() {
         hashes: true,
         metadata: true,
         left_out: vec![left("p.pdf", DocStatus::Corrupt)],
-        rules: Rules { max_pages: Some(50), max_bytes: Some(10 * 1048576), slack_percent: 5, order: "name".into(), descending: true },
+        rules: Rules { max_pages: Some(50), max_bytes: Some(10 * 1048576), slack_percent: 5, order: "name".into(), descending: true, ..Rules::default() },
         ..Extras::default()
     };
     let mut res = sealed_one();
@@ -285,4 +289,99 @@ fn hashes_are_computed_for_every_document_and_missing_files_stay_empty() {
     attach_hashes(&mut res);
     assert_eq!(res[0].docs[0].sha256.as_deref(), Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
     assert_eq!(res[0].docs[1].sha256, None);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Re-corte por peso real e idioma
+// ---------------------------------------------------------------------------------------------
+
+use crate::i18n::Locale;
+use crate::merge::RecutInfo;
+
+fn recut_pair() -> Vec<LotResult> {
+    let info = |head: bool| RecutInfo { first_bytes: 11_953_766, limit_bytes: 10_485_760, attempts: 1, head, parts: 2 };
+    let mut a = lot(3, LotStatus::Sealed, vec![doc("a.pdf", 1, 2), doc("b.pdf", 3, 4)]);
+    a.file = Some("Lote_003_p4.pdf".into());
+    a.bytes = 9_500_000;
+    a.recut = Some(info(true));
+    let mut b = lot(3, LotStatus::Sealed, vec![doc("c.pdf", 1, 1)]);
+    b.part = 2;
+    b.file = Some("Lote_003b_p1.pdf".into());
+    b.bytes = 2_400_000;
+    b.recut = Some(info(false));
+    vec![a, b]
+}
+
+#[test]
+fn the_parts_of_a_recut_lot_are_numbered_with_a_letter_in_the_lot_column() {
+    let rows = report_rows(&recut_pair(), &[]);
+    assert_eq!(rows.iter().skip(1).map(|r| r[0].as_str()).collect::<Vec<_>>(), ["3", "3", "3b"]);
+    assert_eq!(rows[3][1], "Lote_003b_p1.pdf");
+}
+
+#[test]
+fn a_recut_lot_explains_itself_in_the_note_of_every_row_without_marking_it_as_a_warning() {
+    let rows = report_rows(&recut_pair(), &[]);
+    assert_eq!(rows[1][12], "re-cortado por peso: lote 3 → 3 y 3b (primer intento 11,4 MB > límite 10,0 MB; esta parte 9,1 MB)");
+    assert_eq!(rows[3][12], "re-cortado por peso: lote 3 → 3 y 3b (primer intento 11,4 MB > límite 10,0 MB; esta parte 2,3 MB)");
+    assert!(rows.iter().skip(1).all(|r| r[11] == "Sellado"), "un re-corte exitoso no cambia el estado");
+}
+
+#[test]
+fn the_recut_note_goes_before_any_warning_of_the_lot() {
+    let mut rs = recut_pair();
+    rs[0].warning = Some("Se unió sin marcadores: x".into());
+    let rows = report_rows(&rs, &[]);
+    assert!(rows[1][12].starts_with("re-cortado por peso: ") && rows[1][12].ends_with(" · Se unió sin marcadores: x"), "{}", rows[1][12]);
+}
+
+#[test]
+fn the_summary_counts_recut_lots_and_extra_parts() {
+    let mut req = request(Path::new(r"C:\s"));
+    req.extras.rules.max_bytes = Some(10 * 1048576);
+    let rows = summary_rows(&req, &recut_pair(), Duration::from_secs(1), &now());
+    let get = |k: &str| rows.iter().find(|r| r[0] == k).unwrap_or_else(|| panic!("falta {k}"))[1].clone();
+    assert_eq!((get("lotes_recortados").as_str(), get("partes_extra").as_str(), get("recorte_por_peso").as_str()), ("1", "1", "sí"));
+    assert_eq!(get("lotes_sellados"), "2");
+    req.extras.rules.recut_by_weight = false;
+    let off = summary_rows(&req, &recut_pair(), Duration::from_secs(1), &now());
+    assert_eq!(off.iter().find(|r| r[0] == "recorte_por_peso").unwrap()[1], "no");
+}
+
+#[test]
+fn the_english_report_keeps_the_columns_and_translates_the_values() {
+    let rows = report_rows_l(Locale::En, &recut_pair(), &[left("p.pdf", DocStatus::NeedsPassword)]);
+    assert_eq!(rows[0], REPORT_HEADER.iter().map(ToString::to_string).collect::<Vec<_>>(), "las columnas no cambian con el idioma");
+    assert_eq!(rows[1][11], "Sealed");
+    assert_eq!(rows[1][12], "re-cut by weight: batch 3 → 3 and 3b (first attempt 11.4 MB > limit 10.0 MB; this part 9.1 MB)");
+    let p = rows.last().unwrap();
+    assert_eq!((p[11].as_str(), p[12].as_str()), ("Pending", "Protected: not merged"));
+    let pending = pending_rows_l(Locale::En, &[left("a.pdf", DocStatus::NeedsPassword)]);
+    assert_eq!(pending[0], PENDING_HEADER.iter().map(ToString::to_string).collect::<Vec<_>>());
+    assert_eq!(pending[1][2], "Needs a password");
+}
+
+#[test]
+fn the_english_csv_uses_commas_and_decimal_points_and_spanish_keeps_semicolons() {
+    let rows = vec![vec!["a".to_string(), "1,5".into(), "=x".into()]];
+    assert_eq!(to_csv_l(Locale::En, &rows), "\"a\",\"1,5\",\"'=x\"");
+    assert_eq!(to_csv_l(Locale::Es, &rows), "\"a\";\"1,5\";\"'=x\"");
+    let mut req = request(Path::new(r"C:\s"));
+    req.extras.rules.max_bytes = Some(10 * 1048576 + 524288);
+    let en = summary_rows_l(Locale::En, &req, &sealed_one(), Duration::from_millis(12_340), &now());
+    let get = |k: &str| en.iter().find(|r| r[0] == k).unwrap()[1].clone();
+    assert_eq!((get("tiempo_segundos").as_str(), get("limite_peso_mb").as_str()), ("12.3", "10.5"));
+    assert_eq!((get("orden").as_str(), get("limite_paginas").as_str(), get("marcadores").as_str()), ("Natural", "no limit", "yes"));
+    assert_eq!(get("salida"), "All in one folder");
+}
+
+#[test]
+fn the_report_file_follows_the_language_of_the_request() {
+    let t = tempfile::tempdir().unwrap();
+    let mut req = request(t.path());
+    req.extras.locale = "en".into();
+    let r = write_reports(&req, &recut_pair(), Duration::from_secs(1), &now()).unwrap();
+    let text = fs::read_to_string(&r.files[0].path).unwrap();
+    assert!(text.starts_with('\u{FEFF}') && text.contains("\"lote\",\"archivo_salida\"") && text.contains("\"Sealed\""), "{text}");
+    assert!(r.files[0].path.contains("Reporte_2026-12-08_09-05"), "el prefijo no depende del idioma: {}", r.files[0].path);
 }

@@ -1,4 +1,5 @@
 import { CircleCheck, CircleX, Clock, Loader, Pause, SkipForward } from "lucide-react";
+import i18next from "i18next";
 import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ const isLive = (s: RunLotStatus) => s === "active" || s === "paused";
 function detailOf(l: RunLotView): string {
   if (l.status === "failed") return "No se pudo sellar";
   if (l.status === "skipped") return "Ya existía; no se unió";
+  if (l.extra && l.pages === 0) return i18next.t("run.continuation", { n: l.n });
   return `${formatPages(l.pages)}${l.bytes > 0 ? ` · ${formatBytes(l.bytes)}` : ""}`;
 }
 
@@ -70,10 +72,10 @@ function LotCard({ lot, pagesInLot, innerRef }: CardProps) {
           <StatusIcon status={lot.status} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">Lote {lot.n}</p>
+          <p className="truncate text-sm font-medium">Lote {lot.label ?? lot.n}</p>
           <p className="truncate text-xs text-muted-foreground tabular-nums">{detailOf(lot)}</p>
         </div>
-        <Badge variant={look.variant}>{look.label}</Badge>
+        <Badge variant={look.variant}>{lot.recutting ? i18next.t("run.recutBadge") : look.label}</Badge>
       </div>
       {live && <LotBar frac={frac} />}
     </li>
@@ -83,7 +85,8 @@ function LotCard({ lot, pagesInLot, innerRef }: CardProps) {
 /** Lotes del plan como tarjetas con su estado en vivo. Scroll propio; el lote en curso se mantiene a la vista. */
 export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: number }) {
   const activeRef = useRef<HTMLLIElement | null>(null);
-  const activeN = lots.find((l) => isLive(l.status))?.n;
+  const active = lots.find((l) => isLive(l.status));
+  const activeN = active ? `${active.n}-${active.part ?? 1}` : undefined;
   useEffect(() => {
     // Solo desplaza la propia lista (scrollIntoView arrastraría también el cuerpo de la unión).
     const el = activeRef.current;
@@ -98,7 +101,7 @@ export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: 
     <ul data-slot="run-lots" aria-label="Lotes de la unión" className="relative flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
       {lots.map((l) => (
         <LotCard
-          key={l.n}
+          key={`${l.n}-${l.part ?? 1}`}
           lot={l}
           pagesInLot={pagesInLot}
           innerRef={isLive(l.status) ? (el) => void (activeRef.current = el) : undefined}

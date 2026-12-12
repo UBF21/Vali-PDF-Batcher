@@ -1,5 +1,10 @@
 import { createElement, type ComponentProps } from "react";
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
+import { changeLanguage, initI18n } from "./i18n";
+
+// Todos los specs parten en español (el producto por defecto); los de i18n piden el idioma explícitamente y aquí se restaura.
+initI18n("es");
+afterEach(() => changeLanguage("es"));
 
 // react-resizable-panels decide por geometría qué hay bajo el puntero; en jsdom todo mide 0 y cada clic acabaría enfocando
 // el borde redimensionable. En las pruebas el grupo es un contenedor sin comportamiento de arrastre.

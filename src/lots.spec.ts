@@ -138,13 +138,14 @@ describe("buildMergeRequest · reportes automáticos y metadatos (lote B2)", () 
   it("por defecto no pide huellas, resumen ni metadatos; sí lleva el pendiente y las reglas", () => {
     const { extras } = buildMergeRequest(docs, plan, s);
     expect(extras).toEqual({
+      locale: "es",
       hashes: false,
       summary: false,
       metadata: false,
       indexSheet: false,
       leftOut: [{ path: "C:/in/x.pdf", name: "x.pdf", status: "needsPassword" }],
       exceeds: [],
-      rules: { maxPages: 50, maxBytes: null, slackPercent: 5, order: "natural", descending: false },
+      rules: { maxPages: 50, maxBytes: null, slackPercent: 5, order: "natural", descending: false, recutByWeight: true },
     });
   });
   it("«Verificar duplicados» pide las huellas; las casillas piden el resumen y los metadatos", () => {
@@ -157,7 +158,7 @@ describe("buildMergeRequest · reportes automáticos y metadatos (lote B2)", () 
   });
   it("las reglas reflejan límites y orden elegidos", () => {
     const { extras } = buildMergeRequest(docs, plan, { ...s, maxPages: null, maxBytes: 5242880, slackPercent: 10, order: "name", descending: true });
-    expect(extras.rules).toEqual({ maxPages: null, maxBytes: 5242880, slackPercent: 10, order: "name", descending: true });
+    expect(extras.rules).toEqual({ maxPages: null, maxBytes: 5242880, slackPercent: 10, order: "name", descending: true, recutByWeight: true });
   });
   it("ninguna contraseña viaja en los extras", () => {
     const req = buildMergeRequest(docs, plan, s, { "C:/in/x.pdf": "clave-secreta" });

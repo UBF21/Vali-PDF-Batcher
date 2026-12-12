@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ChevronRight, Info } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
@@ -128,6 +129,7 @@ export function LimitsSection({
   onChange,
   disabled,
 }: SectionProps) {
+  const { t } = useLocale();
   const {
     pagesText,
     setPagesText,
@@ -184,7 +186,7 @@ export function LimitsSection({
           )}
         </Field>
       </div>
-      <MoreOptions startOpen={s.slackPercent !== DEFAULT_SETTINGS.slackPercent || s.exceedsIgnoresSlack !== DEFAULT_SETTINGS.exceedsIgnoresSlack}>
+      <MoreOptions startOpen={s.slackPercent !== DEFAULT_SETTINGS.slackPercent || s.exceedsIgnoresSlack !== DEFAULT_SETTINGS.exceedsIgnoresSlack || !s.recutByWeight}>
         <Field label="Holgura del límite de peso (%)" help={SLACK_HELP}>
           {(id) => (
             <InputGroup className="h-8">
@@ -212,6 +214,13 @@ export function LimitsSection({
           disabled={disabled}
           onChange={(v) => onChange({ ...s, exceedsIgnoresSlack: v })}
           help={EXCEEDS_HELP}
+        />
+        <SwitchRule
+          label={t("rules.recut.label")}
+          checked={s.recutByWeight}
+          disabled={disabled || mbText.trim() === ""}
+          onChange={(v) => onChange({ ...s, recutByWeight: v })}
+          help={{ topic: "re-corte", text: mbText.trim() === "" ? `${t("rules.recut.help")} ${t("rules.recut.needsLimit")}` : t("rules.recut.help") }}
         />
       </MoreOptions>
       {limitsFromText(pagesText, mbText) === null && (

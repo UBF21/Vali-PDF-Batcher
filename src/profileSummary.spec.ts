@@ -27,3 +27,10 @@ describe("summarizeRules", () => {
     expect(get(defaultRules(), "Nombre del lote")).toBe("Lote_{n:3}_p{paginas}");
   });
 });
+
+describe("summarizeRules y re-corte", () => {
+  it("el perfil con re-corte activo (lo normal) no añade línea; apagado, sí", () => {
+    expect(summarizeRules(defaultRules()).some((r) => r.label === "Re-cortar por peso real")).toBe(false);
+    expect(get({ ...defaultRules(), recutByWeight: false }, "Re-cortar por peso real")).toBe("No");
+  });
+});

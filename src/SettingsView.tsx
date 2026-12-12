@@ -5,9 +5,12 @@ import { HistoryControls } from "./HistoryControls";
 import { PageHeader } from "./PageHeader";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useLocale } from "./i18n/useLocale";
+import { LANGUAGE_PREFS, LOCALES, type LanguagePref } from "./i18n/resources";
 import type { Settings } from "./types";
 import type { History } from "./useHistory";
 
@@ -26,6 +29,33 @@ const THEMES = [
   { value: "light", label: "Claro", icon: Sun },
   { value: "dark", label: "Oscuro", icon: Moon },
 ] as const;
+
+/** Selector de idioma: «Automático» sigue al de Windows. Los idiomas se escriben en su propio idioma (no se traducen), para poder volver si uno se equivoca. */
+function LanguageRow({ value, onChange }: { value: LanguagePref; onChange: (v: LanguagePref) => void }) {
+  const { t, locale } = useLocale();
+  const id = useId();
+  const nameOf = (code: (typeof LOCALES)[number]["code"]) => LOCALES.find((l) => l.code === code)?.endonym ?? code;
+  return (
+    <Row
+      label={t("settings.language.label")}
+      help={value === "system" ? `${t("settings.language.help")} ${t("settings.language.now", { language: nameOf(locale) })}` : t("settings.language.help")}
+      htmlFor={id}
+    >
+      <Select value={value} onValueChange={(v) => onChange(v as LanguagePref)}>
+        <SelectTrigger id={id} aria-label={t("settings.language.label")} className="h-10 w-44">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {LANGUAGE_PREFS.map((p) => (
+            <SelectItem key={p} value={p}>
+              {p === "system" ? t("settings.language.system") : nameOf(p)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Row>
+  );
+}
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -71,6 +101,15 @@ function SwitchRow({ id, label, help, checked, onChange }: { id: string; label: 
  * en el panel «Reglas» de Lotes y en los perfiles; aquí solo lo que no es una regla. Cada control lee y escribe el mismo
  * dato que su atajo en otra pantalla (el tema del menú lateral, el límite del historial), nunca una copia.
  */
+function LanguageGroup({ settings, onPatch }: Pick<Props, "settings" | "onPatch">) {
+  const { t } = useLocale();
+  return (
+    <Group title={t("settings.language.group")}>
+      <LanguageRow value={settings.language} onChange={(language) => onPatch({ language })} />
+    </Group>
+  );
+}
+
 export function SettingsView({ settings, onPatch, history, onShowWelcome, leading }: Props) {
   const { theme = "system", setTheme } = useTheme();
   return (
@@ -80,6 +119,7 @@ export function SettingsView({ settings, onPatch, history, onShowWelcome, leadin
       </div>
       <ScrollArea className="min-h-0 flex-1 border-t">
         <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-4 px-8 py-6 max-[900px]:px-5">
+          <LanguageGroup settings={settings} onPatch={onPatch} />
           <Group title="Apariencia">
             <Row label="Tema" help="Automático sigue al sistema; también puedes fijarlo claro u oscuro.">
               <ToggleGroup type="single" role="radiogroup" aria-label="Tema" variant="outline" size="sm" spacing={0} value={theme} onValueChange={(v) => v && setTheme(v)}>

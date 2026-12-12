@@ -1,4 +1,5 @@
 import { bannerState } from "./report";
+import { errorText, warningText } from "./recut";
 import { rulesOf, sanitizeRules, type ProfileRules } from "./profiles";
 import { ORIGINALS_MODES, type DocStatus, type Finished, type LeftOut, type LotStatus, type OriginalsMode, type ReportKind, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
@@ -15,8 +16,18 @@ const LOT_STATUSES: readonly LotStatus[] = ["sealed", "skipped", "failed"];
 const DOC_STATUSES: readonly DocStatus[] = ["ok", "needsPassword", "wrongPassword", "corrupt", "unreadable", "zeroPages", "cloudOnly"];
 const REPORT_KINDS: readonly ReportKind[] = ["report", "pending", "summary"];
 
+/** Un lote re-cortado por peso, tal como queda en el historial (solo bytes y contadores). */
+export interface HistoryRecut {
+  firstBytes: number;
+  limitBytes: number;
+  parts: number;
+}
 export interface HistoryLot {
   n: number;
+  /** 1 = el lote del plan; 2.. = continuación de un re-corte por peso (3b, 3c…). Ausente = 1. */
+  part?: number;
+  /** Presente si este lote es una parte de un lote re-cortado por peso. */
+  recut?: HistoryRecut | null;
   /** Archivo de salida (ruta completa); null si el lote no se creó. */
   file: string | null;
   pages: number;
@@ -91,12 +102,14 @@ export function buildEntry(f: Finished, ctx: RunContext): HistoryEntry {
     totals: totalsOf(f),
     lots: f.results.map((r) => ({
       n: r.n,
+      part: r.part ?? 1,
+      recut: r.recut ? { firstBytes: r.recut.firstBytes, limitBytes: r.recut.limitBytes, parts: r.recut.parts } : null,
       file: r.output ?? r.file,
       pages: r.pages,
       bytes: r.bytes,
       status: r.status,
-      error: r.error,
-      warning: r.warning ?? null,
+      error: errorText(r),
+      warning: warningText(r),
       docs: r.docs?.length ?? 0,
     })),
     pending: ctx.leftOut.map((l) => ({ name: l.name, status: l.status })),
@@ -115,11 +128,18 @@ const nullableString = (v: unknown): string | null => (typeof v === "string" ? v
 const count = (v: unknown): number => Math.max(0, Math.floor(asNumber(v, 0)));
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | null => (list.includes(v as T) ? (v as T) : null);
 
+function sanitizeRecut(raw: unknown): HistoryRecut | null {
+  if (!isRecord(raw)) return null;
+  return { firstBytes: count(raw.firstBytes), limitBytes: count(raw.limitBytes), parts: Math.max(2, count(raw.parts)) };
+}
+
 function sanitizeLot(raw: unknown): HistoryLot | null {
   const status = isRecord(raw) ? oneOf(raw.status, LOT_STATUSES) : null;
   if (!isRecord(raw) || !status) return null;
   return {
     n: count(raw.n),
+    part: Math.max(1, count(raw.part)),
+    recut: sanitizeRecut(raw.recut),
     file: nullableString(raw.file),
     pages: count(raw.pages),
     bytes: count(raw.bytes),

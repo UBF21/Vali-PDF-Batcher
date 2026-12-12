@@ -1,0 +1,149 @@
+{
+  "common": {
+    "undo": "Deshacer"
+  },
+  "settings": {
+    "language": {
+      "group": "Idioma",
+      "label": "Idioma de la aplicación",
+      "help": "Automático sigue al idioma de Windows. El cambio se aplica al instante.",
+      "system": "Automático",
+      "now": "Ahora: {{language}}.",
+      "command": "Idioma: {{language}}"
+    }
+  },
+  "units": {
+    "pages_one": "{{num}} pág",
+    "pages_other": "{{num}} págs"
+  },
+  "undo": {
+    "removed_one": "Se quitó {{count}} documento de la lista.",
+    "removed_other": "Se quitaron {{count}} documentos de la lista.",
+    "restored_one": "Se restauró {{count}} documento.",
+    "restored_other": "Se restauraron {{count}} documentos.",
+    "expired": "Ya no se puede deshacer: la lista cambió."
+  },
+  "rules": {
+    "recut": {
+      "label": "Re-cortar por peso real",
+      "help": "Si el PDF unido pesa más que el límite, se divide ese lote y se vuelve a unir. Tus originales no se tocan.",
+      "needsLimit": "Actívalo cuando fijes un límite de peso."
+    }
+  },
+  "run": {
+    "recutting": "Re-cortando el lote {{n}} por peso…",
+    "continuation": "Continuación del lote {{n}}",
+    "recutBadge": "Re-cortando"
+  },
+  "result": {
+    "recut": {
+      "badge": "Re-cortado por peso",
+      "division": "Lote {{from}} → {{parts}}",
+      "partWeight": "{{weight}} de {{limit}}",
+      "explain": "Pesaba {{real}} y el límite es {{max}}: se dividió el lote y se volvió a unir. Tus originales no se tocaron.",
+      "title": "Pesaba {{real}}; se dividió para respetar el límite de {{max}}",
+      "summary_one": "{{count}} lote re-cortado por peso",
+      "summary_other": "{{count}} lotes re-cortados por peso",
+      "sectionTitle": "Re-cortes por peso",
+      "line": "Lote {{from}} → {{parts}} ({{real}} > {{max}})",
+      "history": "Re-cortado por peso (parte {{part}})"
+    },
+    "lotPrefix": "Lote {{lot}}: {{text}}",
+    "noDetail": "sin detalle"
+  },
+  "engine": {
+    "raw": "{{text}}",
+    "list": {
+      "and": "y"
+    },
+    "merge": {
+      "pageMismatch": "Se esperaban {{expected}} páginas y se escribieron {{written}}.",
+      "noIndex": "Se unió sin hoja índice: {{detail}}",
+      "noBookmarks": "Se unió sin marcadores: {{detail}}",
+      "noMetadata": "Se unió sin metadatos del lote: {{detail}}",
+      "sourceOutline": "No se conservaron los marcadores que ya traía «{{name}}»: {{detail}}"
+    },
+    "changed": {
+      "gone": "«{{name}}» ya no está o no se puede leer.",
+      "cloud": "«{{name}}» está ahora solo en la nube (OneDrive). Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo.",
+      "size": "«{{name}}» cambió de tamaño desde el análisis. Vuelve a añadirlo.",
+      "modified": "«{{name}}» cambió desde el análisis (se modificó). Vuelve a añadirlo."
+    },
+    "excluded": {
+      "gone": "Se excluyó del lote: «{{name}}» ya no está o no se puede leer.",
+      "cloud": "Se excluyó del lote: «{{name}}» está ahora solo en la nube (OneDrive). Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo.",
+      "size": "Se excluyó del lote: «{{name}}» cambió de tamaño desde el análisis. Vuelve a añadirlo.",
+      "modified": "Se excluyó del lote: «{{name}}» cambió desde el análisis (se modificó). Vuelve a añadirlo."
+    },
+    "recut": {
+      "stillOver": "Pesa {{real, bytes}} y el límite es {{max, bytes}}: no se pudo reducir más tras {{attempts}} reintentos.",
+      "singleDoc": "Pesa {{real, bytes}} y el límite es {{max, bytes}}, pero tiene un solo documento y no se parte.",
+      "off": "Pesa {{real, bytes}} y el límite es {{max, bytes}}, pero el re-corte por peso real está desactivado en las reglas.",
+      "capped": "Pesa {{real, bytes}} y el límite es {{max, bytes}}: se alcanzó el tope de re-cortes de esta unión y se dejó como está."
+    },
+    "report": {
+      "sealed": "Sellado",
+      "skipped": "Omitido",
+      "failed": "Falló",
+      "pending": "Pendiente",
+      "exceeds": "excede el límite",
+      "indexNote": "lleva hoja índice (páginas 1-{{pages}})",
+      "originalNotMoved": "Original no movido: {{error}}",
+      "recutNote": "re-cortado por peso: lote {{from}} → {{parts}} (primer intento {{first, bytes}} > límite {{limit, bytes}}; esta parte {{part, bytes}})",
+      "notJoined": "{{reason}}: no se unió",
+      "reason": {
+        "pending": "Pendiente",
+        "protected": "Protegido",
+        "corrupt": "Dañado",
+        "unreadable": "No se pudo abrir",
+        "zeroPages": "Sin páginas",
+        "cloudOnly": "Solo en la nube"
+      },
+      "cause": {
+        "pending": "Pendiente",
+        "needsPassword": "Necesita contraseña",
+        "wrongPassword": "Contraseña incorrecta",
+        "corrupt": "Dañado",
+        "unreadable": "No se pudo abrir",
+        "zeroPages": "0 páginas",
+        "cloudOnly": "Solo en la nube"
+      },
+      "detail": {
+        "pending": "El documento no entró en ningún lote.",
+        "needsPassword": "Está protegido con contraseña de apertura y no se indicó: no se unió.",
+        "wrongPassword": "La contraseña indicada no abre el documento: no se unió.",
+        "corrupt": "El PDF está dañado o incompleto: no se unió.",
+        "unreadable": "El archivo no se pudo leer (en uso, sin permiso o inaccesible): no se unió.",
+        "zeroPages": "El PDF no tiene páginas: no se unió.",
+        "cloudOnly": "El archivo está solo en la nube (OneDrive) y no se descargó: no se unió. Descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
+      },
+      "summary": {
+        "yes": "sí",
+        "no": "no",
+        "noLimit": "sin límite",
+        "order": {
+          "natural": "Natural",
+          "name": "Alfabético",
+          "modified": "Fecha de modificación",
+          "created": "Fecha de creación",
+          "size": "Tamaño",
+          "pages": "Páginas"
+        },
+        "originals": {
+          "keep": "Dejarlos donde están",
+          "copy": "Copiarlos a una carpeta",
+          "move": "Moverlos a una carpeta"
+        },
+        "layout": {
+          "flat": "Todos en una carpeta",
+          "subfolder": "Subcarpeta por lote"
+        },
+        "conflict": {
+          "rename": "Renombrar con sufijo",
+          "skip": "Omitir",
+          "overwrite": "Sobrescribir"
+        }
+      }
+    }
+  }
+}

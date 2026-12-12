@@ -1,3 +1,5 @@
+import type { LanguagePref } from "./i18n/resources";
+
 export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages" | "cloudOnly";
 export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages" | "manual";
 export type Layout = "flat" | "subfolder";
@@ -88,6 +90,8 @@ export interface LeftOutRef {
   status: DocStatus;
 }
 export interface RunExtras {
+  /** Idioma de los textos que escribe el motor (reportes y avisos): `es` o `en`. */
+  locale: string;
   /** «Verificar duplicados» activo: el reporte lleva la huella sha256 de cada documento. */
   hashes: boolean;
   /** Escribir también `Resumen_…csv`. */
@@ -99,7 +103,7 @@ export interface RunExtras {
   leftOut: LeftOutRef[];
   /** Lotes cuyo único documento excede el límite. */
   exceeds: number[];
-  rules: { maxPages: number | null; maxBytes: number | null; slackPercent: number; order: OrderKey; descending: boolean };
+  rules: { maxPages: number | null; maxBytes: number | null; slackPercent: number; order: OrderKey; descending: boolean; recutByWeight: boolean };
 }
 export interface AnalyzeProgress {
   done: number;
@@ -108,6 +112,8 @@ export interface AnalyzeProgress {
 export interface LotMark {
   n: number;
   status: LotStatus;
+  /** 1 = el lote del plan; 2.. = partes extra de un re-corte por peso (3b, 3c…). Ausente = 1. */
+  part?: number;
 }
 /**
  * Progreso real de la unión. `phase` es lo que el motor anuncia: analyze, group, merge (un lote empieza), index (hoja índice),
@@ -122,6 +128,8 @@ export interface Progress {
   lotsSealed: number;
   pct: number;
   outcomes: LotMark[];
+  /** Partes extra creadas por re-cortes por peso hasta ahora (ya contadas en `lotsTotal`). Ausente = 0. */
+  extraLots?: number;
 }
 export type LotStatus = "sealed" | "skipped" | "failed";
 /** Lo que pasó con el original de un documento: su nuevo lugar si se copió o movió, o el motivo si no. */
@@ -142,8 +150,30 @@ export interface LotDoc {
   sha256?: string | null;
   original?: OriginalOutcome | null;
 }
+/** Mensaje del motor con código y parámetros: la interfaz lo traduce al idioma ACTUAL (`engine.*` del catálogo). */
+export interface EngineMsg {
+  code: string;
+  params?: Record<string, string>;
+}
+/** Un lote que pesó más que el límite y se dividió (spec re-corte). Solo bytes y contadores. */
+export interface RecutInfo {
+  /** Peso real del primer intento del lote original (el que superó el límite). */
+  firstBytes: number;
+  limitBytes: number;
+  attempts: number;
+  /** Esta parte es la inicial. */
+  head: boolean;
+  /** Cuántas partes salieron del lote original. */
+  parts: number;
+}
 export interface LotResult {
   n: number;
+  /** 1 = el lote del plan; 2.. = continuaciones de un re-corte (3b, 3c…). Ausente = 1. */
+  part?: number;
+  /** Presente si este lote es una parte de un lote re-cortado por peso real. */
+  recut?: RecutInfo | null;
+  errorMsg?: EngineMsg | null;
+  warningMsgs?: EngineMsg[];
   file: string | null;
   /** Ruta completa del PDF sellado. */
   output?: string | null;
@@ -175,6 +205,8 @@ export interface AutoReports {
   /** Avisos de lo que no se pudo escribir (la unión no falla por eso). */
   errors: string[];
 }
+/** Idioma elegido en Ajustes: seguir al de Windows (por defecto) o fijar uno. */
+export type { LanguagePref } from "./i18n/resources";
 export type ThemeMode = "system" | "light" | "dark";
 export const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
 /** Secciones plegables del panel de reglas. */
@@ -207,6 +239,10 @@ export interface Settings {
   onboarded: boolean;
   /** Tema de la interfaz: el del sistema, claro u oscuro. */
   theme: ThemeMode;
+  /** Idioma de la interfaz (preferencia de la app, no una regla: no entra en los perfiles). */
+  language: LanguagePref;
+  /** «Re-cortar por peso real»: si el PDF unido pesa más que el límite de peso, se divide ese lote y se vuelve a unir. Es una regla. */
+  recutByWeight: boolean;
   /** Al cargar una carpeta, incluir también sus subcarpetas (spec §5.1). Preferencia de la app: no entra en los perfiles. */
   includeSubfolders: boolean;
   /** Avisar con una notificación de Windows al terminar una unión si la ventana no tiene el foco (spec §5.20). */
@@ -239,6 +275,8 @@ export const DEFAULT_SETTINGS: Settings = {
   view: "list",
   onboarded: false,
   theme: "system",
+  language: "system",
+  recutByWeight: true,
   includeSubfolders: true,
   notifyOnFinish: true,
   rulesOpen: ["limits"],

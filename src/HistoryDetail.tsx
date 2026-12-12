@@ -1,4 +1,6 @@
-import { FileText, FolderOpen, Trash2 } from "lucide-react";
+import { FileText, FolderOpen, Scissors, Trash2 } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
+import { lotLabel } from "./recut";
 import { useState } from "react";
 import { api } from "./api";
 import { describeError } from "./errors";
@@ -23,7 +25,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 function LotRow({ lot, onReveal }: { lot: HistoryLot; onReveal: (path: string) => void }) {
-  const name = lot.file ? baseName(lot.file) : `Lote ${lot.n}`;
+  const { t, fmt } = useLocale();
+  const name = lot.file ? baseName(lot.file) : `Lote ${lotLabel(lot.n, lot.part)}`;
   const problem = lot.error ?? lot.warning;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
@@ -35,6 +38,12 @@ function LotRow({ lot, onReveal }: { lot: HistoryLot; onReveal: (path: string) =
           {lotStatusLabel(lot.status)}
           {lot.file && ` · ${formatPages(lot.pages)} · ${formatBytes(lot.bytes)}`}
         </div>
+        {lot.recut && (
+          <div data-testid="history-recut" className="mt-0.5 flex items-center gap-1.5 text-xs text-primary">
+            <Scissors className="size-3.5 shrink-0" aria-hidden />
+            {t("result.recut.history", { part: lotLabel(lot.n, lot.part) })} · {t("result.recut.partWeight", { weight: fmt.bytes(lot.bytes), limit: fmt.bytes(lot.recut.limitBytes) })}
+          </div>
+        )}
         {problem && <div className="text-xs break-words text-muted-foreground">{problem}</div>}
       </div>
       {lot.file && (

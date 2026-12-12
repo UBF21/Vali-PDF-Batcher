@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { applyLanguagePref } from "./i18n";
 import { applySettingsEdit, sanitizeSettings } from "./settings";
 import { DEFAULT_SETTINGS, type Settings } from "./types";
 
@@ -16,6 +17,8 @@ export function useAppSettings() {
       .loadStore<Settings>("settings")
       .then((s) => {
         latest.current = sanitizeSettings(s);
+        // El idioma se aplica ANTES de que `ready` pase a true: App no pinta hasta entonces, así no hay destello del idioma equivocado.
+        applyLanguagePref(latest.current.language);
         setSettings(latest.current);
       })
       .catch(() => undefined)
@@ -24,6 +27,7 @@ export function useAppSettings() {
 
   const update = useCallback((edit: Settings) => {
     const s = applySettingsEdit(latest.current, edit);
+    if (s.language !== latest.current.language) applyLanguagePref(s.language);
     latest.current = s;
     setSettings(s);
     api.saveStore("settings", s).catch(() => undefined);

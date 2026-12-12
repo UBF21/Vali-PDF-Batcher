@@ -7,7 +7,9 @@ export function limitsSummary(s: Settings): string {
   const pages = s.maxPages != null ? `${s.maxPages} págs` : "sin límite de págs";
   if (s.maxBytes == null) return `${pages} · sin límite de peso`;
   const slack = s.slackPercent > 0 ? ` (+${s.slackPercent} %)` : "";
-  return `${pages} · ${Math.round(s.maxBytes / 1048576)} MB${slack}`;
+  // Solo se nombra cuando está apagado: lo normal (re-cortar) no ocupa espacio.
+  const recut = s.recutByWeight ? "" : " · sin re-corte";
+  return `${pages} · ${Math.round(s.maxBytes / 1048576)} MB${slack}${recut}`;
 }
 
 export function orderSummary(s: Settings): string {

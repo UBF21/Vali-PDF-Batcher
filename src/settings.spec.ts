@@ -253,3 +253,20 @@ describe("subcarpetas y notificación (lote F)", () => {
     expect(Object.keys(rulesOf(DEFAULT_SETTINGS))).not.toContain("notifyOnFinish");
   });
 });
+
+describe("sanitizeSettings · idioma y re-corte", () => {
+  it("el idioma por defecto es Automático y un valor desconocido vuelve a Automático", () => {
+    expect(DEFAULT_SETTINGS.language).toBe("system");
+    expect(sanitizeSettings({}).language).toBe("system");
+    expect(sanitizeSettings({ language: "klingon" as never }).language).toBe("system");
+    expect(sanitizeSettings({ language: 7 as never }).language).toBe("system");
+    expect(sanitizeSettings({ language: "en" }).language).toBe("en");
+    expect(sanitizeSettings({ language: "es" }).language).toBe("es");
+  });
+  it("el re-corte por peso viene activo y solo se apaga con un false guardado a propósito", () => {
+    expect(DEFAULT_SETTINGS.recutByWeight).toBe(true);
+    expect(sanitizeSettings({}).recutByWeight).toBe(true);
+    expect(sanitizeSettings({ recutByWeight: "no" as never }).recutByWeight).toBe(true);
+    expect(sanitizeSettings({ recutByWeight: false }).recutByWeight).toBe(false);
+  });
+});

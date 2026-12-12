@@ -1,4 +1,7 @@
-import { CircleAlert, FileText, FolderInput, TriangleAlert, type LucideIcon } from "lucide-react";
+import { CircleAlert, FileText, FolderInput, Scissors, TriangleAlert, type LucideIcon } from "lucide-react";
+import i18next from "i18next";
+import { partsList, recutGroups } from "./recut";
+import { formatBytes } from "./format";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { leftOutReason } from "./labels";
@@ -30,7 +33,7 @@ export function hasSideContent(f: Finished, leftOutCount: number): boolean {
   const o = originalsSummary(f);
   const reason = f.error == null && f.results.some((r) => r.status === "failed");
   const untouched = f.cancelled;
-  const notes = reportErrors(f).length + lotWarnings(f).length;
+  const notes = reportErrors(f).length + lotWarnings(f).length + recutGroups(f.results).length;
   return leftOutCount > 0 || reason || untouched || notes > 0 || reportFileNames(f).length > 0 || (o != null && (o.done > 0 || o.failures.length > 0));
 }
 
@@ -80,6 +83,25 @@ function OriginalFailures({ finished }: { finished: Finished }) {
   );
 }
 
+/** Los lotes que pesaron más que el límite y se dividieron: de dónde salieron, qué pesaban y en qué quedaron. No es un aviso. */
+function Recuts({ finished }: { finished: Finished }) {
+  const groups = recutGroups(finished.results);
+  if (groups.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-primary/25 bg-primary/5 p-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <Scissors className="size-4 text-primary" aria-hidden />
+        {i18next.t("result.recut.sectionTitle")}
+      </h3>
+      <ul aria-label={i18next.t("result.recut.sectionTitle")} className="flex flex-col gap-1 text-sm text-muted-foreground tabular-nums">
+        {groups.map((g) => (
+          <li key={g.n}>{i18next.t("result.recut.line", { from: g.n, parts: partsList(g), real: formatBytes(g.firstBytes), max: formatBytes(g.limitBytes) })}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Pending({ leftOut }: { leftOut: LeftOut[] }) {
   if (leftOut.length === 0) return null;
   return (
@@ -119,6 +141,7 @@ export function ResultSide(props: Props) {
           {reason}
         </Note>
       )}
+      <Recuts finished={finished} />
       <OriginalFailures finished={finished} />
       {reportErrors(finished).map((e) => (
         <Note key={e}>Reporte automático: {e}</Note>

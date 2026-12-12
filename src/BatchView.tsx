@@ -28,6 +28,7 @@ import { buildRows, canStart } from "./lots";
 import { sanitizePanelSize } from "./settings";
 import { lotsLabel, pendingLabel, selectedLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
+import { useUndoRemoval } from "./useUndoRemoval";
 import { usePastedPaths } from "./paste";
 import { useLotFlash } from "./flash";
 import { exportPlan } from "./planCsv";
@@ -119,6 +120,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
 
   // Documentos que irán a algún lote y tienen restricciones de permisos.
   const readOnlyCount = plan ? plan.lots.reduce((n, l) => n + l.docs.filter((i) => docs[i]?.readOnly).length, 0) : 0;
+  const undoable = useUndoRemoval(batch);
   const dupCount = batch.duplicates.size;
   // Archivos solo en la nube (OneDrive): no se leen ni se unen; se avisa antes de unir (spec §13).
   const cloudCount = docs.filter((d) => d.status === "cloudOnly").length;
@@ -343,7 +345,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
                             {dupCount === 1 ? "1 documento duplicado" : `${dupCount} documentos duplicados`}
                           </p>
-                          <Button type="button" variant="outline" onClick={batch.removeDuplicates}>
+                          <Button type="button" variant="outline" onClick={undoable.removeDuplicates}>
                             Quitar duplicados
                           </Button>
                         </div>
@@ -368,7 +370,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
                             type="button"
                             variant="outline"
                             onClick={() => {
-                              batch.removePaths([...selected]);
+                              undoable.remove([...selected]);
                               setPicked(new Set());
                             }}
                           >

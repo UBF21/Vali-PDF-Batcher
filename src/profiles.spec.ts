@@ -187,3 +187,12 @@ describe("allProfiles", () => {
     expect(all[0].rules).toEqual(defaultRules());
   });
 });
+
+describe("sanitizeRules y re-corte por peso", () => {
+  it("un perfil antiguo sin el campo lo trae activo; solo un false guardado lo apaga", () => {
+    expect(sanitizeRules({}).recutByWeight).toBe(true);
+    expect(sanitizeRules({ recutByWeight: "no" }).recutByWeight).toBe(true);
+    expect(sanitizeRules({ recutByWeight: false }).recutByWeight).toBe(false);
+    expect(rulesOf({ ...DEFAULT_SETTINGS, recutByWeight: false }).recutByWeight).toBe(false);
+  });
+});

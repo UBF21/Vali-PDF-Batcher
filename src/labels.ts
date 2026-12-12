@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import type { Conflict, DocStatus, Layout, OrderKey, OriginalsMode } from "./types";
 
 /** "1 lote" / "3 lotes". */
@@ -9,17 +10,17 @@ export const startLabel = (n: number): string => (n > 0 ? `Unir ${lotsLabel(n)}`
 
 export const selectedLabel = (n: number): string => `${n} ${n === 1 ? "seleccionado" : "seleccionados"}`;
 
-const LEFT_OUT: Record<DocStatus, string> = {
-  ok: "Pendiente",
-  needsPassword: "Protegido",
-  wrongPassword: "Protegido",
-  corrupt: "Dañado",
-  unreadable: "No se pudo abrir",
-  zeroPages: "Sin páginas",
-  cloudOnly: "Solo en la nube",
-};
+const LEFT_OUT_KEY = {
+  ok: "engine.report.reason.pending",
+  needsPassword: "engine.report.reason.protected",
+  wrongPassword: "engine.report.reason.protected",
+  corrupt: "engine.report.reason.corrupt",
+  unreadable: "engine.report.reason.unreadable",
+  zeroPages: "engine.report.reason.zeroPages",
+  cloudOnly: "engine.report.reason.cloudOnly",
+} as const satisfies Record<DocStatus, string>;
 /** Motivo por el que un pendiente quedó fuera de la unión. */
-export const leftOutReason = (s: DocStatus): string => LEFT_OUT[s];
+export const leftOutReason = (s: DocStatus): string => i18next.t(LEFT_OUT_KEY[s]);
 
 /** Opciones de los desplegables del panel de reglas (y los nombres con que un perfil las resume). */
 export const ORDER_OPTIONS = [

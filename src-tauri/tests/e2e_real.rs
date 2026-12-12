@@ -410,3 +410,166 @@ fn write_demo_corpus_for_manual_testing() {
     fs::write(dir.join("Sin páginas.pdf"), zero_page_pdf()).unwrap();
     eprintln!("corpus escrito en {}", dir.display());
 }
+
+// ---------------------------------------------------------------------------------------------
+// Re-corte por peso real (spec 1): qpdf real y facturas reales del corpus
+// ---------------------------------------------------------------------------------------------
+
+/// Facturas reales del corpus (`VALI_CORPUS` o `../facturacion-varios-migracion`), ordenadas; vacío si no existe.
+fn invoice_corpus() -> Vec<PathBuf> {
+    let dir = std::env::var("VALI_CORPUS").map(PathBuf::from).unwrap_or_else(|_| manifest().join("..").join("..").join("facturacion-varios-migracion"));
+    if !dir.is_dir() {
+        return Vec::new();
+    }
+    let mut v: Vec<PathBuf> = expand_paths(&[dir.to_string_lossy().into_owned()]).into_iter().map(PathBuf::from).collect();
+    v.sort();
+    v
+}
+
+/// Copia las `n` primeras facturas a `dir` (el corpus nunca se toca) y devuelve las copias.
+fn copy_invoices(dir: &Path, n: usize) -> Vec<PathBuf> {
+    invoice_corpus()
+        .into_iter()
+        .take(n)
+        .map(|src| {
+            let dst = dir.join(src.file_name().unwrap());
+            fs::copy(&src, &dst).unwrap();
+            dst
+        })
+        .collect()
+}
+
+fn invoice_request(e: &Engines, files: &[PathBuf], dest: &Path, max_bytes: Option<u64>) -> MergeRequest {
+    let inputs: Vec<MergeInput> = files
+        .iter()
+        .map(|p| {
+            let meta = fs::metadata(p).unwrap();
+            MergeInput {
+                path: p.clone(),
+                password: None,
+                pages: e.reader.inspect(p, None).unwrap().pages,
+                size: Some(meta.len()),
+                modified: Some(meta.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64),
+            }
+        })
+        .collect();
+    let mut extras = vali_pdf_batcher_lib::report::Extras { index_sheet: true, metadata: true, ..Default::default() };
+    extras.rules.max_bytes = max_bytes;
+    extras.rules.slack_percent = 0;
+    MergeRequest {
+        lots: vec![LotJob { n: 1, first: "a".into(), last: "z".into(), folder: String::new(), inputs }],
+        dest: dest.to_path_buf(),
+        template: "Lote_{n:3}_p{paginas}".into(),
+        layout: Layout::Flat,
+        conflict: Conflict::Rename,
+        originals: Default::default(),
+        originals_dir: String::new(),
+        bookmarks: true,
+        extras,
+    }
+}
+
+fn sha(p: &Path) -> String {
+    vali_pdf_batcher_lib::dupes::sha256_hex(p).unwrap()
+}
+
+#[test]
+fn recut_real_with_qpdf_and_the_invoice_corpus() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let files = copy_invoices(input.path(), 8);
+    if files.len() < 8 {
+        eprintln!("saltada: el corpus de facturas reales tiene menos de 8 PDFs");
+        return;
+    }
+    let originals_before: Vec<String> = files.iter().map(|p| sha(p)).collect();
+    // 1) Sin límite: se mide cuánto pesa el lote completo (con hoja índice, marcadores y metadatos).
+    let probe_dir = tempfile::tempdir().unwrap();
+    let probe = run(e, &invoice_request(e, &files, probe_dir.path(), None));
+    assert_eq!((probe.len(), probe[0].status), (1, LotStatus::Sealed));
+    let probe_bytes = probe[0].bytes;
+    // 2) Con límite = peso real - 1 byte y holgura 0: el primer intento se pasa de forma determinista.
+    let out = tempfile::tempdir().unwrap();
+    let mut req = invoice_request(e, &files, out.path(), Some(probe_bytes - 1));
+    req.originals = vali_pdf_batcher_lib::merge::OriginalsMode::Move;
+    let mut results = run(e, &req);
+    assert!(results.len() >= 2, "debía re-cortarse: {results:?}");
+    let limit = probe_bytes - 1;
+    let mut pages_total = 0u32;
+    for r in &results {
+        assert_eq!(r.status, LotStatus::Sealed, "{r:?}");
+        assert!(r.bytes <= limit, "la parte {} pesa {} y el límite es {limit}", r.part, r.bytes);
+        let path = PathBuf::from(r.output.as_deref().unwrap());
+        let (code, _) = run_qpdf(&e.qpdf, &["--check", &path.to_string_lossy()]);
+        assert!(code == 0 || code == 3, "qpdf --check falló con {code} en {path:?}");
+        let (_, npages) = run_qpdf(&e.qpdf, &["--show-npages", &path.to_string_lossy()]);
+        let docs_pages: u32 = r.docs.iter().map(|d| d.pages).sum();
+        assert_eq!(npages.trim().parse::<u32>().unwrap(), docs_pages + r.index_pages, "páginas reales = documentos + hoja índice");
+        assert_eq!(fs::metadata(&path).unwrap().len(), r.bytes);
+        let info = r.recut.as_ref().expect("cada parte lleva su información de re-corte");
+        assert_eq!((info.limit_bytes, info.first_bytes, info.parts as usize), (limit, probe_bytes, results.len()));
+        pages_total += docs_pages;
+    }
+    assert_eq!(results.iter().map(|r| r.part).collect::<Vec<_>>(), (1..=results.len() as u32).collect::<Vec<_>>());
+    assert!(results[1].file.as_deref().unwrap().contains("001b"), "{:?}", results[1].file);
+    // La unión de los documentos de todas las partes es el lote original, en el mismo orden y sin repetir.
+    let names: Vec<String> = results.iter().flat_map(|r| r.docs.iter().map(|d| d.name.clone())).collect();
+    let expected: Vec<String> = files.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, expected);
+    assert_eq!(pages_total, probe[0].pages - probe[0].index_pages);
+    // Ni .part ni carpetas vacías.
+    assert!(files_in(out.path()).iter().all(|f| f.ends_with(".pdf")), "{:?}", files_in(out.path()));
+    // 3) Los originales (copias de las facturas reales) se mueven solo ahora, con todas las partes selladas, y no cambian.
+    assert!(files.iter().all(|p| p.exists()), "hasta aquí ningún original se movió");
+    let dir = vali_pdf_batcher_lib::originals::apply_originals(&req, &mut results).expect("hay carpeta de procesados");
+    assert!(files.iter().all(|p| !p.exists()));
+    let moved: Vec<String> = files.iter().map(|p| sha(&dir.join(p.file_name().unwrap()))).collect();
+    assert_eq!(moved, originals_before, "los originales no cambian de contenido");
+}
+
+#[test]
+fn recut_real_a_single_invoice_over_the_limit_is_sealed_with_a_warning() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let files = copy_invoices(input.path(), 1);
+    if files.is_empty() {
+        eprintln!("saltada: sin corpus de facturas reales");
+        return;
+    }
+    let out = tempfile::tempdir().unwrap();
+    let probe = run(e, &invoice_request(e, &files, out.path(), None));
+    let bytes = probe[0].bytes;
+    let out2 = tempfile::tempdir().unwrap();
+    let results = run(e, &invoice_request(e, &files, out2.path(), Some(bytes - 1)));
+    assert_eq!(results.len(), 1, "un documento no se parte");
+    let r = &results[0];
+    assert_eq!(r.status, LotStatus::Sealed);
+    assert!(r.recut.is_none());
+    assert_eq!(r.warning_msgs.first().map(|m| m.code.as_str()), Some("engine.recut.singleDoc"));
+    let (code, _) = run_qpdf(&e.qpdf, &["--check", r.output.as_deref().unwrap()]);
+    assert!(code == 0 || code == 3);
+}
+
+#[test]
+fn recut_real_that_cannot_fit_is_sealed_with_the_still_over_warning() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let files = copy_invoices(input.path(), 8);
+    if files.len() < 8 {
+        eprintln!("saltada: el corpus de facturas reales tiene menos de 8 PDFs");
+        return;
+    }
+    // Un límite que ni un solo documento con su hoja índice puede cumplir: se re-corta lo posible y el resto sale con aviso.
+    let out = tempfile::tempdir().unwrap();
+    let results = run(e, &invoice_request(e, &files, out.path(), Some(20_000)));
+    assert!(results.iter().all(|r| r.status == LotStatus::Sealed));
+    assert!(results.iter().all(|r| r.bytes > 20_000));
+    assert!(results.iter().all(|r| !r.warning_msgs.is_empty()), "cada parte lleva su aviso de peso: {results:?}");
+    let names: usize = results.iter().map(|r| r.docs.len()).sum();
+    assert_eq!(names, 8, "ningún documento se pierde");
+    assert!(files_in(out.path()).iter().all(|f| f.ends_with(".pdf")));
+    for r in &results {
+        let (code, _) = run_qpdf(&e.qpdf, &["--check", r.output.as_deref().unwrap()]);
+        assert!(code == 0 || code == 3);
+    }
+}

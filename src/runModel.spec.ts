@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { changeLanguage } from "./i18n";
 import { clock, deriveRun, etaSeconds, phaseOf, stageLine } from "./runModel";
 import type { Plan, Progress } from "./types";
 
@@ -121,5 +122,60 @@ describe("tiempo", () => {
   it("clock da mm:ss", () => {
     expect(clock(65)).toBe("01:05");
     expect(clock(-3)).toBe("00:00");
+  });
+});
+
+describe("deriveRun con re-corte por peso", () => {
+  const mark = (n: number, part: number, status: "sealed" | "failed" = "sealed") => ({ n, status, part });
+  it("sin partes extra nada cambia: extraLots 0 es lo de siempre", () => {
+    const m = deriveRun(prog({ lot: 2, extraLots: 0, outcomes: [sealed(1)] }), plan, false);
+    expect(m.lots.map((l) => l.label)).toEqual(["1", "2", "3"]);
+    expect(m.lots.some((l) => l.extra)).toBe(false);
+  });
+  it("mientras re-corta, el lote sigue activo y marcado «recutting»; la parte extra aparece pendiente", () => {
+    const m = deriveRun(prog({ phase: "recut", lot: 2, lotsTotal: 4, extraLots: 1, outcomes: [sealed(1)] }), plan, false);
+    expect(m.lots.map((l) => [l.label, l.status])).toEqual([
+      ["1", "sealed"],
+      ["2", "active"],
+      ["2b", "pending"],
+      ["3", "pending"],
+    ]);
+    expect(m.lots[1].recutting).toBe(true);
+    expect(m.lots[2].extra).toBe(true);
+    expect(m.stage).toBe("merge");
+    expect(stageLine(prog({ phase: "recut", lot: 2, extraLots: 1 }), m)).toBe("Re-cortando el lote 2 por peso…");
+  });
+  it("sellada la parte inicial, la activa pasa a ser la extra", () => {
+    const m = deriveRun(prog({ phase: "merge", lot: 2, lotsTotal: 4, extraLots: 1, outcomes: [sealed(1), mark(2, 1)] }), plan, false);
+    expect(m.lots.map((l) => [l.label, l.status])).toEqual([
+      ["1", "sealed"],
+      ["2", "sealed"],
+      ["2b", "active"],
+      ["3", "pending"],
+    ]);
+    expect(m.lots[2].recutting).toBe(false);
+  });
+  it("dos partes extra salen como 2b y 2c en orden, y las selladas conservan su desenlace", () => {
+    const m = deriveRun(prog({ phase: "merge", lot: 2, lotsTotal: 5, extraLots: 2, outcomes: [mark(2, 1), mark(2, 2)] }), plan, false);
+    expect(m.lots.filter((l) => l.n === 2).map((l) => [l.label, l.status])).toEqual([
+      ["2", "sealed"],
+      ["2b", "sealed"],
+      ["2c", "active"],
+    ]);
+  });
+  it("una parte extra fallida cuenta como fallida", () => {
+    const m = deriveRun(prog({ phase: "seal", lot: 2, lotsTotal: 4, extraLots: 1, outcomes: [mark(2, 1), mark(2, 2, "failed")] }), plan, false);
+    expect(m.failed).toBe(1);
+    expect(m.lots.find((l) => l.label === "2b")?.status).toBe("failed");
+  });
+  it("las filas no cambian el total de documentos del plan", () => {
+    const m = deriveRun(prog({ phase: "recut", lot: 1, lotsTotal: 4, extraLots: 1 }), plan, false);
+    expect(m.totalDocs).toBe(5);
+    expect(m.extraFrom).toBe(1);
+  });
+  it("en inglés la línea de estado también cambia", () => {
+    changeLanguage("en");
+    const p = prog({ phase: "recut", lot: 2, extraLots: 1 });
+    expect(stageLine(p, deriveRun(p, plan, false))).toBe("Re-cutting batch 2 by weight…");
   });
 });

@@ -2,6 +2,7 @@ pub mod analyze;
 pub mod cloud;
 pub mod dupes;
 pub mod engine;
+pub mod i18n;
 pub mod indexsheet;
 pub mod merge;
 pub mod models;
@@ -245,8 +246,9 @@ fn run_guarded_at(
     let (cancelled, error, touch_originals) = match outcome {
         // Si se pidió cancelar pero ya estaban todos los lotes, no se canceló nada.
         // Los originales solo se tocan con la corrida completa: cancelar los deja intactos (spec §5.5).
-        Ok(()) => {
-            let cancelled = cancel.load(Ordering::SeqCst) && results.len() < request.lots.len();
+        // `complete` es false solo si la cancelación cortó la corrida (con re-cortes hay más resultados que lotes del plan).
+        Ok(complete) => {
+            let cancelled = cancel.load(Ordering::SeqCst) && !complete;
             (cancelled, None, !cancelled)
         }
         Err(_) => (false, Some("La unión se interrumpió por un error interno.".to_owned()), false),

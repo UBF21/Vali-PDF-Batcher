@@ -44,3 +44,11 @@ describe("resumen de «Extras»", () => {
     expect(summaryOf("extras", DEFAULT_SETTINGS)).toBe(extrasSummary(DEFAULT_SETTINGS));
   });
 });
+
+describe("resumen de «Límites» y re-corte", () => {
+  it("solo nombra el re-corte cuando está apagado y hay límite de peso", () => {
+    expect(limitsSummary(s({ maxPages: 30, maxBytes: 5 * 1048576, slackPercent: 0, recutByWeight: false }))).toBe("30 págs · 5 MB · sin re-corte");
+    expect(limitsSummary(s({ maxPages: 30, maxBytes: 5 * 1048576, slackPercent: 0, recutByWeight: true }))).toBe("30 págs · 5 MB");
+    expect(limitsSummary(s({ recutByWeight: false }))).toBe("50 págs · sin límite de peso");
+  });
+});

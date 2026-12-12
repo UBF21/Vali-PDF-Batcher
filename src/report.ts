@@ -1,9 +1,13 @@
 import { api, pickSavePath } from "./api";
+import i18next from "i18next";
+import { currentLocale } from "./i18n";
 import { toCsv } from "./format";
 import { leftOutReason } from "./labels";
+import { errorText, lotLabel, partsList, recutGroups, warningText } from "./recut";
 import type { Finished, LeftOut, LotDoc, LotResult, LotStatus, OriginalsMode } from "./types";
 
-const STATUS: Record<LotStatus, string> = { sealed: "Sellado", skipped: "Omitido", failed: "Falló" };
+/** Estado de un lote en el idioma activo (los mismos textos que escribe el motor en su reporte). */
+const statusText = (s: LotStatus): string => i18next.t(`engine.report.${s}`);
 
 /** Columnas del reporte: exactamente las del spec §8.2, en su orden (el motor escribe el mismo CSV en el destino). */
 export const REPORT_HEADER = [
@@ -25,15 +29,23 @@ export const REPORT_HEADER = [
 
 const BLANK = (n: number): string[] => Array<string>(n).fill("");
 
-const indexNote = (r: LotResult): string | null => (r.indexPages ? `lleva hoja índice (páginas 1-${r.indexPages})` : null);
-const originalNote = (d: LotDoc | undefined): string | null => (d?.original?.error ? `Original no movido: ${d.original.error}` : null);
+const indexNote = (r: LotResult): string | null => (r.indexPages ? i18next.t("engine.report.indexNote", { pages: r.indexPages }) : null);
+const originalNote = (d: LotDoc | undefined): string | null => (d?.original?.error ? i18next.t("engine.report.originalNotMoved", { error: d.original.error }) : null);
+
+/** Nota de un lote re-cortado por peso: de qué lote salió, cómo se dividió y cuánto pesaba (mismo texto que el reporte del motor). */
+function recutNote(results: LotResult[], r: LotResult): string | null {
+  if (!r.recut) return null;
+  const group = recutGroups(results).find((g) => g.n === r.n);
+  if (!group) return null;
+  return i18next.t("engine.report.recutNote", { from: r.n, parts: partsList(group), first: r.recut.firstBytes, limit: r.recut.limitBytes, part: r.bytes });
+}
 
 /**
  * Nota de una fila: «excede el límite», si el lote lleva hoja índice, el motivo del lote, su aviso y lo que pasó con el
  * original, separados por « · » (mismo orden y texto que el reporte que escribe el motor).
  */
-function noteOf(r: LotResult, d: LotDoc | undefined): string {
-  const parts = [r.exceeds ? "excede el límite" : null, indexNote(r), r.error, r.warning, originalNote(d)];
+function noteOf(results: LotResult[], r: LotResult, d: LotDoc | undefined): string {
+  const parts = [r.exceeds ? i18next.t("engine.report.exceeds") : null, indexNote(r), recutNote(results, r), errorText(r), warningText(r), originalNote(d)];
   return parts.filter((p): p is string => !!p).join(" · ");
 }
 
@@ -46,10 +58,10 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
   let order = 0;
   const rows: string[][] = [REPORT_HEADER];
   for (const r of f.results) {
-    const head = [String(r.n), r.file ?? ""];
+    const head = [lotLabel(r.n, r.part), r.file ?? ""];
     const docs = r.docs ?? [];
     if (docs.length === 0) {
-      rows.push([...head, ...BLANK(8), "", STATUS[r.status], noteOf(r, undefined), ""]);
+      rows.push([...head, ...BLANK(8), "", statusText(r.status), noteOf(f.results, r, undefined), ""]);
       continue;
     }
     docs.forEach((d, i) => {
@@ -65,8 +77,8 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
         String(d.endPage),
         d.size == null ? "" : String(d.size),
         d.sha256 ?? "",
-        STATUS[r.status],
-        noteOf(r, d),
+        statusText(r.status),
+        noteOf(f.results, r, d),
         d.original?.target ?? "",
       ]);
     });
@@ -74,8 +86,8 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
   for (const l of leftOut) {
     const row = BLANK(REPORT_HEADER.length);
     row[REPORT_HEADER.indexOf("documento")] = l.name;
-    row[REPORT_HEADER.indexOf("estado")] = "Pendiente";
-    row[REPORT_HEADER.indexOf("nota")] = `${leftOutReason(l.status)}: no se unió`;
+    row[REPORT_HEADER.indexOf("estado")] = i18next.t("engine.report.pending");
+    row[REPORT_HEADER.indexOf("nota")] = i18next.t("engine.report.notJoined", { reason: leftOutReason(l.status) });
     rows.push(row);
   }
   return rows;
@@ -111,7 +123,10 @@ export const reportFileNames = (f: Finished): string[] => (f.reports?.files ?? [
 
 /** Lotes sellados que quedaron sin algo accesorio (p. ej. sin marcadores). */
 export const lotWarnings = (f: Finished): string[] =>
-  f.results.filter((r) => r.warning).map((r) => `Lote ${r.n}: ${r.warning}`);
+  f.results.flatMap((r) => {
+    const w = warningText(r);
+    return w ? [i18next.t("result.lotPrefix", { lot: lotLabel(r.n, r.part), text: w })] : [];
+  });
 
 /** Limita una fracción de progreso a [0, 1]; lo no finito cuenta como 0. */
 export const clampPct = (p: number): number => (Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : 0);
@@ -133,7 +148,7 @@ export function bannerState(f: Finished, leftOutCount = 0): BannerState {
 export function firstFailure(f: Finished): string | null {
   const r = f.results.find((x) => x.status === "failed");
   if (!r) return null;
-  return `Lote ${r.n}: ${r.error?.trim() || "sin detalle"}`;
+  return i18next.t("result.lotPrefix", { lot: lotLabel(r.n, r.part), text: errorText(r)?.trim() || i18next.t("result.noDetail") });
 }
 
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -146,6 +161,6 @@ export const reportFileName = (d: Date): string =>
 export async function exportReport(f: Finished, leftOut: LeftOut[] = []): Promise<boolean> {
   const path = await pickSavePath(reportFileName(new Date()));
   if (!path) return false;
-  await api.exportText(path, toCsv(buildReportRows(f, leftOut)));
+  await api.exportText(path, toCsv(buildReportRows(f, leftOut), currentLocale()));
   return true;
 }

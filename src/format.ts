@@ -1,31 +1,29 @@
+import i18next from "i18next";
+import { currentLocale } from "./i18n";
+import { csvSeparatorFor, formatBytesFor, formatDateFor, formatIntFor } from "./i18n/format";
+import type { Locale } from "./i18n/resources";
+
 /**
  * Excel evalúa como fórmula una celda que empieza por = + - @ (o tab/CR), aunque vaya entre comillas.
  * Los nombres de archivo y los mensajes del motor vienen de fuera, así que se les antepone `'`.
  */
 const neutralize = (c: string): string => (/^[=+\-@\t\r]/.test(c) ? `'${c}` : c);
 
-/** CSV con `;` como separador, el que espera Excel en configuración regional en español. */
-export const toCsv = (rows: string[][]): string =>
-  rows
-    .map((r) => r.map((c) => `"${neutralize(c).replace(/"/g, '""')}"`).join(";"))
-    .join("\r\n");
+/**
+ * CSV con el dialecto del idioma: `es` usa `;` (el que espera Excel en configuración regional en español; es lo de siempre)
+ * y `en` usa `,`. Sin segundo argumento, español.
+ */
+export const toCsv = (rows: string[][], locale: Locale = "es"): string => {
+  const sep = csvSeparatorFor(locale);
+  return rows.map((r) => r.map((c) => `"${neutralize(c).replace(/"/g, '""')}"`).join(sep)).join("\r\n");
+};
 
-const UNITS = ["B", "KB", "MB", "GB"];
+/** Peso legible en el idioma activo (`12,3 MB` en español, `12.3 MB` en inglés). */
+export const formatBytes = (n: number): string => formatBytesFor(currentLocale(), n);
 
-export function formatBytes(n: number): string {
-  let v = n;
-  let i = 0;
-  while (v >= 1024 && i < UNITS.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  const text = i === 0 ? String(Math.round(v)) : v.toFixed(1).replace(".", ",");
-  return `${text} ${UNITS[i]}`;
-}
-
+/** Páginas con su unidad en el idioma activo (`12 págs`, `12 pages`). */
 export function formatPages(n: number): string {
-  const num = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return `${num} ${n === 1 ? "pág" : "págs"}`;
+  return i18next.t("units.pages", { count: n, num: formatIntFor(currentLocale(), n) });
 }
 
 export function formatDuration(ms: number): string {
@@ -33,11 +31,8 @@ export function formatDuration(ms: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Fecha y hora locales en español a partir de segundos Unix; «—» si no se conoce (0). */
-export function formatDate(seconds: number): string {
-  if (!seconds) return "—";
-  return new Date(seconds * 1000).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
-}
+/** Fecha y hora locales en el idioma activo a partir de segundos Unix; «—» si no se conoce (0). */
+export const formatDate = (seconds: number): string => formatDateFor(currentLocale(), seconds);
 
 /** «595 × 842 pt (A4)»: tamaño de página en puntos con su formato si se reconoció. */
 export function formatPageSize(widthPt: number | null, heightPt: number | null, format: string | null): string {

@@ -1,3 +1,5 @@
+import { currentLocale } from "./i18n";
+import { formatWhenFor } from "./i18n/format";
 import { formatDuration, formatPages } from "./format";
 import type { HistoryEntry, Outcome } from "./history";
 import type { LotStatus } from "./types";
@@ -22,4 +24,4 @@ export function profileLabel(e: HistoryEntry): string {
 }
 
 /** Fecha y hora locales de una ejecución (milisegundos Unix). */
-export const whenLabel = (ms: number): string => new Date(ms).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+export const whenLabel = (ms: number): string => formatWhenFor(currentLocale(), ms);

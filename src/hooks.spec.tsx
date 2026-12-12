@@ -708,6 +708,35 @@ describe("useBatch: quitar varios", () => {
   });
 });
 
+describe("useBatch: quitar con posibilidad de deshacer", () => {
+  it("removeWithUndo quita y restorePaths devuelve cada documento a su lugar, con su contraseña", async () => {
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    let snap: ReturnType<typeof h.result.current.removeWithUndo> = null;
+    act(() => {
+      snap = h.result.current.removeWithUndo(["C:/in/b.pdf"]);
+    });
+    expect(h.result.current.paths).toEqual(["C:/in/a.pdf", "C:/in/c.pdf"]);
+    expect(snap).toMatchObject({ removed: ["C:/in/b.pdf"], before: ["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"] });
+    act(() => h.result.current.restorePaths(snap!));
+    expect(h.result.current.paths).toEqual(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+  });
+  it("sin nada que quitar devuelve null y no toca la lista", async () => {
+    const h = await loaded(["C:/in/a.pdf"]);
+    let snap: unknown = "x";
+    act(() => {
+      snap = h.result.current.removeWithUndo(["C:/in/zz.pdf"]);
+    });
+    expect(snap).toBeNull();
+    expect(h.result.current.paths).toEqual(["C:/in/a.pdf"]);
+  });
+  it("duplicatePaths lista las copias para quitarlas con aviso", async () => {
+    mocked.findDuplicates.mockResolvedValue([["C:/in/a.pdf", "C:/in/b.pdf"]]);
+    const h = setup({ ...settings, checkDuplicates: true });
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf", "C:/in/b.pdf"]));
+    await waitFor(() => expect(h.result.current.duplicatePaths).toEqual(["C:/in/b.pdf"]));
+  });
+});
+
 describe("useBatch: aviso al terminar una unión (para el historial)", () => {
   const withCallback = (onRun: (f: Finished, run: unknown) => void) => renderHook(() => useBatch(settings, onRun));
   async function started(onRun: (f: Finished, run: unknown) => void) {

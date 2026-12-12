@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { changeLanguage } from "./i18n";
 
 const setTheme = vi.fn();
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "dark", setTheme }) }));
@@ -70,5 +71,41 @@ describe("SettingsView", () => {
   it("no repite las reglas de la unión (límites, orden, salida)", () => {
     setup();
     for (const rule of [/Máx\. páginas/, /Orden/, /Plantilla/, /originales/i]) expect(screen.queryByLabelText(rule)).toBeNull();
+  });
+});
+
+describe("SettingsView · idioma", () => {
+  it("el grupo «Idioma» va primero y ofrece Automático, Español y English", async () => {
+    setup();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings[0]).toBe("Idioma");
+    const select = screen.getByRole("combobox", { name: "Idioma de la aplicación" });
+    expect(select.textContent).toContain("Automático");
+    await userEvent.click(select);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Automático", "Español", "English"]);
+  });
+
+  it("con Automático dice qué idioma resulta; fijado, no", () => {
+    setup({ language: "system" });
+    expect(screen.getByText(/Automático sigue al idioma de Windows. El cambio se aplica al instante. Ahora: Español./)).toBeTruthy();
+    cleanup();
+    setup({ language: "es" });
+    expect(screen.queryByText(/Ahora:/)).toBeNull();
+  });
+
+  it("elegir English guarda la preferencia", async () => {
+    const p = setup({ language: "es" });
+    await userEvent.click(screen.getByRole("combobox", { name: "Idioma de la aplicación" }));
+    await userEvent.click(await screen.findByRole("option", { name: "English" }));
+    expect(p.onPatch).toHaveBeenCalledWith({ language: "en" });
+  });
+
+  it("al cambiar el idioma de la interfaz los textos del grupo cambian, y los nombres de idioma no se traducen", async () => {
+    setup({ language: "en" });
+    changeLanguage("en");
+    await vi.waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Language" })).toBeTruthy());
+    expect(screen.getByRole("combobox", { name: "App language" }).textContent).toContain("English");
+    await userEvent.click(screen.getByRole("combobox", { name: "App language" }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Automatic", "Español", "English"]);
   });
 });

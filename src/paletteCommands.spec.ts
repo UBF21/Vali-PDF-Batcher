@@ -47,4 +47,16 @@ describe("paletteCommands", () => {
     find(list, "add-folder").run();
     await vi.waitFor(() => expect(h.addPaths).toHaveBeenCalledWith(["C:/in"]));
   });
+
+  it("con onLanguage ofrece Idioma: Automático / Español / English, y sin él no ofrece ninguno", () => {
+    const onLanguage = vi.fn();
+    const withLang = paletteCommands({ navigate: vi.fn(), onTheme: vi.fn(), toggleSidebar: vi.fn(), addPaths: vi.fn(), showWelcome: vi.fn(), onLanguage });
+    const labels = withLang.filter((c) => c.id.startsWith("language-")).map((c) => c.label);
+    expect(labels).toEqual(["Idioma: Automático", "Idioma: Español", "Idioma: English"]);
+    find(withLang, "language-en").run();
+    expect(onLanguage).toHaveBeenCalledWith("en");
+    find(withLang, "language-system").run();
+    expect(onLanguage).toHaveBeenLastCalledWith("system");
+    expect(setup().list.some((c) => c.id.startsWith("language-"))).toBe(false);
+  });
 });

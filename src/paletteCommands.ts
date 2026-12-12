@@ -1,7 +1,9 @@
 import { pickFolder, pickPdfs } from "./api";
 import type { PaletteCommand } from "./CommandPalette";
 import type { View } from "./Sidebar";
-import type { ThemeMode } from "./types";
+import i18next from "i18next";
+import { LOCALES } from "./i18n/resources";
+import type { LanguagePref, ThemeMode } from "./types";
 
 export interface PaletteHandlers {
   navigate: (view: View) => void;
@@ -9,6 +11,8 @@ export interface PaletteHandlers {
   toggleSidebar: () => void;
   addPaths: (paths: string[]) => void;
   showWelcome: () => void;
+  /** Cambia el idioma de la interfaz; si falta, la paleta no ofrece los comandos de idioma. */
+  onLanguage?: (pref: LanguagePref) => void;
 }
 
 const VIEWS: { id: View; label: string }[] = [
@@ -41,5 +45,17 @@ export function paletteCommands(h: PaletteHandlers): PaletteCommand[] {
       run: () => void pickFolder().then((dir) => dir && h.addPaths([dir])),
     },
     { id: "welcome", label: "Ver la bienvenida", run: h.showWelcome },
+    ...languageCommands(h),
+  ];
+}
+
+/** «Idioma: Automático / Español / English», como los comandos de tema. Los nombres de idioma van en su propio idioma. */
+function languageCommands(h: PaletteHandlers): PaletteCommand[] {
+  const { onLanguage } = h;
+  if (!onLanguage) return [];
+  const label = (language: string) => i18next.t("settings.language.command", { language });
+  return [
+    { id: "language-system", label: label(i18next.t("settings.language.system")), run: () => onLanguage("system") },
+    ...LOCALES.map((l) => ({ id: `language-${l.code}`, label: label(l.endonym), run: () => onLanguage(l.code) })),
   ];
 }

@@ -4,6 +4,7 @@
 //! escribirlos nunca hace fallar la unión: se devuelve como aviso en `Reports::errors`.
 //! Los CSV nunca llevan contraseñas (este módulo ni siquiera las recibe) y solo `Pendientes_` lleva rutas de
 //! los pendientes: en `Reporte_` un pendiente aparece solo con su nombre y motivo.
+use crate::i18n::{Locale, Msg};
 use crate::merge::{Conflict, Layout, LotDoc, LotResult, LotStatus, MergeRequest, OriginalsMode};
 use crate::models::DocStatus;
 use serde::{Deserialize, Serialize};
@@ -13,9 +14,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Opciones de la corrida que no son del motor de unión: qué reportar y con qué datos.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Extras {
+    /// Idioma de los textos que escribe el motor (reportes, hoja índice, avisos): `es` o `en`; cualquier otro vale `es`.
+    #[serde(default = "crate::i18n::default_es")]
+    pub locale: String,
     /// «Verificar duplicados» activo: el reporte lleva la columna `sha256`.
     #[serde(default)]
     pub hashes: bool,
@@ -39,6 +43,21 @@ pub struct Extras {
     pub rules: Rules,
 }
 
+impl Default for Extras {
+    fn default() -> Self {
+        Self {
+            locale: crate::i18n::default_es(),
+            hashes: false,
+            summary: false,
+            metadata: false,
+            index_sheet: false,
+            left_out: Vec::new(),
+            exceeds: Vec::new(),
+            rules: Rules::default(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeftOut {
@@ -47,7 +66,7 @@ pub struct LeftOut {
     pub status: DocStatus,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rules {
     pub max_pages: Option<u32>,
@@ -56,6 +75,20 @@ pub struct Rules {
     /// Clave del orden (`natural`, `name`…); vacío = natural.
     pub order: String,
     pub descending: bool,
+    /// «Re-cortar por peso real»: si el PDF unido pesa más que `max_bytes`, se divide el lote y se vuelve a unir.
+    /// Sin `max_bytes` no hace nada. Una petición sin el campo lo trae activo.
+    #[serde(default = "default_true")]
+    pub recut_by_weight: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self { max_pages: None, max_bytes: None, slack_percent: 0, order: String::new(), descending: false, recut_by_weight: true }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -89,6 +122,15 @@ pub const REPORT_HEADER: [&str; 14] = [
 ];
 pub const PENDING_HEADER: [&str; 4] = ["documento", "ruta", "causa", "detalle"];
 
+/// Texto del catálogo del motor en el idioma pedido.
+fn tr(l: Locale, code: &str, params: &[(&str, String)]) -> String {
+    let mut m = Msg::new(code);
+    for (k, v) in params {
+        m = m.with(k, v);
+    }
+    m.render(l)
+}
+
 /// Excel evalúa como fórmula una celda que empieza por = + - @ (o tab/CR), aunque vaya entre comillas:
 /// los nombres y mensajes vienen de fuera, así que se les antepone una comilla simple (igual que `toCsv` en la interfaz).
 fn neutralize(c: &str) -> String {
@@ -99,70 +141,107 @@ fn neutralize(c: &str) -> String {
     }
 }
 
-/// CSV con `;` como separador (el que espera Excel en español), todas las celdas entre comillas y `\r\n` entre filas.
-/// Sin BOM: lo añade quien escribe el archivo.
-pub fn to_csv(rows: &[Vec<String>]) -> String {
+/// CSV con el dialecto del idioma (`es`: `;` — el que espera Excel en español; `en`: `,`), todas las celdas entre comillas
+/// y `\r\n` entre filas. Sin BOM: lo añade quien escribe el archivo.
+pub fn to_csv_l(l: Locale, rows: &[Vec<String>]) -> String {
+    let sep = l.csv_separator().to_string();
     rows.iter()
-        .map(|r| r.iter().map(|c| format!("\"{}\"", neutralize(c).replace('"', "\"\""))).collect::<Vec<_>>().join(";"))
+        .map(|r| r.iter().map(|c| format!("\"{}\"", neutralize(c).replace('"', "\"\""))).collect::<Vec<_>>().join(&sep))
         .collect::<Vec<_>>()
         .join("\r\n")
+}
+
+/// CSV en español (`;`).
+pub fn to_csv(rows: &[Vec<String>]) -> String {
+    to_csv_l(Locale::Es, rows)
 }
 
 fn strings<const N: usize>(a: [&str; N]) -> Vec<String> {
     a.iter().map(ToString::to_string).collect()
 }
 
-fn status_label(s: LotStatus) -> &'static str {
-    match s {
-        LotStatus::Sealed => "Sellado",
-        LotStatus::Skipped => "Omitido",
-        LotStatus::Failed => "Falló",
-    }
+fn status_label(l: Locale, s: LotStatus) -> String {
+    tr(
+        l,
+        match s {
+            LotStatus::Sealed => "engine.report.sealed",
+            LotStatus::Skipped => "engine.report.skipped",
+            LotStatus::Failed => "engine.report.failed",
+        },
+        &[],
+    )
 }
 
 /// Motivo corto por el que un pendiente quedó fuera (el mismo texto que muestra la interfaz).
-fn reason(s: DocStatus) -> &'static str {
-    match s {
-        DocStatus::Ok => "Pendiente",
-        DocStatus::NeedsPassword | DocStatus::WrongPassword => "Protegido",
-        DocStatus::Corrupt => "Dañado",
-        DocStatus::Unreadable => "No se pudo abrir",
-        DocStatus::ZeroPages => "Sin páginas",
-        DocStatus::CloudOnly => "Solo en la nube",
-    }
+fn reason(l: Locale, s: DocStatus) -> String {
+    let key = match s {
+        DocStatus::Ok => "pending",
+        DocStatus::NeedsPassword | DocStatus::WrongPassword => "protected",
+        DocStatus::Corrupt => "corrupt",
+        DocStatus::Unreadable => "unreadable",
+        DocStatus::ZeroPages => "zeroPages",
+        DocStatus::CloudOnly => "cloudOnly",
+    };
+    tr(l, &format!("engine.report.reason.{key}"), &[])
 }
 
 /// Causa y detalle de un pendiente para `Pendientes_…csv` (spec §8.4).
-fn cause(s: DocStatus) -> (&'static str, &'static str) {
-    match s {
-        DocStatus::Ok => ("Pendiente", "El documento no entró en ningún lote."),
-        DocStatus::NeedsPassword => ("Necesita contraseña", "Está protegido con contraseña de apertura y no se indicó: no se unió."),
-        DocStatus::WrongPassword => ("Contraseña incorrecta", "La contraseña indicada no abre el documento: no se unió."),
-        DocStatus::Corrupt => ("Dañado", "El PDF está dañado o incompleto: no se unió."),
-        DocStatus::Unreadable => ("No se pudo abrir", "El archivo no se pudo leer (en uso, sin permiso o inaccesible): no se unió."),
-        DocStatus::ZeroPages => ("0 páginas", "El PDF no tiene páginas: no se unió."),
-        DocStatus::CloudOnly => ("Solo en la nube", "El archivo está solo en la nube (OneDrive) y no se descargó: no se unió. Descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."),
-    }
+fn cause(l: Locale, s: DocStatus) -> (String, String) {
+    let key = match s {
+        DocStatus::Ok => "pending",
+        DocStatus::NeedsPassword => "needsPassword",
+        DocStatus::WrongPassword => "wrongPassword",
+        DocStatus::Corrupt => "corrupt",
+        DocStatus::Unreadable => "unreadable",
+        DocStatus::ZeroPages => "zeroPages",
+        DocStatus::CloudOnly => "cloudOnly",
+    };
+    (tr(l, &format!("engine.report.cause.{key}"), &[]), tr(l, &format!("engine.report.detail.{key}"), &[]))
 }
 
-/// Nota de una fila: «excede el límite», el motivo del lote, su aviso y lo que pasó con el original, separados por « · ».
-fn note_of(r: &LotResult, d: &LotDoc) -> String {
-    let original = d.original.as_ref().and_then(|o| o.error.as_ref()).map(|e| format!("Original no movido: {e}"));
-    let index = (r.index_pages > 0).then(|| format!("lleva hoja índice (páginas 1-{})", r.index_pages));
-    let parts = [r.exceeds.then(|| "excede el límite".to_owned()), index, r.error.clone(), r.warning.clone(), original];
+/// Cómo se llama el lote `n` en su parte `part`: `3`, `3b`, `3c`…
+pub fn lot_label(n: u32, part: u32) -> String {
+    format!("{n}{}", crate::naming::part_suffix(part))
+}
+
+/// Nota de un lote re-cortado por peso: de qué lote salió, cómo se dividió y cuánto pesaba (spec re-corte §4.5).
+fn recut_note(l: Locale, results: &[LotResult], r: &LotResult) -> Option<String> {
+    let info = r.recut.as_ref()?;
+    let labels: Vec<String> = results.iter().filter(|x| x.n == r.n).map(|x| lot_label(x.n, x.part)).collect();
+    Some(tr(
+        l,
+        "engine.report.recutNote",
+        &[
+            ("from", r.n.to_string()),
+            ("parts", crate::i18n::join_list(l, &labels)),
+            ("first", info.first_bytes.to_string()),
+            ("limit", info.limit_bytes.to_string()),
+            ("part", r.bytes.to_string()),
+        ],
+    ))
+}
+
+/// Nota de una fila: «excede el límite», si lleva hoja índice, el re-corte por peso, el motivo del lote, su aviso y lo que pasó
+/// con el original, separados por « · ».
+fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> String {
+    let original = d.original.as_ref().and_then(|o| o.error.as_ref()).map(|e| tr(l, "engine.report.originalNotMoved", &[("error", e.clone())]));
+    let index = (r.index_pages > 0).then(|| tr(l, "engine.report.indexNote", &[("pages", r.index_pages.to_string())]));
+    let exceeds = r.exceeds.then(|| tr(l, "engine.report.exceeds", &[]));
+    let parts = [exceeds, index, recut_note(l, results, r), r.error.clone(), r.warning.clone(), original];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 /// Filas del reporte principal (spec §8.2): cabecera, una por documento de cada lote y, al final, una por cada
-/// pendiente (solo nombre y motivo: nunca ruta ni contraseña).
-pub fn report_rows(results: &[LotResult], left_out: &[LeftOut]) -> Vec<Vec<String>> {
+/// pendiente (solo nombre y motivo: nunca ruta ni contraseña). La columna `lote` lleva la letra de las partes de un
+/// lote re-cortado por peso (`3`, `3b`…).
+pub fn report_rows_l(l: Locale, results: &[LotResult], left_out: &[LeftOut]) -> Vec<Vec<String>> {
     let mut rows = vec![strings(REPORT_HEADER)];
     let mut order = 0u32;
     for r in results {
         for (i, d) in r.docs.iter().enumerate() {
             order += 1;
             rows.push(vec![
-                r.n.to_string(),
+                lot_label(r.n, r.part),
                 r.file.clone().unwrap_or_default(),
                 (i + 1).to_string(),
                 order.to_string(),
@@ -173,101 +252,128 @@ pub fn report_rows(results: &[LotResult], left_out: &[LeftOut]) -> Vec<Vec<Strin
                 d.end_page.to_string(),
                 d.size.map(|s| s.to_string()).unwrap_or_default(),
                 d.sha256.clone().unwrap_or_default(),
-                status_label(r.status).to_owned(),
-                note_of(r, d),
+                status_label(l, r.status),
+                note_of(l, results, r, d),
                 d.original.as_ref().and_then(|o| o.target.clone()).unwrap_or_default(),
             ]);
         }
     }
-    for l in left_out {
+    for lo in left_out {
         let mut row = vec![String::new(); REPORT_HEADER.len()];
-        row[4] = l.name.clone();
-        row[11] = "Pendiente".into();
-        row[12] = format!("{}: no se unió", reason(l.status));
+        row[4] = lo.name.clone();
+        row[11] = tr(l, "engine.report.pending", &[]);
+        row[12] = tr(l, "engine.report.notJoined", &[("reason", reason(l, lo.status))]);
         rows.push(row);
     }
     rows
 }
 
+pub fn report_rows(results: &[LotResult], left_out: &[LeftOut]) -> Vec<Vec<String>> {
+    report_rows_l(Locale::Es, results, left_out)
+}
+
 /// Filas de `Pendientes_…csv` (spec §8.4): `documento · ruta · causa · detalle`.
-pub fn pending_rows(left_out: &[LeftOut]) -> Vec<Vec<String>> {
+pub fn pending_rows_l(l: Locale, left_out: &[LeftOut]) -> Vec<Vec<String>> {
     let mut rows = vec![strings(PENDING_HEADER)];
-    for l in left_out {
-        let (c, detail) = cause(l.status);
-        rows.push(vec![l.name.clone(), l.path.clone(), c.to_owned(), detail.to_owned()]);
+    for lo in left_out {
+        let (c, detail) = cause(l, lo.status);
+        rows.push(vec![lo.name.clone(), lo.path.clone(), c, detail]);
     }
     rows
 }
 
-fn yes_no(b: bool) -> String {
-    if b { "sí" } else { "no" }.to_owned()
+pub fn pending_rows(left_out: &[LeftOut]) -> Vec<Vec<String>> {
+    pending_rows_l(Locale::Es, left_out)
 }
 
-fn limit_or_none(v: Option<String>) -> String {
-    v.unwrap_or_else(|| "sin límite".into())
+fn yes_no(l: Locale, b: bool) -> String {
+    tr(l, if b { "engine.report.summary.yes" } else { "engine.report.summary.no" }, &[])
 }
 
-fn order_label(key: &str) -> &'static str {
-    match key {
-        "name" => "Alfabético",
-        "modified" => "Fecha de modificación",
-        "created" => "Fecha de creación",
-        "size" => "Tamaño",
-        "pages" => "Páginas",
-        _ => "Natural",
-    }
+fn limit_or_none(l: Locale, v: Option<String>) -> String {
+    v.unwrap_or_else(|| tr(l, "engine.report.summary.noLimit", &[]))
+}
+
+fn order_label(l: Locale, key: &str) -> String {
+    let k = match key {
+        "name" | "modified" | "created" | "size" | "pages" => key,
+        _ => "natural",
+    };
+    tr(l, &format!("engine.report.summary.order.{k}"), &[])
 }
 
 /// Filas de `Resumen_…csv` (spec §8.2): `campo · valor` con los totales, el tiempo, las reglas y la versión de la app.
-pub fn summary_rows(req: &MergeRequest, results: &[LotResult], elapsed: Duration, now: &chrono::DateTime<chrono::Local>) -> Vec<Vec<String>> {
+/// Las claves (`campo`) son estables en todo idioma; los valores siguen al idioma.
+pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elapsed: Duration, now: &chrono::DateTime<chrono::Local>) -> Vec<Vec<String>> {
     let count = |s: LotStatus| results.iter().filter(|r| r.status == s).count();
     let sealed = || results.iter().filter(|r| r.status == LotStatus::Sealed);
     let docs: usize = sealed().map(|r| r.docs.len()).sum();
     let pages: u32 = sealed().map(|r| r.pages).sum();
     let rules = &req.extras.rules;
-    let mb = |b: u64| format!("{}", b as f64 / 1_048_576.0).replace('.', ",");
-    let originals = match req.originals {
-        OriginalsMode::Keep => "Dejarlos donde están",
-        OriginalsMode::Copy => "Copiarlos a una carpeta",
-        OriginalsMode::Move => "Moverlos a una carpeta",
-    };
+    let dec = l.decimal().to_string();
+    let mb = |b: u64| format!("{}", b as f64 / 1_048_576.0).replace('.', &dec);
+    let originals = tr(
+        l,
+        match req.originals {
+            OriginalsMode::Keep => "engine.report.summary.originals.keep",
+            OriginalsMode::Copy => "engine.report.summary.originals.copy",
+            OriginalsMode::Move => "engine.report.summary.originals.move",
+        },
+        &[],
+    );
     let originals_dir = if req.originals == OriginalsMode::Keep { String::new() } else { crate::originals::originals_dir(req).to_string_lossy().into_owned() };
+    let recut_lots = {
+        let mut ns: Vec<u32> = results.iter().filter(|r| r.recut.is_some()).map(|r| r.n).collect();
+        ns.dedup();
+        ns.len()
+    };
+    let extra_parts = results.iter().filter(|r| r.part > 1).count();
     let kv = |k: &str, v: String| vec![k.to_owned(), v];
     vec![
         strings(["campo", "valor"]),
         kv("version_app", env!("CARGO_PKG_VERSION").to_owned()),
         kv("fecha", now.format("%Y-%m-%d").to_string()),
         kv("hora", now.format("%H:%M").to_string()),
-        kv("tiempo_segundos", format!("{:.1}", elapsed.as_secs_f64()).replace('.', ",")),
+        kv("tiempo_segundos", format!("{:.1}", elapsed.as_secs_f64()).replace('.', &dec)),
         kv("lotes_sellados", count(LotStatus::Sealed).to_string()),
         kv("lotes_omitidos", count(LotStatus::Skipped).to_string()),
         kv("lotes_fallidos", count(LotStatus::Failed).to_string()),
+        kv("lotes_recortados", recut_lots.to_string()),
+        kv("partes_extra", extra_parts.to_string()),
         kv("documentos_unidos", docs.to_string()),
         kv("paginas_unidas", pages.to_string()),
         kv("pendientes_fuera", req.extras.left_out.len().to_string()),
-        kv("limite_paginas", limit_or_none(rules.max_pages.map(|p| p.to_string()))),
-        kv("limite_peso_mb", limit_or_none(rules.max_bytes.map(mb))),
+        kv("limite_paginas", limit_or_none(l, rules.max_pages.map(|p| p.to_string()))),
+        kv("limite_peso_mb", limit_or_none(l, rules.max_bytes.map(mb))),
         kv("holgura_porcentaje", rules.slack_percent.to_string()),
-        kv("orden", order_label(&rules.order).to_owned()),
-        kv("orden_descendente", yes_no(rules.descending)),
-        kv("salida", if req.layout == Layout::Subfolder { "Subcarpeta por lote" } else { "Todos en una carpeta" }.to_owned()),
+        kv("recorte_por_peso", yes_no(l, rules.recut_by_weight)),
+        kv("orden", order_label(l, &rules.order)),
+        kv("orden_descendente", yes_no(l, rules.descending)),
+        kv("salida", tr(l, if req.layout == Layout::Subfolder { "engine.report.summary.layout.subfolder" } else { "engine.report.summary.layout.flat" }, &[])),
         kv("plantilla", req.template.clone()),
         kv(
             "si_el_archivo_existe",
-            match req.conflict {
-                Conflict::Rename => "Renombrar con sufijo",
-                Conflict::Skip => "Omitir",
-                Conflict::Overwrite => "Sobrescribir",
-            }
-            .to_owned(),
+            tr(
+                l,
+                match req.conflict {
+                    Conflict::Rename => "engine.report.summary.conflict.rename",
+                    Conflict::Skip => "engine.report.summary.conflict.skip",
+                    Conflict::Overwrite => "engine.report.summary.conflict.overwrite",
+                },
+                &[],
+            ),
         ),
-        kv("originales", originals.to_owned()),
+        kv("originales", originals),
         kv("carpeta_originales", originals_dir),
-        kv("marcadores", yes_no(req.bookmarks)),
-        kv("metadatos_del_lote", yes_no(req.extras.metadata)),
-        kv("hoja_indice", yes_no(req.extras.index_sheet)),
-        kv("verificar_duplicados", yes_no(req.extras.hashes)),
+        kv("marcadores", yes_no(l, req.bookmarks)),
+        kv("metadatos_del_lote", yes_no(l, req.extras.metadata)),
+        kv("hoja_indice", yes_no(l, req.extras.index_sheet)),
+        kv("verificar_duplicados", yes_no(l, req.extras.hashes)),
     ]
+}
+
+pub fn summary_rows(req: &MergeRequest, results: &[LotResult], elapsed: Duration, now: &chrono::DateTime<chrono::Local>) -> Vec<Vec<String>> {
+    summary_rows_l(Locale::Es, req, results, elapsed, now)
 }
 
 /// Calcula el `sha256` de cada documento de los resultados. La caché de `dupes` evita releer lo que la
@@ -278,10 +384,10 @@ pub fn attach_hashes(results: &mut [LotResult]) {
     }
 }
 
-fn write_one(dir: &Path, name: &str, rows: &[Vec<String>]) -> Result<PathBuf, String> {
+fn write_one(l: Locale, dir: &Path, name: &str, rows: &[Vec<String>]) -> Result<PathBuf, String> {
     let (mut file, path) = crate::originals::create_unique(dir, name).map_err(|e| format!("No se pudo crear {name}: {e}"))?;
     let write = file
-        .write_all(format!("\u{FEFF}{}", to_csv(rows)).as_bytes())
+        .write_all(format!("\u{FEFF}{}", to_csv_l(l, rows)).as_bytes())
         .and_then(|()| file.flush())
         .and_then(|()| file.sync_all());
     drop(file);
@@ -301,16 +407,17 @@ pub fn write_reports(req: &MergeRequest, results: &[LotResult], elapsed: Duratio
     }
     let stamp = now.format("%Y-%m-%d_%H-%M");
     let left_out = &req.extras.left_out;
-    let mut plan = vec![(ReportKind::Report, format!("Reporte_{stamp}.csv"), report_rows(results, left_out))];
+    let l = Locale::parse(&req.extras.locale);
+    let mut plan = vec![(ReportKind::Report, format!("Reporte_{stamp}.csv"), report_rows_l(l, results, left_out))];
     if !left_out.is_empty() {
-        plan.push((ReportKind::Pending, format!("Pendientes_{stamp}.csv"), pending_rows(left_out)));
+        plan.push((ReportKind::Pending, format!("Pendientes_{stamp}.csv"), pending_rows_l(l, left_out)));
     }
     if req.extras.summary {
-        plan.push((ReportKind::Summary, format!("Resumen_{stamp}.csv"), summary_rows(req, results, elapsed, now)));
+        plan.push((ReportKind::Summary, format!("Resumen_{stamp}.csv"), summary_rows_l(l, req, results, elapsed, now)));
     }
     let mut out = Reports { dir: req.dest.to_string_lossy().into_owned(), ..Reports::default() };
     for (kind, name, rows) in plan {
-        match write_one(&req.dest, &name, &rows) {
+        match write_one(l, &req.dest, &name, &rows) {
             Ok(path) => out.files.push(ReportFile { kind, path: path.to_string_lossy().into_owned() }),
             Err(e) => out.errors.push(e),
         }

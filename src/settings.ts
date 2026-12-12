@@ -1,3 +1,4 @@
+import { asLanguagePref } from "./i18n/detect";
 import { DEFAULT_SETTINGS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VIEW_MODES, type RuleSection, type Settings } from "./types";
 
 /** Secciones abiertas guardadas: solo las conocidas y sin repetir; si no es una lista, las de por defecto. */
@@ -30,6 +31,10 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     // Un tema desconocido vuelve a seguir al sistema.
     theme: THEME_MODES.includes(merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme,
     // Encendidos salvo que se haya guardado apagado a propósito.
+    // Un idioma desconocido vuelve a seguir al sistema.
+    language: asLanguagePref(merged.language),
+    // Activo salvo que se haya guardado apagado a propósito.
+    recutByWeight: merged.recutByWeight !== false,
     includeSubfolders: merged.includeSubfolders !== false,
     notifyOnFinish: merged.notifyOnFinish !== false,
     // Lo opcional solo se activa con un booleano verdadero: cualquier otro valor guardado queda apagado.
