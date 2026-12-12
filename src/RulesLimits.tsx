@@ -34,18 +34,19 @@ export function ProfilePicker({
   profiles: PanelProfiles;
   disabled: boolean;
 }) {
+  const { t } = useLocale();
   const options = profiles.options.map(
     (o) =>
       [
         o.id,
         o.id === profiles.activeId && profiles.modified
-          ? `${o.name} (modificado)`
+          ? t("rules.profile.modified", { name: o.name })
           : o.name,
       ] as const,
   );
   return (
     <SelectRule
-      label="Perfil"
+      label={t("rules.profile.label")}
       value={profiles.activeId}
       options={options}
       disabled={disabled}
@@ -98,23 +99,15 @@ function useLimitDrafts(s: Settings) {
   };
 }
 
-const SLACK_HELP = {
-  topic: "holgura",
-  text: "Se reserva este margen al armar lotes por peso: el peso real puede variar al unir. Solo se aplica con límite de peso.",
-};
-const EXCEEDS_HELP = {
-  topic: "excede",
-  text: "Un documento «excede» solo si pesa más que el límite completo. Si lo desmarcas, «excede» ya con la holgura descontada.",
-};
-
 /** «Más opciones»: lo avanzado de los límites, plegado dentro de la sección. */
 function MoreOptions({ children, startOpen }: { children: ReactNode; startOpen: boolean }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(startOpen);
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="grid gap-1">
       <CollapsibleTrigger className="flex items-center gap-1 justify-self-start rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
         <ChevronRight className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} aria-hidden />
-        Más opciones
+        {t("rules.limits.more")}
       </CollapsibleTrigger>
       <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
         <div className="grid gap-2.5 pt-1">{children}</div>
@@ -154,29 +147,29 @@ export function LimitsSection({
         onPick={editLimits}
       />
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-        <Field label="Páginas">
+        <Field label={t("rules.limits.pages")}>
           {(id) => (
             <Input id={id}
-              aria-label="Máx. páginas por lote"
+              aria-label={t("rules.limits.pagesAria")}
               className={`${FIELD} tabular-nums`}
               inputMode="numeric"
               disabled={disabled}
               value={pagesText}
-              placeholder="Sin límite"
+              placeholder={t("rules.limits.noLimit")}
               onChange={(e) => editLimits(e.target.value, mbText)}
             />
           )}
         </Field>
-        <Field label="Peso (MB)">
+        <Field label={t("rules.limits.weight")}>
           {(id) => (
             <InputGroup className="h-8">
               <InputGroupInput id={id}
-                aria-label="Máx. peso por lote (MB)"
+                aria-label={t("rules.limits.weightAria")}
                 className="px-2 text-sm tabular-nums"
                 inputMode="numeric"
                 disabled={disabled}
                 value={mbText}
-                placeholder="Sin límite"
+                placeholder={t("rules.limits.noLimit")}
                 onChange={(e) => editLimits(pagesText, e.target.value)}
               />
               <InputGroupAddon align="inline-end">
@@ -187,7 +180,7 @@ export function LimitsSection({
         </Field>
       </div>
       <MoreOptions startOpen={s.slackPercent !== DEFAULT_SETTINGS.slackPercent || s.exceedsIgnoresSlack !== DEFAULT_SETTINGS.exceedsIgnoresSlack || !s.recutByWeight}>
-        <Field label="Holgura del límite de peso (%)" help={SLACK_HELP}>
+        <Field label={t("rules.limits.slack")} help={{ topic: t("rules.limits.slackTopic"), text: t("rules.limits.slackHelp") }}>
           {(id) => (
             <InputGroup className="h-8">
               <InputGroupInput id={id}
@@ -209,18 +202,18 @@ export function LimitsSection({
           )}
         </Field>
         <SwitchRule
-          label="«Excede» solo si pesa más que el límite completo"
+          label={t("rules.limits.exceeds")}
           checked={s.exceedsIgnoresSlack}
           disabled={disabled}
           onChange={(v) => onChange({ ...s, exceedsIgnoresSlack: v })}
-          help={EXCEEDS_HELP}
+          help={{ topic: t("rules.limits.exceedsTopic"), text: t("rules.limits.exceedsHelp") }}
         />
         <SwitchRule
           label={t("rules.recut.label")}
           checked={s.recutByWeight}
           disabled={disabled || mbText.trim() === ""}
           onChange={(v) => onChange({ ...s, recutByWeight: v })}
-          help={{ topic: "re-corte", text: mbText.trim() === "" ? `${t("rules.recut.help")} ${t("rules.recut.needsLimit")}` : t("rules.recut.help") }}
+          help={{ topic: t("rules.recut.topic"), text: mbText.trim() === "" ? `${t("rules.recut.help")} ${t("rules.recut.needsLimit")}` : t("rules.recut.help") }}
         />
       </MoreOptions>
       {limitsFromText(pagesText, mbText) === null && (
@@ -229,8 +222,7 @@ export function LimitsSection({
           className="flex items-start gap-2 text-xs text-muted-foreground"
         >
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Indica al menos un límite. Mientras tanto se usan los últimos valores
-          válidos.
+          {t("rules.limits.needOne")}
         </p>
       )}
     </>

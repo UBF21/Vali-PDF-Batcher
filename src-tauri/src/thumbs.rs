@@ -226,6 +226,8 @@ pub struct DocumentDetails {
     pub locked: bool,
     /// Por qué no se pudo leer el contenido (dañado, ilegible); `None` si se leyó o solo falta la contraseña.
     pub problem: Option<String>,
+    /// El mismo motivo con código, para traducirlo al idioma actual de la interfaz.
+    pub problem_msg: Option<crate::i18n::Msg>,
     pub size: u64,
     /// Fecha de modificación en segundos Unix.
     pub modified: i64,
@@ -265,6 +267,7 @@ pub fn document_details(reader: &dyn PdfReader, path: &Path, password: Option<&s
         encryption: enc.and_then(|e| e.label),
         locked: false,
         problem: None,
+        problem_msg: None,
         size: meta.len(),
         modified: i64::try_from(modified).unwrap_or(0),
     };
@@ -282,7 +285,10 @@ pub fn document_details(reader: &dyn PdfReader, path: &Path, password: Option<&s
             d.locked = true;
             d.encrypted = true;
         }
-        Err(e) => d.problem = Some(e.to_string()),
+        Err(e) => {
+            d.problem = Some(e.to_string());
+            d.problem_msg = Some(e.msg());
+        }
     }
     Ok(d)
 }

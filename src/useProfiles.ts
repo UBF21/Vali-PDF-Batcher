@@ -1,4 +1,6 @@
+import i18next from "i18next";
 import { useCallback, useMemo } from "react";
+import { useLocale } from "./i18n/useLocale";
 import { activateProfile, createProfile, duplicateProfile, removeProfile, renameProfile, replaceRules, type OpResult } from "./profileOps";
 import { DEFAULT_PROFILE_ID, allProfiles, parseProfiles, serializeProfiles, type ProfileRules, type ProfilesData } from "./profiles";
 import { useVersionedStore } from "./useVersionedStore";
@@ -7,9 +9,12 @@ const EMPTY: ProfilesData = { profiles: [], activeId: DEFAULT_PROFILE_ID };
 
 /** Perfiles de reglas (spec §5.16): «Predeterminado» siempre existe; los del usuario se guardan en el almacén `profiles`. */
 export function useProfiles() {
-  const store = useVersionedStore<ProfilesData>({ name: "profiles", label: "los perfiles", parse: parseProfiles, serialize: serializeProfiles, empty: EMPTY });
+  const store = useVersionedStore<ProfilesData>({ name: "profiles", label: i18next.t("profiles.storeLabel"), parse: parseProfiles, serialize: serializeProfiles, empty: EMPTY });
   const { data, change, peek } = store;
-  const all = useMemo(() => allProfiles(data.profiles), [data.profiles]);
+  // El nombre de «Predeterminado» se traduce al presentarlo: depende del idioma activo.
+  const { locale } = useLocale();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `locale` solo fuerza recalcular el nombre traducido
+  const all = useMemo(() => allProfiles(data.profiles), [data.profiles, locale]);
   const active = all.find((p) => p.id === data.activeId) ?? all[0];
 
   // Cada operación parte de lo último aplicado; solo se guarda si de verdad cambió algo.

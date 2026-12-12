@@ -51,6 +51,14 @@ export function MenuEntries({ items, perform }: { items: MenuItemModel[]; perfor
   );
 }
 
+/** Las teclas con nombre en español de menuModel («Intro», «Espacio», «Supr») se muestran con el nombre del idioma activo. */
+const KEY_NAMES = { Intro: "menu.keys.enter", Espacio: "menu.keys.space", Supr: "menu.keys.del" } as const;
+
+function useShortcutText() {
+  const { t } = useTranslation();
+  return (s: string): string => (s in KEY_NAMES ? t(KEY_NAMES[s as keyof typeof KEY_NAMES]) : s);
+}
+
 type Perform = (a: MenuAction) => void;
 type Label = (l: LabelRef) => string;
 
@@ -66,6 +74,7 @@ function SubEntry({ item, perform, label }: { item: MenuItemModel; perform: Perf
 }
 
 function LeafEntry({ item, perform, label }: { item: MenuItemModel; perform: Perform; label: Label }) {
+  const shortcutText = useShortcutText();
   return (
     <ContextMenuItem
       data-menu-id={item.id}
@@ -75,7 +84,7 @@ function LeafEntry({ item, perform, label }: { item: MenuItemModel; perform: Per
       onSelect={() => item.action && perform(item.action)}
     >
       {label(item.label)}
-      {item.shortcut && <ContextMenuShortcut>{item.shortcut}</ContextMenuShortcut>}
+      {item.shortcut && <ContextMenuShortcut>{shortcutText(item.shortcut)}</ContextMenuShortcut>}
     </ContextMenuItem>
   );
 }

@@ -1,22 +1,24 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import i18next from "i18next";
 import { bannerState } from "./report";
 import type { Finished } from "./types";
 
 /** Título y cuerpo de la notificación de fin de unión (spec §5.20). */
 export function finishedMessage(f: Finished, leftOutCount = 0): { title: string; body: string } {
   const sealed = f.results.filter((r) => r.status === "sealed").length;
-  const lots = `${sealed} ${sealed === 1 ? "lote unido" : "lotes unidos"}`;
+  const t = i18next.t.bind(i18next);
+  const lots = t("notify.sealed", { count: sealed });
   switch (bannerState(f, leftOutCount)) {
     case "error":
-      return { title: "La unión no se completó", body: f.error ? "Hubo un error: abre la aplicación para ver el detalle." : "Ningún lote se pudo unir." };
+      return { title: t("notify.errorTitle"), body: f.error ? t("notify.errorBody") : t("notify.errorNone") };
     case "cancelled":
-      return { title: "Unión cancelada", body: sealed > 0 ? `${lots} antes de cancelar.` : "No se unió ningún lote." };
+      return { title: t("notify.cancelledTitle"), body: sealed > 0 ? t("notify.cancelledBody", { lots }) : t("notify.cancelledNone") };
     case "warnings":
-      return { title: "Unión terminada con avisos", body: `${lots}. Abre la aplicación para revisar los avisos.` };
+      return { title: t("notify.warningsTitle"), body: t("notify.warningsBody", { lots }) };
     case "empty":
-      return { title: "Unión terminada", body: "No había nada que unir." };
+      return { title: t("notify.doneTitle"), body: t("notify.emptyBody") };
     default:
-      return { title: "Unión terminada", body: `${lots}.` };
+      return { title: t("notify.doneTitle"), body: t("notify.doneBody", { lots }) };
   }
 }
 

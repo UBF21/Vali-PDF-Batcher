@@ -1,5 +1,7 @@
 import NumberFlow from "@number-flow/react";
 import { Check } from "lucide-react";
+import i18next from "i18next";
+import { useLocale } from "./i18n/useLocale";
 import { cn } from "@/lib/utils";
 import { formatPages } from "./format";
 import type { RunLotView, RunModel } from "./runModel";
@@ -25,6 +27,7 @@ function Sheet({ i, fresh, pages }: { i: number; fresh: boolean; pages?: number 
 
 /** Cuadernillo del lote ya sellado: lomo, cinta de atado y marca de comprobado. */
 function Booklet({ lot }: { lot: RunLotView }) {
+  const { t } = useLocale();
   return (
     <span
       data-testid="run-booklet"
@@ -32,7 +35,7 @@ function Booklet({ lot }: { lot: RunLotView }) {
     >
       <span className="absolute inset-y-0 left-0 w-2.5 rounded-l-sm bg-black/25" />
       <span className="run-band-in absolute inset-x-0 top-[44%] h-2.5 bg-success/90" />
-      <b className="relative pl-2 text-lg leading-tight">L{lot.n}</b>
+      <b className="relative pl-2 text-lg leading-tight">{t("run.booklet", { n: lot.n })}</b>
       <small className="relative pl-2 text-[11px] opacity-90">{formatPages(lot.pages)}</small>
       <Check className="absolute top-1 right-1 size-3.5" aria-hidden />
     </span>
@@ -41,6 +44,7 @@ function Booklet({ lot }: { lot: RunLotView }) {
 
 /** Anillo con las páginas del lote en curso. */
 function PageRing({ done, total, sealing }: { done: number; total: number; sealing: boolean }) {
+  const { t } = useLocale();
   const frac = total > 0 ? Math.min(1, done / total) : 0;
   return (
     <div className="relative size-[88px] shrink-0">
@@ -60,7 +64,7 @@ function PageRing({ done, total, sealing }: { done: number; total: number; seali
       </svg>
       <span className="absolute inset-0 grid place-content-center text-center">
         <NumberFlow value={done} className="text-xl leading-none font-semibold tabular-nums" />
-        <small className="text-[11px] whitespace-nowrap text-muted-foreground">/ {total} págs</small>
+        <small className="text-[11px] whitespace-nowrap text-muted-foreground">{t("run.ringTotal", { total })}</small>
       </span>
     </div>
   );
@@ -68,16 +72,18 @@ function PageRing({ done, total, sealing }: { done: number; total: number; seali
 
 function caption(model: RunModel): string {
   const { current, docsInLot, sealing, stage } = model;
-  if (sealing) return "Lote sellado";
-  if (current?.status === "failed") return "No se pudo sellar";
-  if (current?.status === "skipped") return "Ya existía; no se unió";
-  if (!current) return stage === "analyze" ? "Verificando los documentos" : stage === "group" ? "Fijando los lotes" : stage === "save" ? "Guardando el resultado" : "Preparando…";
-  if (model.phase === "index") return "Añadiendo la hoja índice";
-  return `${docsInLot} de ${current.docs} ${current.docs === 1 ? "documento" : "documentos"}`;
+  const t = i18next.t.bind(i18next);
+  if (sealing) return t("run.card.sealed");
+  if (current?.status === "failed") return t("run.detail.failed");
+  if (current?.status === "skipped") return t("run.detail.skipped");
+  if (!current) return stage === "analyze" ? t("run.card.analyze") : stage === "group" ? t("run.card.group") : stage === "save" ? t("run.card.save") : t("run.card.preparing");
+  if (model.phase === "index") return t("run.card.index");
+  return t("run.card.docsOf", { count: current.docs, done: docsInLot });
 }
 
 /** Tarjeta del lote en curso: nombre y avance, anillo de páginas y montón de hojas (o cuadernillo sellado). */
 export function RunLotCard({ model }: { model: RunModel }) {
+  const { t } = useLocale();
   const { current, docsInLot, pagesInLot, sealing } = model;
   const docPages = current?.docPages ?? [];
   const shownFrom = Math.max(0, docsInLot - MAX_SHEETS);
@@ -92,7 +98,7 @@ export function RunLotCard({ model }: { model: RunModel }) {
       )}
     >
       <p className="flex items-baseline gap-2 text-sm">
-        <b>{current ? `Lote ${current.n}` : model.stage === "save" ? "Guardando" : model.stage === "waiting" ? "Esperando el primer lote" : "Preparando la unión"}</b>
+        <b>{current ? t("run.card.lotN", { n: current.n }) : model.stage === "save" ? t("run.card.saving") : model.stage === "waiting" ? t("run.card.waiting") : t("run.card.preparingRun")}</b>
         <span className="truncate text-xs text-muted-foreground tabular-nums">{caption(model)}</span>
       </p>
       <div className="flex items-center justify-between gap-4">
@@ -109,7 +115,7 @@ export function RunLotCard({ model }: { model: RunModel }) {
       {sealing && (
         <span className="run-stamp absolute top-2 right-3 flex items-center gap-1 rounded-full bg-success/15 py-0.5 pr-2 pl-1 text-xs font-semibold text-success">
           <Check className="size-3" aria-hidden />
-          Sellado
+          {t("run.status.sealed")}
         </span>
       )}
     </div>

@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useCallback } from "react";
 import { DEFAULT_HISTORY_LIMIT, addEntry, parseHistory, serializeHistory, type HistoryData, type HistoryEntry } from "./history";
 import { useVersionedStore } from "./useVersionedStore";
@@ -13,7 +14,7 @@ function parse(raw: unknown) {
 
 /** Historial de ejecuciones (spec §5.17) en el almacén `history`, con límite configurable (por defecto 200). */
 export function useHistory() {
-  const store = useVersionedStore<HistoryData>({ name: "history", label: "el historial", parse, serialize: serializeHistory, empty: EMPTY });
+  const store = useVersionedStore<HistoryData>({ name: "history", label: i18next.t("data.storeHistory"), parse, serialize: serializeHistory, empty: EMPTY });
   const { change } = store;
 
   const add = useCallback((entry: HistoryEntry) => change((d) => ({ ...d, entries: addEntry(d.entries, entry, d.limit) })), [change]);

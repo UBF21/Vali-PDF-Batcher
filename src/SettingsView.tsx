@@ -25,9 +25,9 @@ interface Props {
 }
 
 const THEMES = [
-  { value: "system", label: "Automático", icon: Monitor },
-  { value: "light", label: "Claro", icon: Sun },
-  { value: "dark", label: "Oscuro", icon: Moon },
+  { value: "system", label: "theme.system", icon: Monitor },
+  { value: "light", label: "theme.light", icon: Sun },
+  { value: "dark", label: "theme.dark", icon: Moon },
 ] as const;
 
 /** Selector de idioma: «Automático» sigue al de Windows. Los idiomas se escriben en su propio idioma (no se traducen), para poder volver si uno se equivoca. */
@@ -111,54 +111,55 @@ function LanguageGroup({ settings, onPatch }: Pick<Props, "settings" | "onPatch"
 }
 
 export function SettingsView({ settings, onPatch, history, onShowWelcome, leading }: Props) {
+  const { t } = useLocale();
   const { theme = "system", setTheme } = useTheme();
   return (
     <>
       <div className="px-8 pt-6 pb-5 max-[900px]:px-5 max-[700px]:pt-4 max-[700px]:pb-3">
-        <PageHeader title="Ajustes" subtitle="Preferencias de la aplicación. Las reglas de cada unión están en «Reglas»." leading={leading} />
+        <PageHeader title={t("settings.title")} subtitle={t("settings.subtitle")} leading={leading} />
       </div>
       <ScrollArea className="min-h-0 flex-1 border-t">
         <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-4 px-8 py-6 max-[900px]:px-5">
           <LanguageGroup settings={settings} onPatch={onPatch} />
-          <Group title="Apariencia">
-            <Row label="Tema" help="Automático sigue al sistema; también puedes fijarlo claro u oscuro.">
-              <ToggleGroup type="single" role="radiogroup" aria-label="Tema" variant="outline" size="sm" spacing={0} value={theme} onValueChange={(v) => v && setTheme(v)}>
-                {THEMES.map((t) => (
-                  <ToggleGroupItem key={t.value} value={t.value} aria-label={t.label} className="gap-2 px-3">
-                    <t.icon aria-hidden />
-                    {t.label}
+          <Group title={t("settings.appearance.group")}>
+            <Row label={t("settings.appearance.label")} help={t("settings.appearance.help")}>
+              <ToggleGroup type="single" role="radiogroup" aria-label={t("settings.appearance.label")} variant="outline" size="sm" spacing={0} value={theme} onValueChange={(v) => v && setTheme(v)}>
+                {THEMES.map((o) => (
+                  <ToggleGroupItem key={o.value} value={o.value} aria-label={t(o.label)} className="gap-2 px-3">
+                    <o.icon aria-hidden />
+                    {t(o.label)}
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
             </Row>
           </Group>
-          <Group title="Al cargar documentos">
+          <Group title={t("settings.load.group")}>
             <SwitchRow
               id="ajuste-subcarpetas"
-              label="Incluir subcarpetas"
-              help="Al añadir una carpeta se toman también los PDF de sus subcarpetas. Apagado: solo los de la propia carpeta."
+              label={t("settings.load.subfolders")}
+              help={t("settings.load.subfoldersHelp")}
               checked={settings.includeSubfolders}
               onChange={(v) => onPatch({ includeSubfolders: v })}
             />
           </Group>
-          <Group title="Avisos">
+          <Group title={t("settings.notices.group")}>
             <SwitchRow
               id="ajuste-notificar"
-              label="Notificar al terminar una unión"
-              help="Muestra una notificación de Windows solo si la ventana no está en primer plano."
+              label={t("settings.notices.notify")}
+              help={t("settings.notices.notifyHelp")}
               checked={settings.notifyOnFinish}
               onChange={(v) => onPatch({ notifyOnFinish: v })}
             />
           </Group>
-          <Group title="Historial">
-            <Row label="Registro de uniones" help="Cuántas ejecuciones se conservan en «Historial». Vaciarlo no toca tus archivos.">
+          <Group title={t("settings.history.group")}>
+            <Row label={t("settings.history.label")} help={t("settings.history.help")}>
               <HistoryControls limit={history.limit} count={history.entries.length} onClear={history.clear} onSetLimit={history.setLimit} />
             </Row>
           </Group>
-          <Group title="Ayuda">
-            <Row label="Bienvenida" help="Repasa la presentación de primera vez.">
+          <Group title={t("settings.help.group")}>
+            <Row label={t("settings.help.label")} help={t("settings.help.help")}>
               <Button type="button" variant="outline" size="lg" onClick={onShowWelcome}>
-                Ver la bienvenida
+                {t("settings.help.show")}
               </Button>
             </Row>
           </Group>

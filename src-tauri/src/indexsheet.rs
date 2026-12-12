@@ -6,6 +6,8 @@
 //! carácter que no existe en esa codificación se imprime como «?». Los paréntesis y las barras invertidas de los
 //! nombres se escapan.
 
+use crate::i18n::{Locale, Msg};
+
 /// Líneas de documentos que caben en una página del índice.
 pub const LINES_PER_PAGE: usize = 40;
 /// Largo máximo de un nombre en la hoja; el resto se recorta con «...» para no invadir la columna de páginas.
@@ -17,6 +19,8 @@ pub struct IndexSheet {
     pub title: String,
     /// (documento, página de inicio dentro del PDF unido, ya contando la propia hoja índice).
     pub entries: Vec<(String, u32)>,
+    /// Idioma de la palabra «continuación» de las páginas siguientes.
+    pub locale: Locale,
 }
 
 /// Páginas que ocupa un índice de `entries` documentos (al menos una).
@@ -111,7 +115,7 @@ pub fn build_pdf(sheet: &IndexSheet) -> Vec<u8> {
     }
     for i in 0..pages {
         let mut stream = Vec::new();
-        let title = if i == 0 { sheet.title.clone() } else { format!("{} (continuación)", sheet.title) };
+        let title = if i == 0 { sheet.title.clone() } else { Msg::new("engine.index.continued").with("title", &sheet.title).render(sheet.locale) };
         text_at(&mut stream, 16, 56.0, 790.0, &fit(&title));
         for (k, (name, page)) in sheet.entries.iter().skip(i * LINES_PER_PAGE).take(LINES_PER_PAGE).enumerate() {
             let y = 748.0 - 17.0 * k as f64;

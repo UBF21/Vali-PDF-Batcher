@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FlowStep, StartStep, WelcomeStep, type StepProps } from "./OnboardingSteps";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLocale } from "./i18n/useLocale";
 import { cn } from "@/lib/utils";
 
 interface Props extends StepProps {
@@ -9,10 +10,10 @@ interface Props extends StepProps {
 }
 
 const STEPS = [
-  { title: "Une muchos PDFs en lotes, sin esfuerzo", description: "Por páginas o por peso. Tus PDFs originales no se tocan." },
-  { title: "Así de simple", description: "Tres pasos, siempre en el mismo orden." },
-  { title: "Todo listo para empezar", description: "Elige dónde guardar y, si quieres, practica con un ejemplo." },
-];
+  { title: "onboarding.title1", description: "onboarding.desc1" },
+  { title: "onboarding.title2", description: "onboarding.desc2" },
+  { title: "onboarding.title3", description: "onboarding.desc3" },
+] as const;
 
 function Dots({ step }: { step: number }) {
   return (
@@ -31,6 +32,7 @@ function Body({ step, ...props }: StepProps & { step: number }) {
 }
 
 function Nav({ step, onStep, onFinish }: { step: number; onStep: (s: number) => void; onFinish: StepProps["onFinish"] }) {
+  const { t } = useLocale();
   const last = step === STEPS.length - 1;
   return (
     <div className="flex items-center justify-between gap-3 border-t pt-4">
@@ -38,15 +40,15 @@ function Nav({ step, onStep, onFinish }: { step: number; onStep: (s: number) => 
       <div className="flex items-center gap-2">
         {!last && (
           <Button variant="ghost" onClick={() => onFinish(false)}>
-            Saltar
+            {t("onboarding.skip")}
           </Button>
         )}
         {step > 0 && (
           <Button variant="outline" onClick={() => onStep(step - 1)}>
-            Atrás
+            {t("onboarding.back")}
           </Button>
         )}
-        {!last && <Button onClick={() => onStep(step + 1)}>Siguiente</Button>}
+        {!last && <Button onClick={() => onStep(step + 1)}>{t("onboarding.next")}</Button>}
       </div>
     </div>
   );
@@ -54,6 +56,7 @@ function Nav({ step, onStep, onFinish }: { step: number; onStep: (s: number) => 
 
 /** Bienvenida de la primera vez: qué hace la app, cómo se usa y cómo practicar. Cerrarla (Esc) equivale a «sin ejemplo». */
 export function Onboarding({ open, ...props }: Props) {
+  const { t } = useLocale();
   const [step, setStep] = useState(0);
   const { title, description } = STEPS[step];
   return (
@@ -61,10 +64,10 @@ export function Onboarding({ open, ...props }: Props) {
       <DialogContent showCloseButton={false} className="max-w-2xl gap-5 sm:max-w-2xl">
         <DialogHeader>
           <p className="text-xs font-medium text-primary tabular-nums">
-            Paso {step + 1} de {STEPS.length}
+            {t("onboarding.step", { n: step + 1, total: STEPS.length })}
           </p>
-          <DialogTitle className="text-xl text-balance">{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle className="text-xl text-balance">{t(title)}</DialogTitle>
+          <DialogDescription>{t(description)}</DialogDescription>
         </DialogHeader>
         <div key={step} className="animate-rise motion-reduce:animate-none">
           <Body step={step} {...props} />

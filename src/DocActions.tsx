@@ -7,14 +7,15 @@ import type { DocInfo } from "./types";
 
 // Piezas que comparten la vista Lista y la vista Miniaturas: las mismas acciones, con los mismos nombres accesibles.
 
-export const PENDING_LABEL: Record<string, string> = {
-  needsPassword: "Protegido",
-  wrongPassword: "Protegido",
-  corrupt: "Dañado",
-  unreadable: "No se pudo abrir",
-  zeroPages: "0 páginas",
-  cloudOnly: "Solo en la nube",
-};
+/** Clave del texto de estado de cada pendiente (se traduce al pintar). */
+const PENDING_KEY = {
+  needsPassword: "row.status.protected",
+  wrongPassword: "row.status.protected",
+  corrupt: "row.status.corrupt",
+  unreadable: "row.status.unreadable",
+  zeroPages: "row.status.zeroPages",
+  cloudOnly: "row.status.cloudOnly",
+} as const;
 
 /** ¿Protegido con contraseña? El ámbar es solo para esto; un documento dañado o vacío va en tinta neutra. */
 export const isProtected = (d: DocInfo) => d.status === "needsPassword" || d.status === "wrongPassword";
@@ -22,12 +23,13 @@ export const isProtected = (d: DocInfo) => d.status === "needsPassword" || d.sta
 const BUTTON = "text-muted-foreground";
 
 export function RevealButton({ doc, onReveal, className }: { doc: DocInfo; onReveal: (path: string) => void; className?: string }) {
+  const { t } = useTranslation();
   return (
     <Button type="button" variant="ghost" size="icon-lg"
       className={cn(BUTTON, "hover:text-foreground", className)}
       onClick={() => onReveal(doc.path)}
-      aria-label={`Abrir ubicación de ${doc.name}`}
-      title={`Abrir ubicación de ${doc.name}`}
+      aria-label={t("row.reveal", { name: doc.name })}
+      title={t("row.reveal", { name: doc.name })}
     >
       <FolderSearch className="size-4" aria-hidden="true" />
     </Button>
@@ -35,12 +37,13 @@ export function RevealButton({ doc, onReveal, className }: { doc: DocInfo; onRev
 }
 
 export function RemoveButton({ doc, onRemove, className }: { doc: DocInfo; onRemove: (path: string) => void; className?: string }) {
+  const { t } = useTranslation();
   return (
     <Button type="button" variant="ghost" size="icon-lg"
       className={cn(BUTTON, "hover:text-destructive", className)}
       onClick={() => onRemove(doc.path)}
-      aria-label={`Quitar ${doc.name}`}
-      title={`Quitar ${doc.name}`}
+      aria-label={t("row.remove", { name: doc.name })}
+      title={t("row.remove", { name: doc.name })}
     >
       <Trash2 className="size-4" aria-hidden="true" />
     </Button>
@@ -49,12 +52,13 @@ export function RemoveButton({ doc, onRemove, className }: { doc: DocInfo; onRem
 
 /** Subir y Bajar un documento dentro del orden manual (spec §5.2); también con Alt + flecha arriba o abajo. */
 export function MoveButtons({ doc, onMove, className }: { doc: DocInfo; onMove: (path: string, delta: -1 | 1) => void; className?: string }) {
+  const { t } = useTranslation();
   return (
     <>
-      <Button type="button" variant="ghost" size="icon-lg" className={cn(BUTTON, "hover:text-foreground", className)} onClick={() => onMove(doc.path, -1)} aria-label={`Subir ${doc.name}`} title={`Subir ${doc.name} (Alt + ↑)`}>
+      <Button type="button" variant="ghost" size="icon-lg" className={cn(BUTTON, "hover:text-foreground", className)} onClick={() => onMove(doc.path, -1)} aria-label={t("row.up", { name: doc.name })} title={t("row.upTitle", { name: doc.name })}>
         <ArrowUp className="size-4" aria-hidden="true" />
       </Button>
-      <Button type="button" variant="ghost" size="icon-lg" className={cn(BUTTON, "hover:text-foreground", className)} onClick={() => onMove(doc.path, 1)} aria-label={`Bajar ${doc.name}`} title={`Bajar ${doc.name} (Alt + ↓)`}>
+      <Button type="button" variant="ghost" size="icon-lg" className={cn(BUTTON, "hover:text-foreground", className)} onClick={() => onMove(doc.path, 1)} aria-label={t("row.down", { name: doc.name })} title={t("row.downTitle", { name: doc.name })}>
         <ArrowDown className="size-4" aria-hidden="true" />
       </Button>
     </>
@@ -63,12 +67,13 @@ export function MoveButtons({ doc, onMove, className }: { doc: DocInfo; onMove: 
 
 /** «Detalles»: abre la miniatura ampliada con el panel de metadatos ya desplegado (spec §5.15). */
 export function DetailsButton({ doc, onPreview, className }: { doc: DocInfo; onPreview: (path: string, details: boolean) => void; className?: string }) {
+  const { t } = useTranslation();
   return (
     <Button type="button" variant="ghost" size="icon-lg"
       className={cn(BUTTON, "hover:text-foreground", className)}
       onClick={() => onPreview(doc.path, true)}
-      aria-label={`Detalles de ${doc.name}`}
-      title={`Detalles de ${doc.name}`}
+      aria-label={t("row.details", { name: doc.name })}
+      title={t("row.details", { name: doc.name })}
     >
       <Info className="size-4" aria-hidden="true" />
     </Button>
@@ -90,14 +95,15 @@ export function PreviewTrigger({
   className?: string;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   if (!onPreview || doc.status !== "ok") return <>{children}</>;
   return (
     <Button
       type="button"
       variant="ghost"
       data-preview-trigger={doc.path}
-      aria-label={`Ampliar miniatura de ${doc.name}`}
-      title="Ampliar miniatura"
+      aria-label={t("row.zoom", { name: doc.name })}
+      title={t("row.zoomTitle")}
       className={cn("h-auto w-auto rounded-md p-0 hover:bg-transparent dark:hover:bg-transparent", className)}
       onClick={() => onPreview(doc.path, false)}
     >
@@ -108,14 +114,15 @@ export function PreviewTrigger({
 
 /** Texto de estado de un pendiente: «Protegido · no se unirá», con ámbar solo si es de contraseña. */
 export function PendingStatus({ doc }: { doc: DocInfo }) {
+  const { t } = useTranslation();
   const locked = isProtected(doc);
   return (
     <span
       className={`flex items-center gap-1 text-xs ${locked ? "text-warn" : "text-muted-foreground"}`}
-      title={doc.status === "cloudOnly" ? "Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo" : undefined}
+      title={doc.status === "cloudOnly" ? t("row.cloudHint") : undefined}
     >
       {locked ? <TriangleAlert className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
-      {PENDING_LABEL[doc.status] ?? "Pendiente"} · no se unirá
+      {t("row.wontMerge", { status: t(PENDING_KEY[doc.status as keyof typeof PENDING_KEY] ?? "row.status.pending") })}
     </span>
   );
 }
@@ -126,9 +133,9 @@ export function DocFlags({ doc, duplicate, onShowDuplicates }: { doc: DocInfo; d
   return (
     <>
       {doc.readOnly && (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Tiene restricciones de permisos; se unirá igualmente">
+        <span className="flex items-center gap-1 text-xs text-muted-foreground" title={t("row.readOnlyTitle")}>
           <Eye className="size-3.5" aria-hidden />
-          Solo lectura
+          {t("row.readOnly")}
         </span>
       )}
       {duplicate && !onShowDuplicates && (

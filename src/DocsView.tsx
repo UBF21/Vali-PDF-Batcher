@@ -2,6 +2,7 @@ import { PlayCircle, Search, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { DocTopicView } from "./DocTopicView";
 import { DOCS, searchTopics, topicById } from "./docsContent";
+import { useLocale } from "./i18n/useLocale";
 import { PageHeader } from "./PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,8 @@ interface Props {
 }
 
 function TopicList({ topics, activeId, onSelect }: { topics: typeof DOCS; activeId: string; onSelect: (id: string) => void }) {
-  if (topics.length === 0) return <p className="p-4 text-sm text-muted-foreground">Ningún tema coincide con tu búsqueda.</p>;
+  const { t: tr } = useLocale();
+  if (topics.length === 0) return <p className="p-4 text-sm text-muted-foreground">{tr("helpui.noMatch")}</p>;
   return (
     <ul className="flex flex-col gap-1 px-3 pb-3">
       {topics.map((t) => {
@@ -42,13 +44,15 @@ function TopicList({ topics, activeId, onSelect }: { topics: typeof DOCS; active
 }
 
 function DocsNav({ activeId, onSelect }: { activeId: string; onSelect: (id: string) => void }) {
+  const { t, locale } = useLocale();
   const [query, setQuery] = useState("");
-  const shown = useMemo(() => searchTopics(query), [query]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `locale`: el contenido de la ayuda cambia con el idioma
+  const shown = useMemo(() => searchTopics(query), [query, locale]);
   return (
     <div className="flex min-h-0 flex-col border-r bg-surface-2 max-[900px]:max-h-56 max-[900px]:border-r-0 max-[900px]:border-b">
       <div className="relative p-3">
         <Search className="pointer-events-none absolute top-1/2 left-6 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input aria-label="Buscar en la ayuda" className="pl-9" placeholder="Buscar…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Input aria-label={t("helpui.search")} className="pl-9" placeholder={t("helpui.searchPlaceholder")} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <TopicList topics={shown} activeId={activeId} onSelect={onSelect} />
@@ -58,13 +62,14 @@ function DocsNav({ activeId, onSelect }: { activeId: string; onSelect: (id: stri
 }
 
 function DocsActions({ onShowWelcome, onTrySample }: Pick<Props, "onShowWelcome" | "onTrySample">) {
+  const { t } = useLocale();
   return (
     <div className="flex gap-2">
       <Button variant="outline" onClick={onShowWelcome}>
-        <Sparkles /> Ver la bienvenida
+        <Sparkles /> {t("helpui.showWelcome")}
       </Button>
       <Button onClick={onTrySample}>
-        <PlayCircle /> Probar con un ejemplo
+        <PlayCircle /> {t("helpui.trySample")}
       </Button>
     </div>
   );
@@ -72,6 +77,7 @@ function DocsActions({ onShowWelcome, onTrySample }: Pick<Props, "onShowWelcome"
 
 /** Documentación dentro de la app: lista de temas a la izquierda y el tema elegido a la derecha. */
 export function DocsView({ leading, ...actions }: Props) {
+  const { t } = useLocale();
   const [activeId, setActiveId] = useState(DOCS[0].id);
   const topic = topicById(activeId) ?? DOCS[0];
   const at = DOCS.findIndex((t) => t.id === topic.id);
@@ -79,7 +85,7 @@ export function DocsView({ leading, ...actions }: Props) {
   return (
     <>
       <div className="px-8 pt-6 pb-5 max-[900px]:px-5 max-[700px]:pt-4 max-[700px]:pb-3">
-        <PageHeader title="Ayuda" subtitle="Cómo funciona cada parte de la aplicación, paso a paso." leading={leading}>
+        <PageHeader title={t("helpui.title")} subtitle={t("helpui.subtitle")} leading={leading}>
           <DocsActions {...actions} />
         </PageHeader>
       </div>

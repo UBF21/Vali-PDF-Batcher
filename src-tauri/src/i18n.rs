@@ -186,6 +186,25 @@ impl Msg {
         text(l, &self.code, &self.params)
     }
 
+    /// Reconstruye un mensaje desde el `String` de un error: si es el JSON de `to_ipc` recupera código y parámetros;
+    /// si no (error de una herramienta externa, del sistema operativo…) es un texto libre (`raw`).
+    pub fn from_err(s: impl Into<String>) -> Self {
+        let s = s.into();
+        serde_json::from_str::<serde_json::Value>(&s)
+            .ok()
+            .and_then(|v| {
+                let code = v.get("code")?.as_str()?.to_owned();
+                let params = v.get("params").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
+                Some(Self { code, params })
+            })
+            .unwrap_or_else(|| Self::raw(s))
+    }
+
+    /// Atajo para el `Err(String)` de un comando Tauri en el idioma por defecto (la interfaz traduce por código).
+    pub fn ipc(&self) -> String {
+        self.to_ipc(Locale::Es)
+    }
+
     /// Error de un comando Tauri: JSON `{"code","params","text"}` donde `text` es el español de respaldo.
     pub fn to_ipc(&self, l: Locale) -> String {
         serde_json::json!({ "code": self.code, "params": self.params, "text": self.render(l) }).to_string()
@@ -289,6 +308,48 @@ mod tests {
         assert_eq!(join_list(Locale::Es, &v(&["3"])), "3");
         assert_eq!(join_list(Locale::Es, &v(&["3", "3b"])), "3 y 3b");
         assert_eq!(join_list(Locale::En, &v(&["3", "3b", "3c"])), "3, 3b and 3c");
+    }
+
+    #[test]
+    fn command_and_engine_errors_keep_their_spanish_text_and_have_a_different_english_one() {
+        type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
+        let cases: [Case; 12] = [
+            ("engine.err.needsPassword", &[], "El PDF necesita contraseña"),
+            ("engine.err.corrupt", &[("detail", "x")], "PDF dañado: x"),
+            ("engine.cmd.noLots", &[], "No hay lotes que unir."),
+            ("engine.cmd.destEmpty", &[], "Elige una carpeta en «Guardar en»."),
+            ("engine.cmd.docGone", &[("path", "C:/a.pdf")], "El documento ya no está: C:/a.pdf"),
+            ("engine.cmd.mergeRunning", &[], "Ya hay una unión en curso"),
+            ("engine.plan.needLimit", &[], "Activa al menos un límite (páginas o peso)."),
+            ("engine.plan.pagesTooBig", &[("max", "9")], "El límite de páginas no puede superar 9."),
+            ("engine.template.unclosed", &[], "Falta cerrar una llave «}» en la plantilla."),
+            ("engine.template.unknownVar", &[("name", "{x}")], "Variable desconocida: {x}."),
+            ("engine.originals.changed", &[("name", "a.pdf")], "«a.pdf» cambió desde el análisis: no se tocó."),
+            ("engine.index.continued", &[("title", "L1")], "L1 (continuación)"),
+        ];
+        for (code, params, es) in cases {
+            assert_eq!(text(Locale::Es, code, &p(params)), es, "{code}");
+            let en = text(Locale::En, code, &p(params));
+            assert_ne!(en, es, "{code} sin traducir");
+            assert!(!en.contains("engine."), "{code}");
+        }
+    }
+
+    #[test]
+    fn an_ipc_error_round_trips_and_free_text_becomes_raw() {
+        let m = Msg::new("engine.cmd.docGone").with("path", "C:/x.pdf");
+        assert_eq!(Msg::from_err(m.ipc()), m);
+        assert_eq!(Msg::from_err("Acceso denegado (os error 5)"), Msg::raw("Acceso denegado (os error 5)"));
+        assert_eq!(Msg::from_err("{\"otro\": 1}").code, "engine.raw");
+    }
+
+    #[test]
+    fn engine_errors_become_messages_with_code_in_both_languages() {
+        use crate::engine::EngineError;
+        let e = EngineError::Corrupt("sin catálogo".into());
+        assert_eq!(e.msg().render(Locale::Es), e.to_string());
+        assert_eq!(e.msg().render(Locale::En), "Damaged PDF: sin catálogo");
+        assert_eq!(EngineError::WrongPassword.msg().render(Locale::En), "Wrong password");
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocale } from "./i18n/useLocale";
 import { Progress as ProgressBar } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { RunActions } from "./RunActions";
@@ -74,6 +75,7 @@ interface BodyProps {
  * a la derecha las estadísticas y la lista de lotes. En ventana angosta todo va en una columna.
  */
 function RunBody({ model, paused, docsDone, pagesDone, elapsed, pct01 }: BodyProps) {
+  const { t } = useLocale();
   return (
     <div
       data-slot="run-body"
@@ -87,7 +89,7 @@ function RunBody({ model, paused, docsDone, pagesDone, elapsed, pct01 }: BodyPro
         <RunStats model={model} docsDone={docsDone} pagesDone={pagesDone} elapsed={elapsed} pct01={pct01} />
         <div className="flex min-h-0 flex-initial flex-col gap-2 rounded-xl border border-dashed p-3">
           <h3 className="flex items-baseline justify-between text-xs font-medium text-muted-foreground">
-            <span>Lotes</span>
+            <span>{t("run.lots")}</span>
             <b className="text-sm text-foreground tabular-nums">{model.sealed}</b>
           </h3>
           <RunLots lots={model.lots} pagesInLot={model.pagesInLot} />

@@ -23,6 +23,7 @@ import { useAppSettings } from "./useAppSettings";
 import { useApplyProfile } from "./useApplyProfile";
 import { useHistory } from "./useHistory";
 import { useProfiles } from "./useProfiles";
+import { useLocale } from "./i18n/useLocale";
 import { useRunRecorder } from "./useRunRecorder";
 import { useSample } from "./useSample";
 import { ViewSwitch } from "./ViewSwitch";
@@ -50,6 +51,7 @@ function useWelcome(opts: { ready: boolean; onboarded: boolean; markDone: () => 
 }
 
 export default function App() {
+  const { t } = useLocale();
   const { settings, ready, update, patch } = useAppSettings();
   const [view, setView] = useState<View>("batch");
   // El estado de la barra se lee de forma síncrona antes del primer render (sin salto al cargar) y se recuerda.
@@ -162,20 +164,20 @@ export default function App() {
       <ConfirmDialog
         open={apply.pending !== null}
         onOpenChange={(open) => !open && apply.cancel()}
-        title={`¿Aplicar el perfil «${apply.pending?.name ?? ""}»?`}
-        description={`Hay ${apply.pending?.docs ?? 0} ${apply.pending?.docs === 1 ? "documento cargado" : "documentos cargados"}: los lotes se recalcularán con las reglas del perfil. Tus archivos, el destino y las contraseñas escritas no cambian.`}
-        keep="Cancelar"
-        confirm="Aplicar perfil"
+        title={t("app.applyTitle", { name: apply.pending?.name ?? "" })}
+        description={t("app.applyDesc", { count: apply.pending?.docs ?? 0 })}
+        keep={t("common.cancel")}
+        confirm={t("app.applyConfirm")}
         destructive={false}
         onConfirm={apply.confirm}
       />
       <ConfirmDialog
         open={closeGuard.asking}
         onOpenChange={(open) => !open && closeGuard.keepRunning()}
-        title="¿Cerrar durante la unión?"
-        description="Hay una unión en curso. Si cierras ahora se cancela: los lotes ya sellados se conservan, el lote en curso se descarta y tus originales no se tocan."
-        keep="Seguir uniendo"
-        confirm="Cancelar y cerrar"
+        title={t("app.closeTitle")}
+        description={t("app.closeDesc")}
+        keep={t("app.closeKeep")}
+        confirm={t("app.closeConfirm")}
         onConfirm={() => void closeGuard.cancelAndClose()}
       />
       <CommandPalette

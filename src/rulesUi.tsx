@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useLocale } from "./i18n/useLocale";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** Piezas compartidas del panel de reglas, hechas con los componentes de shadcn (Label, Select, Switch, Tooltip). */
@@ -19,10 +20,11 @@ interface Help {
 
 /** «?» con la explicación completa en un tooltip: se abre con el foco del teclado y con el puntero. */
 function HelpHint({ help }: { help: Help }) {
+  const { t } = useLocale();
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-xs" aria-label={`Ayuda: ${help.topic}`} className="size-5 shrink-0 rounded-full text-muted-foreground hover:text-foreground">
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={t("rules.helpAria", { topic: help.topic })} className="size-5 shrink-0 rounded-full text-muted-foreground hover:text-foreground">
           <CircleHelp className="size-3.5" aria-hidden />
         </Button>
       </TooltipTrigger>

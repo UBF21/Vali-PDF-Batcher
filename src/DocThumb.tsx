@@ -1,4 +1,5 @@
 import { useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { FileText, FileX, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ const BOX: Record<ThumbVariant, string> = {
 const ICON: Record<ThumbVariant, string> = { row: "size-4", card: "size-8", zoom: "size-12" };
 
 function ThumbContent({ state, variant, alt }: { state: ThumbState; variant: ThumbVariant; alt: string }) {
+  const { t } = useTranslation();
   const icon = ICON[variant];
   switch (state.kind) {
     case "ready":
@@ -32,10 +34,10 @@ function ThumbContent({ state, variant, alt }: { state: ThumbState; variant: Thu
     case "loading":
       return <Skeleton className={cn("size-full rounded-none motion-reduce:animate-none", variant === "zoom" && "h-[56vh] w-[40vh] max-w-full")} />;
     case "locked":
-      return <Lock role="img" aria-label="Protegido: sin miniatura hasta desbloquear" className={cn("text-warn", icon)} />;
+      return <Lock role="img" aria-label={t("thumbui.locked")} className={cn("text-warn", icon)} />;
     case "error":
     case "unavailable":
-      return <FileX role="img" aria-label="Sin miniatura" className={icon} />;
+      return <FileX role="img" aria-label={t("thumbui.none")} className={icon} />;
     default:
       return <FileText aria-hidden className={cn("text-faint", icon)} />;
   }
@@ -47,6 +49,7 @@ function ThumbContent({ state, variant, alt }: { state: ThumbState; variant: Thu
  * Un protegido sin desbloquear muestra un candado y no pide nada: su miniatura llega al desbloquearlo.
  */
 export function DocThumb({ doc, variant, password, alt = "" }: { doc: DocInfo; variant: ThumbVariant; password?: string; alt?: string }) {
+  const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const visible = useInView(box, variant === "zoom");
   // Lo más cercano al centro de la pantalla se pide antes (al desplazar rápido no se atienden primero las que ya quedaron lejos).
@@ -60,7 +63,7 @@ export function DocThumb({ doc, variant, password, alt = "" }: { doc: DocInfo; v
       ref={box}
       data-testid={`thumb-${doc.name}`}
       data-state={state.kind}
-      title={state.kind === "error" ? `No se pudo generar la miniatura: ${state.message}` : undefined}
+      title={state.kind === "error" ? t("thumbui.failed", { message: state.message }) : undefined}
       className={cn("relative flex items-center justify-center overflow-hidden border border-border bg-white text-muted-foreground", BOX[variant])}
     >
       <ThumbContent state={state} variant={variant} alt={alt} />

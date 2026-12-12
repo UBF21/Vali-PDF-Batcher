@@ -385,7 +385,7 @@ pub fn attach_hashes(results: &mut [LotResult]) {
 }
 
 fn write_one(l: Locale, dir: &Path, name: &str, rows: &[Vec<String>]) -> Result<PathBuf, String> {
-    let (mut file, path) = crate::originals::create_unique(dir, name).map_err(|e| format!("No se pudo crear {name}: {e}"))?;
+    let (mut file, path) = crate::originals::create_unique(dir, name).map_err(|e| Msg::new("engine.report.writeCreate").with("name", name).with("detail", e).render(l))?;
     let write = file
         .write_all(format!("\u{FEFF}{}", to_csv_l(l, rows)).as_bytes())
         .and_then(|()| file.flush())
@@ -393,7 +393,7 @@ fn write_one(l: Locale, dir: &Path, name: &str, rows: &[Vec<String>]) -> Result<
     drop(file);
     if let Err(e) = write {
         let _ = fs::remove_file(crate::originals::long(&path));
-        return Err(format!("No se pudo escribir {name}: {e}"));
+        return Err(Msg::new("engine.report.writeFail").with("name", name).with("detail", e).render(l));
     }
     Ok(path)
 }

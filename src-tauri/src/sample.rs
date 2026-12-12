@@ -1,5 +1,6 @@
 //! PDFs de práctica para la bienvenida: archivos pequeños y reales (uno cifrado, uno dañado) que permiten
 //! recorrer el flujo completo sin tocar los datos del usuario.
+use crate::i18n::Msg;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -65,7 +66,7 @@ fn build_pdf(label: &str, pages: usize) -> Vec<u8> {
 
 fn write(dir: &Path, name: &str, label: &str, pages: usize) -> Result<PathBuf, String> {
     let path = dir.join(name);
-    fs::write(&path, build_pdf(label, pages)).map_err(|e| format!("No se pudo crear {name}: {e}"))?;
+    fs::write(&path, build_pdf(label, pages)).map_err(|e| Msg::new("engine.sample.create").with("name", name).with("detail", e).ipc())?;
     Ok(path)
 }
 
@@ -77,18 +78,18 @@ fn encrypt(qpdf: &Path, from: &Path, to: &Path) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // sin ventana de consola
     }
-    let out = cmd.output().map_err(|e| format!("No se pudo lanzar qpdf: {e}"))?;
+    let out = cmd.output().map_err(|e| Msg::new("engine.sample.launchQpdf").with("detail", e).ipc())?;
     // qpdf devuelve 3 si solo hubo avisos; el archivo sigue siendo válido.
     match out.status.code() {
         Some(0 | 3) => Ok(()),
-        _ => Err(format!("qpdf no pudo cifrar el PDF de práctica: {}", String::from_utf8_lossy(&out.stderr).trim())),
+        _ => Err(Msg::new("engine.sample.encryptFailed").with("detail", String::from_utf8_lossy(&out.stderr).trim()).ipc()),
     }
 }
 
 /// Crea (o recrea) los PDFs de práctica dentro de `dir`: tres normales (50 páginas entre los tres),
 /// uno cifrado de 10 páginas y uno dañado. Desbloqueado el cifrado hay 60 páginas, o sea dos lotes con límite 50.
 pub fn create(dir: &Path, qpdf: &Path) -> Result<SampleSet, String> {
-    fs::create_dir_all(dir).map_err(|e| format!("No se pudo preparar la carpeta de práctica: {e}"))?;
+    fs::create_dir_all(dir).map_err(|e| Msg::new("engine.sample.prepareDir").with("detail", e).ipc())?;
     let encrypted = "03_pedido_GLOBEX_cifrado.pdf";
     let damaged = "05_informe_danado.pdf";
     let mut paths = vec![
@@ -105,7 +106,7 @@ pub fn create(dir: &Path, qpdf: &Path) -> Result<SampleSet, String> {
     // Dañado: se corta a la mitad, así que PDFium no puede reconstruirlo.
     let bytes = build_pdf("Informe", 5);
     let dmg = dir.join(damaged);
-    fs::write(&dmg, &bytes[..bytes.len() / 2]).map_err(|e| format!("No se pudo crear {damaged}: {e}"))?;
+    fs::write(&dmg, &bytes[..bytes.len() / 2]).map_err(|e| Msg::new("engine.sample.create").with("name", damaged).with("detail", e).ipc())?;
     paths.push(dmg);
 
     let destination = dir.join("salida").to_string_lossy().into_owned();

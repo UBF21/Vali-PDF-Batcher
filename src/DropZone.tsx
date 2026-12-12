@@ -1,4 +1,5 @@
 import { FileText, FolderSearch } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { pickFolder, pickPdfs } from "./api";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -18,6 +19,7 @@ async function addFolder(onAdd: Add) {
 
 /** Zona vacía: todo el recuadro abre el explorador, y también se puede arrastrar y soltar. */
 export function DropZone({ over, onAdd }: { over: boolean; onAdd: Add }) {
+  const { t } = useTranslation();
   const stop = (fn: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation();
     fn();
@@ -41,16 +43,16 @@ export function DropZone({ over, onAdd }: { over: boolean; onAdd: Add }) {
         >
           <FileText className="size-8" />
         </EmptyMedia>
-        <EmptyTitle className="text-lg">{over ? "Suelta para agregar" : "Arrastra tus PDFs o una carpeta"}</EmptyTitle>
-        <EmptyDescription>Se unirán en lotes según el límite de páginas o de peso</EmptyDescription>
+        <EmptyTitle className="text-lg">{over ? t("drop.over") : t("drop.idle")}</EmptyTitle>
+        <EmptyDescription>{t("drop.desc")}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <div className="flex flex-wrap justify-center gap-2">
-          <Button size="lg" aria-label="Buscar archivos PDF" onClick={stop(() => addFiles(onAdd))}>
-            <FileText /> Buscar PDFs
+          <Button size="lg" aria-label={t("drop.browseAria")} onClick={stop(() => addFiles(onAdd))}>
+            <FileText /> {t("drop.browse")}
           </Button>
-          <Button size="lg" variant="outline" aria-label="Elegir una carpeta con PDFs" onClick={stop(() => addFolder(onAdd))}>
-            <FolderSearch /> Elegir carpeta
+          <Button size="lg" variant="outline" aria-label={t("drop.folderAria")} onClick={stop(() => addFolder(onAdd))}>
+            <FolderSearch /> {t("drop.folder")}
           </Button>
         </div>
       </EmptyContent>

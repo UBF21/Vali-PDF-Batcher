@@ -136,6 +136,8 @@ export type LotStatus = "sealed" | "skipped" | "failed";
 export interface OriginalOutcome {
   target: string | null;
   error: string | null;
+  /** El mismo motivo con código: se traduce al idioma actual (si falta, vale `error`). */
+  errorMsg?: EngineMsg | null;
 }
 /** Un documento de origen dentro de un lote (spec §8.2). */
 export interface LotDoc {
@@ -320,6 +322,8 @@ export interface DocumentDetails {
   locked: boolean;
   /** Por qué no se pudo leer (dañado, ilegible). */
   problem: string | null;
+  /** El mismo problema con código: se traduce al idioma actual (si falta, vale `problem`). */
+  problemMsg?: EngineMsg | null;
   size: number;
   /** Fecha de modificación en segundos Unix. */
   modified: number;

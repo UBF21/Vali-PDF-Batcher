@@ -212,7 +212,7 @@ export async function resetApp(settings = {}) {
   writeStore("profiles", []);
   writeStore("history", []);
   await page.reload();
-  await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
+  await page.getByText(/Arrastra tus PDFs o una carpeta|Drag your PDFs or a folder here/).first().waitFor();
 }
 
 /** Elige una opción de un Select de shadcn (Radix): abre el combobox por su nombre y pulsa la opción por su texto exacto. */
@@ -403,7 +403,7 @@ export async function trackCommands(commands) {
 export async function useRealNotifications() {
   await page.unroute(/plugin-notification/);
   await page.reload();
-  await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
+  await page.getByText(/Arrastra tus PDFs o una carpeta|Drag your PDFs or a folder here/).first().waitFor();
 }
 
 /** AppUserModelID con el que Windows atribuye los avisos: el instalado usa el identificador del paquete; el binario de depuración, PowerShell. */

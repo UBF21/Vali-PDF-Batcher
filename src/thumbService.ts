@@ -1,3 +1,5 @@
+import i18next from "i18next";
+import { describeError } from "./errors";
 // Cola de miniaturas del frontend (spec §5.15): pide al motor la primera página de cada documento visible con
 // concurrencia limitada, permite cancelar lo que sale de vista antes de que empiece y recuerda lo ya resuelto.
 // La contraseña (solo de documentos que el usuario desbloqueó en esta sesión) viaja al motor pero NO entra en la clave.
@@ -51,8 +53,8 @@ interface Job {
   reject: (e: ThumbError) => void;
 }
 
-const cancelled = (): ThumbError => ({ cancelled: true, message: "Cancelada" });
-const messageOf = (e: unknown): string => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
+const cancelled = (): ThumbError => ({ cancelled: true, message: i18next.t("data.cancelled") });
+const messageOf = (e: unknown): string => describeError(e);
 
 export function createThumbService(fetcher: (r: ThumbRequest) => Promise<ArrayBuffer>, options: ThumbServiceOptions = {}) {
   const { concurrency = 3, maxCached = 400 } = options;

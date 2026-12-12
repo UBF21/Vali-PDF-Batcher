@@ -1,14 +1,15 @@
 import { Check, FileText, ListChecks, LoaderCircle, Merge, type LucideIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { Phase } from "./hooks";
 import { cn } from "@/lib/utils";
 
 type StepState = "done" | "current" | "todo";
 
-const STEPS: { label: string; icon: LucideIcon }[] = [
-  { label: "Archivos", icon: FileText },
-  { label: "Revisión", icon: ListChecks },
-  { label: "Unión", icon: Merge },
-];
+const STEPS = [
+  { label: "batch.steps.files", icon: FileText },
+  { label: "batch.steps.review", icon: ListChecks },
+  { label: "batch.steps.merge", icon: Merge },
+] as const satisfies readonly { label: string; icon: LucideIcon }[];
 
 function currentIndex(phase: Phase, hasRows: boolean): number {
   if (phase === "finished") return 3;
@@ -57,9 +58,10 @@ function Connector({ filled }: { filled: boolean }) {
 
 /** Indica en qué punto del flujo está la persona: elegir, revisar o unir. */
 export function Steps({ phase, hasRows }: { phase: Phase; hasRows: boolean }) {
+  const { t } = useTranslation();
   const current = currentIndex(phase, hasRows);
   return (
-    <ol className="flex items-center gap-2 rounded-full border bg-card p-1.5 pr-4 shadow-xs" aria-label="Progreso de la unión">
+    <ol className="flex items-center gap-2 rounded-full border bg-card p-1.5 pr-4 shadow-xs" aria-label={t("batch.steps.aria")}>
       {STEPS.map(({ label, icon }, i) => {
         const state = stateOf(i, current);
         return (
@@ -73,7 +75,7 @@ export function Steps({ phase, hasRows }: { phase: Phase; hasRows: boolean }) {
                 state !== "current" && "max-[1100px]:hidden",
               )}
             >
-              {label}
+              {t(label)}
             </span>
           </li>
         );

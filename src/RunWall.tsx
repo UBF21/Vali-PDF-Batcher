@@ -1,5 +1,6 @@
 import { Lock } from "lucide-react";
 import { memo, useMemo } from "react";
+import { useLocale } from "./i18n/useLocale";
 import { cn } from "@/lib/utils";
 import type { RunLotStatus, RunLotView } from "./runModel";
 import { useBoxSize } from "./useBoxSize";
@@ -67,6 +68,7 @@ const Column = memo(function Column({ n, docs, first, done, status, numbered, ro
 
 /** Muro de documentos: una columna por lote y un recuadro por PDF, del tamaño que mejor llena el espacio. Decorativo. */
 export function RunWall({ lots, docsDone, pending }: { lots: RunLotView[]; docsDone: number; pending: number }) {
+  const { t } = useLocale();
   const { ref, width, height } = useBoxSize<HTMLDivElement>();
   const shape = lots.map((l) => l.docs).join(",");
   const layout = useMemo(() => wallLayout(shape ? shape.split(",").map(Number) : [], width, height), [shape, width, height]);
@@ -101,7 +103,7 @@ export function RunWall({ lots, docsDone, pending }: { lots: RunLotView[]; docsD
       {pending > 0 && (
         <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-warning">
           <Lock className="size-3" aria-hidden />
-          {pending === 1 ? "1 requiere atención" : `${pending} requieren atención`}
+          {t("run.wall.attention", { count: pending })}
         </p>
       )}
     </div>

@@ -1,6 +1,7 @@
 import NumberFlow from "@number-flow/react";
 import { Clock, Files, Layers, List } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { useLocale } from "./i18n/useLocale";
 import { cn } from "@/lib/utils";
 import { clock, etaSeconds, type RunModel } from "./runModel";
 
@@ -32,19 +33,20 @@ function Met({ icon: Icon, label, children, note, extra }: { icon: ComponentType
 
 /** Estadísticas en vivo: lotes listos, documentos, páginas (números animados) y tiempo transcurrido / restante. */
 export function RunStats({ model, docsDone, pagesDone, elapsed, pct01 }: Props) {
+  const { t, locale } = useLocale();
   const eta = etaSeconds(elapsed, pct01);
   return (
-    <div aria-label="Estadísticas de la unión" role="group" className="grid w-full grid-cols-2 gap-2">
-      <Met icon={Layers} label="Lotes listos" note={`/ ${model.lots.length}`}>
-        <NumberFlow value={model.sealed} locales="es" />
+    <div aria-label={t("run.stats.aria")} role="group" className="grid w-full grid-cols-2 gap-2">
+      <Met icon={Layers} label={t("run.stats.sealed")} note={`/ ${model.lots.length}`}>
+        <NumberFlow value={model.sealed} locales={locale} />
       </Met>
-      <Met icon={Files} label="Documentos" note={`/ ${model.totalDocs}`}>
-        <NumberFlow value={docsDone} locales="es" />
+      <Met icon={Files} label={t("run.stats.docs")} note={`/ ${model.totalDocs}`}>
+        <NumberFlow value={docsDone} locales={locale} />
       </Met>
-      <Met icon={List} label="Páginas" note={`/ ${model.totalPages}`}>
-        <NumberFlow value={pagesDone} locales="es" />
+      <Met icon={List} label={t("run.stats.pages")} note={`/ ${model.totalPages}`}>
+        <NumberFlow value={pagesDone} locales={locale} />
       </Met>
-      <Met icon={Clock} label="Transcurrido" note="" extra={eta === null ? null : `faltan ~${clock(eta)}`}>
+      <Met icon={Clock} label={t("run.stats.elapsed")} note="" extra={eta === null ? null : t("run.stats.eta", { time: clock(eta) })}>
         <span data-testid="run-elapsed">{clock(elapsed)}</span>
       </Met>
     </div>

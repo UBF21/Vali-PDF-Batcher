@@ -7,6 +7,7 @@
 //! - Nunca se pisa un archivo existente: el destino recibe un sufijo « (2)», « (3)»…
 //! - Un archivo que cambió desde el análisis (o mientras se copiaba) no se toca.
 //! - Un fallo en un documento se informa en su resultado y no detiene a los demás.
+use crate::i18n::{Locale, Msg};
 use crate::merge::{changed_since_analysis, LotResult, LotStatus, MergeRequest, OriginalOutcome, OriginalsMode};
 use std::fs;
 use std::io::{self, Read, Write};
@@ -75,38 +76,39 @@ pub(crate) fn create_unique(dir: &Path, name: &str) -> io::Result<(fs::File, Pat
     unreachable!("rango infinito")
 }
 
-fn fail(msg: impl Into<String>) -> OriginalOutcome {
-    OriginalOutcome { target: None, error: Some(msg.into()) }
+fn fail(msg: Msg, l: Locale) -> OriginalOutcome {
+    OriginalOutcome { target: None, error: Some(msg.render(l)), error_msg: Some(msg) }
 }
 
 /// Copia un original a `dir` (y lo retira del origen si `remove`), con todas las comprobaciones.
-fn process_one(input: &crate::engine::MergeInput, dir: &Path, remove: bool) -> OriginalOutcome {
+fn process_one(input: &crate::engine::MergeInput, dir: &Path, remove: bool, l: Locale) -> OriginalOutcome {
+    let fail = |m: Msg| fail(m, l);
     let name = input.path.file_name().map_or_else(|| input.path.display().to_string(), |n| n.to_string_lossy().into_owned());
     let src = long(&input.path);
     // 1) Lo que se ve ahora debe ser lo que vio el análisis; si no, no se toca.
     let probe = crate::engine::MergeInput { path: src.clone(), ..input.clone() };
     if changed_since_analysis(&probe).is_some() {
-        return fail(format!("«{name}» cambió desde el análisis: no se tocó."));
+        return fail(Msg::new("engine.originals.changed").with("name", &name));
     }
     let Ok(before) = fs::metadata(&src) else {
-        return fail(format!("«{name}» ya no está: no se tocó."));
+        return fail(Msg::new("engine.originals.gone").with("name", &name));
     };
     if let Err(e) = fs::create_dir_all(long(dir)) {
-        return fail(format!("no se pudo crear la carpeta de originales: {e}"));
+        return fail(Msg::new("engine.originals.createDir").with("detail", e));
     }
     // 2) Copia sin pisar nada; si algo falla se retira SOLO la copia que acabamos de crear.
     let (mut out, target) = match create_unique(dir, &name) {
         Ok(v) => v,
-        Err(e) => return fail(format!("no se pudo crear la copia de «{name}»: {e}")),
+        Err(e) => return fail(Msg::new("engine.originals.createCopy").with("name", &name).with("detail", e)),
     };
-    let discard = |target: &Path, msg: String| {
+    let discard = |target: &Path, msg: Msg| {
         let _ = fs::remove_file(long(target));
         fail(msg)
     };
     let copied = fs::File::open(&src).and_then(|mut f| io::copy(&mut f, &mut out)).and_then(|_| out.flush()).and_then(|()| out.sync_all());
     if let Err(e) = copied {
         drop(out);
-        return discard(&target, format!("no se pudo copiar «{name}»: {e}"));
+        return discard(&target, Msg::new("engine.originals.copyFailed").with("name", &name).with("detail", e));
     }
     // La copia conserva la fecha de modificación del original.
     if let Ok(t) = before.modified() {
@@ -116,25 +118,23 @@ fn process_one(input: &crate::engine::MergeInput, dir: &Path, remove: bool) -> O
     // 3) Verificación: mismo tamaño y mismo contenido.
     match files_equal(&src, &long(&target)) {
         Ok(true) => {}
-        Ok(false) => return discard(&target, format!("la copia de «{name}» no coincide con el original: no se tocó el original.")),
-        Err(e) => return discard(&target, format!("no se pudo verificar la copia de «{name}»: {e}")),
+        Ok(false) => return discard(&target, Msg::new("engine.originals.mismatch").with("name", &name)),
+        Err(e) => return discard(&target, Msg::new("engine.originals.verifyFailed").with("name", &name).with("detail", e)),
     }
     // 4) El original no pudo cambiar mientras se copiaba.
     match fs::metadata(&src) {
         Ok(after) if after.len() == before.len() && mtime_secs(&after) == mtime_secs(&before) => {}
-        _ => return discard(&target, format!("«{name}» cambió mientras se copiaba: no se tocó.")),
+        _ => return discard(&target, Msg::new("engine.originals.changedWhileCopying").with("name", &name)),
     }
     let target_text = target.to_string_lossy().into_owned();
     if remove {
         if let Err(e) = fs::remove_file(&src) {
             // La copia verificada queda; el original sigue donde estaba: no se pierde nada.
-            return OriginalOutcome {
-                target: Some(target_text),
-                error: Some(format!("«{name}» se copió pero no se pudo retirar del origen: {e}")),
-            };
+            let msg = Msg::new("engine.originals.removeFailed").with("name", &name).with("detail", e);
+            return OriginalOutcome { target: Some(target_text), error: Some(msg.render(l)), error_msg: Some(msg) };
         }
     }
-    OriginalOutcome { target: Some(target_text), error: None }
+    OriginalOutcome { target: Some(target_text), error: None, error_msg: None }
 }
 
 /// Verifica que el PDF sellado siga en disco con el peso con que se selló antes de tocar sus originales.
@@ -150,6 +150,7 @@ pub fn apply_originals(req: &MergeRequest, results: &mut [LotResult]) -> Option<
     }
     let dir = originals_dir(req);
     let remove = req.originals == OriginalsMode::Move;
+    let l = Locale::parse(&req.extras.locale);
     for r in results.iter_mut().filter(|r| r.status == LotStatus::Sealed) {
         let Some(job) = req.lots.iter().find(|l| l.n == r.n) else { continue };
         let intact = sealed_output_is_intact(r);
@@ -157,9 +158,9 @@ pub fn apply_originals(req: &MergeRequest, results: &mut [LotResult]) -> Option<
         for doc in r.docs.iter_mut() {
             let Some(input) = job.inputs.iter().find(|i| i.path.to_string_lossy() == doc.path.as_str()) else { continue };
             doc.original = Some(if intact {
-                process_one(input, &dir, remove)
+                process_one(input, &dir, remove, l)
             } else {
-                fail("el PDF del lote no se pudo verificar: los originales no se tocaron.")
+                fail(Msg::new("engine.originals.notVerified"), l)
             });
         }
     }

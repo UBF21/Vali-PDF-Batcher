@@ -196,16 +196,16 @@ export function phaseOf(model: RunModel): -1 | 0 | 1 | 2 | 3 {
 
 /** Línea de estado (aria-live) con lo que de verdad está haciendo el motor. */
 export function stageLine(progress: Progress | null, model: RunModel): string {
-  if (!progress) return "Preparando…";
+  if (!progress) return i18next.t("labels.stage.preparing");
   if (progress.phase === "recut") return i18next.t("run.recutting", { n: progress.lot });
   switch (model.stage) {
     case "analyze":
-      return progress.pdfsDone > 0 ? `Verificando documentos · ${progress.pdfsDone} de ${model.totalDocs}` : "Verificando documentos";
+      return progress.pdfsDone > 0 ? i18next.t("labels.stage.verifyingProgress", { done: progress.pdfsDone, total: model.totalDocs }) : i18next.t("labels.stage.verifying");
     case "group":
-      return `Fijando ${model.lots.length} ${model.lots.length === 1 ? "lote" : "lotes"}`;
+      return i18next.t("labels.stage.grouping", { count: model.lots.length });
     case "save":
-      return progress.phase === "originals" ? "Guardando · moviendo los originales" : progress.phase === "reports" ? "Guardando · escribiendo los reportes" : "Guardando el resultado";
+      return progress.phase === "originals" ? i18next.t("labels.stage.savingOriginals") : progress.phase === "reports" ? i18next.t("labels.stage.savingReports") : i18next.t("labels.stage.saving");
     default:
-      return `Lote ${progress.lot} de ${progress.lotsTotal}`;
+      return i18next.t("labels.stage.lotOf", { lot: progress.lot, total: progress.lotsTotal });
   }
 }

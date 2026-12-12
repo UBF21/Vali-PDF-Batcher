@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import i18next from "i18next";
 import { toast } from "sonner";
 import { api } from "./api";
 import { describeError } from "./errors";
@@ -11,7 +12,7 @@ export interface Parsed<T> {
 interface Config<T> {
   /** Almacén del backend (history.json, profiles.json). */
   name: "history" | "profiles";
-  /** Cómo se llama en los avisos: «el historial», «los perfiles». */
+  /** Cómo se llama en los avisos («el historial», «los perfiles»), ya traducido al idioma actual. */
   label: string;
   parse: (raw: unknown) => Parsed<T>;
   serialize: (data: T) => unknown;
@@ -66,7 +67,7 @@ export function useVersionedStore<T>(cfg: Config<T>) {
     setData(next);
     if (issueRef.current === "future") return;
     const { name, label, serialize } = cfgRef.current;
-    api.saveStore(name, serialize(next)).catch((e) => toast.error(`No se pudo guardar ${label}: ${describeError(e)}`));
+    api.saveStore(name, serialize(next)).catch((e) => toast.error(i18next.t("app.saveFailed", { what: label, error: describeError(e) })));
   }, []);
   /** Lo último aplicado (para validar sin esperar al siguiente pintado). */
   const peek = useCallback(() => latest.current, []);

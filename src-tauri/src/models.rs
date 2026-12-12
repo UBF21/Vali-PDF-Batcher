@@ -1,3 +1,4 @@
+use crate::i18n::Msg;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,20 +57,20 @@ pub const MAX_BYTES_LIMIT: u64 = 1 << 50;
 impl PlanConfig {
     pub fn validate(&self) -> Result<(), String> {
         if self.max_pages.is_none() && self.max_bytes.is_none() {
-            return Err("Activa al menos un límite (páginas o peso).".into());
+            return Err(Msg::new("engine.plan.needLimit").ipc());
         }
         if self.max_pages == Some(0) || self.max_bytes == Some(0) {
-            return Err("Los límites deben ser mayores que cero.".into());
+            return Err(Msg::new("engine.plan.limitZero").ipc());
         }
         // Topes que evitan desbordar las sumas del plan (u32 de páginas, u64 de bytes ×100).
         if self.max_pages.is_some_and(|p| p > MAX_PAGES_LIMIT) {
-            return Err(format!("El límite de páginas no puede superar {MAX_PAGES_LIMIT}."));
+            return Err(Msg::new("engine.plan.pagesTooBig").with("max", MAX_PAGES_LIMIT).ipc());
         }
         if self.max_bytes.is_some_and(|b| b > MAX_BYTES_LIMIT) {
-            return Err("El límite de peso es demasiado grande.".into());
+            return Err(Msg::new("engine.plan.bytesTooBig").ipc());
         }
         if self.slack_percent > 50 {
-            return Err("La holgura de peso no puede superar el 50 %.".into());
+            return Err(Msg::new("engine.plan.slackTooBig").ipc());
         }
         Ok(())
     }

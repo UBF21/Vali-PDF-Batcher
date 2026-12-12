@@ -1,7 +1,7 @@
 use super::*;
 
 fn sheet(n: usize) -> IndexSheet {
-    IndexSheet { title: "Lote_001_p9".into(), entries: (0..n).map(|i| (format!("doc{i:03}"), i as u32 + 2)).collect() }
+    IndexSheet { title: "Lote_001_p9".into(), entries: (0..n).map(|i| (format!("doc{i:03}"), i as u32 + 2)).collect(), locale: Locale::Es }
 }
 
 fn contains(hay: &[u8], needle: &[u8]) -> bool {
@@ -29,7 +29,7 @@ fn strings_use_winansi_bytes_and_replace_what_does_not_exist_there() {
 #[test]
 fn long_names_are_cut_with_an_ellipsis() {
     let long = "x".repeat(200);
-    let pdf = build_pdf(&IndexSheet { title: "t".into(), entries: vec![(long, 2)] });
+    let pdf = build_pdf(&IndexSheet { title: "t".into(), entries: vec![(long, 2)], locale: Locale::Es });
     let want = format!("({}...)", "x".repeat(MAX_NAME_CHARS - 3));
     assert!(contains(&pdf, want.as_bytes()));
     assert!(!contains(&pdf, "x".repeat(MAX_NAME_CHARS + 1).as_bytes()));
@@ -71,4 +71,11 @@ fn the_xref_offsets_point_at_the_objects() {
         let off: usize = line[..10].parse().unwrap();
         assert!(pdf[off..].starts_with(format!("{i} 0 obj").as_bytes()), "objeto {i} en {off}");
     }
+}
+
+#[test]
+fn the_following_pages_say_continued_in_the_language_of_the_sheet() {
+    let en = build_pdf(&IndexSheet { locale: Locale::En, ..sheet(45) });
+    assert!(contains(&en, b"(Lote_001_p9 \\(continued\\)"), "las páginas siguientes llevan el título y «continued»");
+    assert!(!contains(&en, b"continuaci"));
 }

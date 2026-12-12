@@ -1,5 +1,6 @@
 import { CircleAlert, FileText, FolderInput, Scissors, TriangleAlert, type LucideIcon } from "lucide-react";
 import i18next from "i18next";
+import { useLocale } from "./i18n/useLocale";
 import { partsList, recutGroups } from "./recut";
 import { formatBytes } from "./format";
 import { Badge } from "@/components/ui/badge";
@@ -9,8 +10,7 @@ import { PathRow } from "./ResultPaths";
 import { firstFailure, lotWarnings, originalsSummary, reportErrors, reportFileNames } from "./report";
 import type { Finished, LeftOut, OriginalsMode } from "./types";
 
-const PARTICIPLE = { copy: ["copiado", "copiados"], move: ["movido", "movidos"], keep: ["", ""] } as const;
-const INFINITIVE = { copy: "copiar", move: "mover", keep: "" } as const;
+const ORIGINAL_DONE = { copy: "result.paths.original.copy", move: "result.paths.original.move", keep: "result.paths.original.copy" } as const;
 
 const Note = ({ icon: Icon = TriangleAlert, warn = true, children }: { icon?: LucideIcon; warn?: boolean; children: React.ReactNode }) => (
   <p className="flex items-start gap-2 text-sm text-muted-foreground break-words">
@@ -38,22 +38,23 @@ export function hasSideContent(f: Finished, leftOutCount: number): boolean {
 }
 
 function Paths({ finished, dest, onOpen, onCopyError }: Pick<Props, "finished" | "dest" | "onOpen" | "onCopyError">) {
+  const { t } = useLocale();
   const originals = originalsSummary(finished);
   const saved = reportFileNames(finished);
   const done = originals?.done ?? 0;
   if (done === 0 && saved.length === 0) return null;
-  const one = saved.length === 1 ? "Reporte guardado" : "Reportes guardados";
-  const verb = originals ? `${done} ${done === 1 ? "original" : "originales"} ${PARTICIPLE[originals.mode][done === 1 ? 0 : 1]}` : "";
+  const one = t("result.paths.reportSaved", { count: saved.length });
+  const verb = originals ? t(ORIGINAL_DONE[originals.mode], { count: done }) : "";
   return (
-    <ul aria-label="Rutas" className="flex flex-col gap-2">
+    <ul aria-label={t("result.paths.aria")} className="flex flex-col gap-2">
       {originals && done > 0 && (
-        <PathRow icon={FolderInput} label={verb} full={`${verb} a ${originals.dir}`} path={originals.dir} onOpen={() => onOpen(originals.dir)} onCopyError={onCopyError} />
+        <PathRow icon={FolderInput} label={verb} full={t("result.paths.originalsFull", { verb, dir: originals.dir })} path={originals.dir} onOpen={() => onOpen(originals.dir)} onCopyError={onCopyError} />
       )}
       {saved.length > 0 && finished.reports && (
         <PathRow
           icon={FileText}
           label={one}
-          full={`${one} en ${finished.reports.dir}: ${saved.join(", ")}`}
+          full={t("result.paths.reportsFull", { label: one, dir: finished.reports.dir, files: saved.join(", ") })}
           path={finished.reports.dir}
           onOpen={() => onOpen(finished.reports?.dir ?? dest)}
           onCopyError={onCopyError}
@@ -64,15 +65,17 @@ function Paths({ finished, dest, onOpen, onCopyError }: Pick<Props, "finished" |
 }
 
 function OriginalFailures({ finished }: { finished: Finished }) {
+  const { t } = useLocale();
   const o = originalsSummary(finished);
   if (!o || o.failures.length === 0) return null;
   const n = o.failures.length;
+  const mode = o.mode === "move" ? "move" : "copy";
   return (
     <div className="text-sm text-muted-foreground">
       <Note>
-        {n} {n === 1 ? "original no se pudo" : "originales no se pudieron"} {INFINITIVE[o.mode]} y se {n === 1 ? "quedó" : "quedaron"} donde {n === 1 ? "estaba" : "estaban"}.
+        {t(`result.origFail.${mode}`, { count: n })}
       </Note>
-      <ul aria-label={`Originales que no se pudieron ${INFINITIVE[o.mode]}`} className="mt-1 flex flex-col gap-1 pl-6">
+      <ul aria-label={t(`result.origFail.aria.${mode}`)} className="mt-1 flex flex-col gap-1 pl-6">
         {o.failures.map((f) => (
           <li key={f.name} className="break-words">
             <span className="font-medium">{f.name}</span>: {f.error}
@@ -103,17 +106,18 @@ function Recuts({ finished }: { finished: Finished }) {
 }
 
 function Pending({ leftOut }: { leftOut: LeftOut[] }) {
+  const { t } = useLocale();
   if (leftOut.length === 0) return null;
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <TriangleAlert className="size-4 text-warning" aria-hidden />
-        Pendientes que quedaron fuera
+        {t("result.pending.title")}
         <Badge variant="outline" className="tabular-nums">
           {leftOut.length}
         </Badge>
       </h3>
-      <ul aria-label="Pendientes que quedaron fuera" className="flex max-h-48 flex-col gap-1.5 overflow-y-auto text-sm">
+      <ul aria-label={t("result.pending.title")} className="flex max-h-48 flex-col gap-1.5 overflow-y-auto text-sm">
         {leftOut.map((l) => (
           <li key={l.path} className="flex min-w-0 items-baseline gap-2">
             <span className="min-w-0 truncate" title={l.name}>
@@ -131,6 +135,7 @@ function Pending({ leftOut }: { leftOut: LeftOut[] }) {
 
 /** Columna lateral: rutas, motivos y avisos, y pendientes que quedaron fuera. */
 export function ResultSide(props: Props) {
+  const { t } = useLocale();
   const { finished, leftOut } = props;
   const reason = finished.error != null ? null : firstFailure(finished);
   return (
@@ -144,12 +149,12 @@ export function ResultSide(props: Props) {
       <Recuts finished={finished} />
       <OriginalFailures finished={finished} />
       {reportErrors(finished).map((e) => (
-        <Note key={e}>Reporte automático: {e}</Note>
+        <Note key={e}>{t("result.autoReport", { error: e })}</Note>
       ))}
       {lotWarnings(finished).map((w) => (
         <Note key={w}>{w}</Note>
       ))}
-      {finished.cancelled && <p className="text-sm text-muted-foreground">Los originales no se tocaron.</p>}
+      {finished.cancelled && <p className="text-sm text-muted-foreground">{t("result.untouched")}</p>}
       <Pending leftOut={leftOut} />
     </>
   );

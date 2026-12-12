@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DocStatus } from "./types";
@@ -19,6 +20,7 @@ export function PasswordField({
   status: DocStatus;
   onTry: (path: string, password: string) => Promise<DocStatus>;
 }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   // La fila se vuelve a pintar cuando llega el plan nuevo; mientras tanto el intento fallido ya se muestra.
@@ -50,8 +52,8 @@ export function PasswordField({
         type="password"
         autoComplete="off"
         className="h-9 max-w-64 flex-1 short:h-8"
-        placeholder="Contraseña"
-        aria-label={`Contraseña de ${name}`}
+        placeholder={t("pw.placeholder")}
+        aria-label={t("pw.label", { name })}
         aria-invalid={wrong || undefined}
         aria-describedby={wrong ? errorId : undefined}
         value={value}
@@ -60,12 +62,12 @@ export function PasswordField({
           setFailed(false);
         }}
       />
-      <Button type="submit" variant="outline" aria-label={`Probar ${name}`} aria-busy={busy || undefined} disabled={busy}>
-        Probar
+      <Button type="submit" variant="outline" aria-label={t("pw.tryLabel", { name })} aria-busy={busy || undefined} disabled={busy}>
+        {t("pw.try")}
       </Button>
       {wrong && (
         <p id={errorId} role="alert" className="text-xs text-destructive">
-          Contraseña incorrecta
+          {t("pw.wrong")}
         </p>
       )}
     </form>
@@ -74,6 +76,7 @@ export function PasswordField({
 
 /** Contraseña común: se prueba contra todos los pendientes cifrados (§6.2). Empieza vacía. */
 export function CommonPassword({ onApply }: { onApply: (password: string) => Promise<number> }) {
+  const { t } = useTranslation();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -85,7 +88,7 @@ export function CommonPassword({ onApply }: { onApply: (password: string) => Pro
     setNote(null);
     try {
       const n = await onApply(value);
-      setNote(n === 0 ? "Ningún documento aceptó esa contraseña." : null);
+      setNote(n === 0 ? t("pw.common.none") : null);
     } finally {
       setBusy(false);
     }
@@ -94,7 +97,7 @@ export function CommonPassword({ onApply }: { onApply: (password: string) => Pro
   return (
     <form className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-xs short:rounded-lg short:p-1.5 short:pl-3" onSubmit={submit}>
       <label htmlFor="common-password" className="text-sm font-medium">
-        Contraseña común
+        {t("pw.common.label")}
       </label>
       <Input
         id="common-password"
@@ -108,7 +111,7 @@ export function CommonPassword({ onApply }: { onApply: (password: string) => Pro
         }}
       />
       <Button type="submit" variant="outline" className="short:h-8" aria-busy={busy || undefined} disabled={busy}>
-        Aplicar a todos
+        {t("pw.common.apply")}
       </Button>
       {note && (
         <p role="status" className="basis-full text-xs text-muted-foreground">

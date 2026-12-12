@@ -11,6 +11,34 @@
       "system": "Automático",
       "now": "Ahora: {{language}}.",
       "command": "Idioma: {{language}}"
+    },
+    "title": "Ajustes",
+    "subtitle": "Preferencias de la aplicación. Las reglas de cada unión están en «Reglas».",
+    "appearance": {
+      "group": "Apariencia",
+      "label": "Tema",
+      "help": "Automático sigue al sistema; también puedes fijarlo claro u oscuro."
+    },
+    "load": {
+      "group": "Al cargar documentos",
+      "subfolders": "Incluir subcarpetas",
+      "subfoldersHelp": "Al añadir una carpeta se toman también los PDF de sus subcarpetas. Apagado: solo los de la propia carpeta."
+    },
+    "notices": {
+      "group": "Avisos",
+      "notify": "Notificar al terminar una unión",
+      "notifyHelp": "Muestra una notificación de Windows solo si la ventana no está en primer plano."
+    },
+    "history": {
+      "group": "Historial",
+      "label": "Registro de uniones",
+      "help": "Cuántas ejecuciones se conservan en «Historial». Vaciarlo no toca tus archivos."
+    },
+    "help": {
+      "group": "Ayuda",
+      "label": "Bienvenida",
+      "help": "Repasa la presentación de primera vez.",
+      "show": "Ver la bienvenida"
     }
   },
   "units": {
@@ -29,13 +57,158 @@
     "recut": {
       "label": "Re-cortar por peso real",
       "help": "Si el PDF unido pesa más que el límite, se divide ese lote y se vuelve a unir. Tus originales no se tocan.",
-      "needsLimit": "Actívalo cuando fijes un límite de peso."
+      "needsLimit": "Actívalo cuando fijes un límite de peso.",
+      "topic": "re-corte"
+    },
+    "title": "Reglas",
+    "srModified": "(modificado)",
+    "helpAria": "Ayuda: {{topic}}",
+    "section": {
+      "limits": "Límites",
+      "order": "Orden y duplicados",
+      "output": "Salida",
+      "extras": "Extras"
+    },
+    "profile": {
+      "label": "Perfil",
+      "modified": "{{name}} (modificado)"
+    },
+    "limits": {
+      "more": "Más opciones",
+      "pages": "Páginas",
+      "pagesAria": "Máx. páginas por lote",
+      "noLimit": "Sin límite",
+      "weight": "Peso (MB)",
+      "weightAria": "Máx. peso por lote (MB)",
+      "slack": "Holgura del límite de peso (%)",
+      "slackTopic": "holgura",
+      "slackHelp": "Se reserva este margen al armar lotes por peso: el peso real puede variar al unir. Solo se aplica con límite de peso.",
+      "exceeds": "«Excede» solo si pesa más que el límite completo",
+      "exceedsTopic": "excede",
+      "exceedsHelp": "Un documento «excede» solo si pesa más que el límite completo. Si lo desmarcas, «excede» ya con la holgura descontada.",
+      "needOne": "Indica al menos un límite. Mientras tanto se usan los últimos valores válidos."
+    },
+    "order": {
+      "label": "Orden",
+      "dupes": "Verificar duplicados",
+      "dupesTopic": "duplicados",
+      "dupesHelp": "Marca los documentos con el mismo contenido que otro anterior. Por defecto se conservan todos."
+    },
+    "extras": {
+      "bookmarks": {
+        "label": "Añadir marcadores por documento",
+        "topic": "marcadores por documento",
+        "help": "Un marcador por cada documento de origen, en su primera página del lote."
+      },
+      "indexSheet": {
+        "label": "Añadir hoja índice al inicio de cada lote",
+        "topic": "hoja índice al inicio de cada lote",
+        "help": "Una primera página con cada documento y su página de inicio. No cuenta para el límite de páginas."
+      },
+      "lotMetadata": {
+        "label": "Añadir nombre del lote y fecha como metadatos del PDF",
+        "topic": "nombre del lote y fecha como metadatos del PDF",
+        "help": "Se guardan con las claves ValiLote y ValiFecha."
+      },
+      "summary": {
+        "label": "Guardar también un resumen de la corrida",
+        "topic": "un resumen de la corrida",
+        "help": "Un CSV con los totales, el tiempo y las reglas aplicadas."
+      }
+    },
+    "out": {
+      "layout": "Salida",
+      "template": "Nombre del lote",
+      "templateTopic": "variables del nombre",
+      "templateHelp": "Variables: {n} {total} {paginas} {peso} {fecha} {hora} {primero} {ultimo} {carpeta}",
+      "conflict": "Si el archivo ya existe",
+      "originals": "Qué hacer con los originales",
+      "originalsDir": "Carpeta de originales",
+      "originalsTopic": "originales",
+      "originalsDirAria": "Carpeta de originales: {{dir}}",
+      "defaultDirAria": "Procesados, dentro de la carpeta de destino",
+      "defaultDir": "Procesados (dentro de «Guardar en»)",
+      "useDefaultAria": "Usar la carpeta predeterminada",
+      "useDefault": "Usar la predeterminada",
+      "safe": "Solo se actúa sobre los documentos de lotes que se sellaron bien; si cancelas o un lote falla, sus originales no se tocan.",
+      "safeMove": "Un original solo se retira de su carpeta cuando su copia está verificada. Nunca se pisa un archivo existente."
     }
   },
   "run": {
     "recutting": "Re-cortando el lote {{n}} por peso…",
     "continuation": "Continuación del lote {{n}}",
-    "recutBadge": "Re-cortando"
+    "recutBadge": "Re-cortando",
+    "title": "Uniendo los lotes",
+    "lots": "Lotes",
+    "lotsAria": "Lotes de la unión",
+    "lotName": "Lote {{label}}",
+    "paused": "En pausa",
+    "pagesOf": "{{done}} de {{total}}",
+    "progressAria": "Progreso total",
+    "booklet": "L{{n}}",
+    "ringTotal": "/ {{total}} págs",
+    "phasesAria": "Fases de la unión",
+    "phase": {
+      "analyze": "Analizar",
+      "group": "Agrupar",
+      "merge": "Unir",
+      "save": "Guardar"
+    },
+    "status": {
+      "pending": "Pendiente",
+      "active": "Uniendo",
+      "paused": "Pausado",
+      "sealed": "Sellado",
+      "skipped": "Omitido",
+      "failed": "Falló"
+    },
+    "detail": {
+      "failed": "No se pudo sellar",
+      "skipped": "Ya existía; no se unió"
+    },
+    "card": {
+      "sealed": "Lote sellado",
+      "analyze": "Verificando los documentos",
+      "group": "Fijando los lotes",
+      "save": "Guardando el resultado",
+      "preparing": "Preparando…",
+      "index": "Añadiendo la hoja índice",
+      "docsOf_one": "{{done}} de {{count}} documento",
+      "docsOf_other": "{{done}} de {{count}} documentos",
+      "lotN": "Lote {{n}}",
+      "saving": "Guardando",
+      "waiting": "Esperando el primer lote",
+      "preparingRun": "Preparando la unión"
+    },
+    "stats": {
+      "aria": "Estadísticas de la unión",
+      "sealed": "Lotes listos",
+      "docs": "Documentos",
+      "pages": "Páginas",
+      "elapsed": "Transcurrido",
+      "eta": "faltan ~{{time}}"
+    },
+    "note": {
+      "keep": "Tus PDFs originales no se modifican.",
+      "copy": "Tus PDFs originales no se modifican: solo se copian al terminar.",
+      "move": "Tus PDFs originales no se tocan hasta el final; entonces se moverán."
+    },
+    "keepSealed": "Cancelar conserva los lotes ya sellados.",
+    "stalled": "La cancelación tarda más de lo normal. Puedes volver a intentarlo.",
+    "resume": "Reanudar",
+    "pause": "Pausar",
+    "cancelling": "Cancelando…",
+    "rail": {
+      "caption": "Lotes · cada barra es un lote del plan",
+      "sealed": "{{sealed}} de {{total}} sellados",
+      "failed_one": "{{count}} con fallo",
+      "failed_other": "{{count}} con fallo",
+      "bar": "Lote {{n}} · {{pages}}"
+    },
+    "wall": {
+      "attention_one": "{{count}} requiere atención",
+      "attention_other": "{{count}} requieren atención"
+    }
   },
   "result": {
     "recut": {
@@ -51,7 +224,92 @@
       "history": "Re-cortado por peso (parte {{part}})"
     },
     "lotPrefix": "Lote {{lot}}: {{text}}",
-    "noDetail": "sin detalle"
+    "noDetail": "sin detalle",
+    "generated": "Lotes generados",
+    "lotName": "Lote {{label}}",
+    "noSeal": "No se pudo sellar",
+    "openLocation": "Abrir ubicación",
+    "copyPath": "Copiar ruta",
+    "open": "Abrir",
+    "badge": {
+      "warn": "Con aviso",
+      "sealed": "Sellado",
+      "failed": "Falló"
+    },
+    "title": {
+      "error": "La unión no se pudo completar",
+      "cancelled": "Unión cancelada",
+      "warnings": "Unión terminada con avisos",
+      "empty": "No se creó ningún lote",
+      "success": "Todo unido correctamente"
+    },
+    "sub": {
+      "leftOut_one": "{{count}} pendiente quedó fuera",
+      "leftOut_other": "{{count}} pendientes quedaron fuera",
+      "sealed_one": "{{count}} lote sellado",
+      "sealed_other": "{{count}} lotes sellados",
+      "failed_one": "{{count}} falló",
+      "failed_other": "{{count}} fallaron",
+      "beforeFail_one": "Antes del fallo se sellaron {{count}} lote.",
+      "beforeFail_other": "Antes del fallo se sellaron {{count}} lotes."
+    },
+    "stat": {
+      "sealed_one": "Lote sellado",
+      "sealed_other": "Lotes sellados",
+      "docs_one": "Documento unido",
+      "docs_other": "Documentos unidos",
+      "pages_one": "Página",
+      "pages_other": "Páginas",
+      "weight": "Peso total",
+      "failed_one": "Falló",
+      "failed_other": "Fallaron",
+      "pending_one": "Pendiente",
+      "pending_other": "Pendientes"
+    },
+    "paths": {
+      "aria": "Rutas",
+      "reportSaved_one": "Reporte guardado",
+      "reportSaved_other": "Reportes guardados",
+      "original": {
+        "copy_one": "{{count}} original copiado",
+        "copy_other": "{{count}} originales copiados",
+        "move_one": "{{count}} original movido",
+        "move_other": "{{count}} originales movidos"
+      },
+      "originalsFull": "{{verb}} a {{dir}}",
+      "reportsFull": "{{label}} en {{dir}}: {{files}}"
+    },
+    "origFail": {
+      "copy_one": "{{count}} original no se pudo copiar y se quedó donde estaba.",
+      "copy_other": "{{count}} originales no se pudieron copiar y se quedaron donde estaban.",
+      "move_one": "{{count}} original no se pudo mover y se quedó donde estaba.",
+      "move_other": "{{count}} originales no se pudieron mover y se quedaron donde estaban.",
+      "aria": {
+        "copy": "Originales que no se pudieron copiar",
+        "move": "Originales que no se pudieron mover"
+      }
+    },
+    "pending": {
+      "title": "Pendientes que quedaron fuera"
+    },
+    "autoReport": "Reporte automático: {{error}}",
+    "untouched": "Los originales no se tocaron.",
+    "retry": {
+      "pending": "Reintentar pendientes",
+      "both": "Reintentar fallidos y pendientes",
+      "failed": "Reintentar lotes fallidos"
+    },
+    "act": {
+      "report": "Reporte",
+      "openFolder": "Abrir carpeta",
+      "new": "Nuevo lote"
+    },
+    "err": {
+      "openLocation": "No se pudo abrir la ubicación.",
+      "copyPath": "No se pudo copiar la ruta.",
+      "saveReport": "No se pudo guardar el reporte.",
+      "openFolder": "No se pudo abrir la carpeta."
+    }
   },
   "engine": {
     "raw": "{{text}}",
@@ -145,7 +403,79 @@
           "skip": "Omitir",
           "overwrite": "Sobrescribir"
         }
-      }
+      },
+      "writeCreate": "No se pudo crear {{name}}: {{detail}}",
+      "writeFail": "No se pudo escribir {{name}}: {{detail}}"
+    },
+    "err": {
+      "needsPassword": "El PDF necesita contraseña",
+      "wrongPassword": "Contraseña incorrecta",
+      "corrupt": "PDF dañado: {{detail}}",
+      "io": "Error de lectura o escritura: {{detail}}",
+      "cancelled": "Cancelado",
+      "timeout": "El motor tardó demasiado: {{detail}}"
+    },
+    "cloud": {
+      "hint": "Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
+    },
+    "cmd": {
+      "unknownStore": "Almacén desconocido: {{name}}",
+      "storeCorrupt": "{{name}}.json está dañado: {{detail}}",
+      "mergeInterrupted": "La unión se interrumpió por un error interno.",
+      "reportsInternal": "No se pudieron escribir los reportes por un error interno.",
+      "destEmpty": "Elige una carpeta en «Guardar en».",
+      "destRelative": "La carpeta de destino debe ser una ruta completa.",
+      "destRemote": "Solo se puede guardar en una carpeta local.",
+      "noLots": "No hay lotes que unir.",
+      "docRelative": "Los documentos deben indicarse con su ruta completa.",
+      "docGone": "El documento ya no está: {{path}}",
+      "originalsDir": "Carpeta de originales: {{detail}}",
+      "missingQpdf": "Falta qpdf: consulta docs/spike-motor-pdf.md",
+      "mergeRunning": "Ya hay una unión en curso",
+      "exportRemote": "Solo se puede guardar el reporte en una carpeta local.",
+      "exportCsv": "El reporte debe guardarse como archivo .csv.",
+      "openRemote": "Solo se pueden abrir rutas locales",
+      "folderGone": "La carpeta ya no existe",
+      "fileGone": "El archivo ya no existe",
+      "onlyPdf": "Solo se pueden abrir PDF locales",
+      "resourcesDir": "No se encontró la carpeta de recursos: {{detail}}",
+      "missingPdfium": "Falta pdfium.dll: consulta docs/spike-motor-pdf.md ({{detail}})",
+      "noExeDir": "sin carpeta del ejecutable"
+    },
+    "plan": {
+      "needLimit": "Activa al menos un límite (páginas o peso).",
+      "limitZero": "Los límites deben ser mayores que cero.",
+      "pagesTooBig": "El límite de páginas no puede superar {{max}}.",
+      "bytesTooBig": "El límite de peso es demasiado grande.",
+      "slackTooBig": "La holgura de peso no puede superar el 50 %."
+    },
+    "template": {
+      "unclosed": "Falta cerrar una llave «}» en la plantilla.",
+      "badWidth": "Ancho inválido en {{token}}.",
+      "unknownVar": "Variable desconocida: {{name}}.",
+      "emptyName": "La plantilla produce un nombre vacío.",
+      "overwriteNeedsN": "Con «Sobrescribir», el nombre del lote debe incluir {n}; si no, cada lote pisaría al anterior."
+    },
+    "originals": {
+      "changed": "«{{name}}» cambió desde el análisis: no se tocó.",
+      "gone": "«{{name}}» ya no está: no se tocó.",
+      "createDir": "no se pudo crear la carpeta de originales: {{detail}}",
+      "createCopy": "no se pudo crear la copia de «{{name}}»: {{detail}}",
+      "copyFailed": "no se pudo copiar «{{name}}»: {{detail}}",
+      "mismatch": "la copia de «{{name}}» no coincide con el original: no se tocó el original.",
+      "verifyFailed": "no se pudo verificar la copia de «{{name}}»: {{detail}}",
+      "changedWhileCopying": "«{{name}}» cambió mientras se copiaba: no se tocó.",
+      "removeFailed": "«{{name}}» se copió pero no se pudo retirar del origen: {{detail}}",
+      "notVerified": "el PDF del lote no se pudo verificar: los originales no se tocaron."
+    },
+    "sample": {
+      "create": "No se pudo crear {{name}}: {{detail}}",
+      "launchQpdf": "No se pudo lanzar qpdf: {{detail}}",
+      "encryptFailed": "qpdf no pudo cifrar el PDF de práctica: {{detail}}",
+      "prepareDir": "No se pudo preparar la carpeta de práctica: {{detail}}"
+    },
+    "index": {
+      "continued": "{{title}} (continuación)"
     }
   },
   "lots": {
@@ -287,5 +617,1273 @@
     "folderTitle": "Carpeta: {{path}}",
     "listLabel": "Grupos de documentos duplicados",
     "badgeTitle": "Tiene el mismo contenido que un documento anterior"
+  },
+  "docs": {
+    "topic": {
+      "empezar": {
+        "title": "Primeros pasos",
+        "lead": "Vali-PDF-Batcher une muchos PDFs en lotes, con un límite de páginas o de peso por lote. Los lotes se guardan como archivos nuevos y, por defecto, tus PDFs originales no se tocan (puedes elegir copiarlos o moverlos al terminar).",
+        "tip": "Si es tu primera vez, usa «Probar con un ejemplo»: crea unos PDFs de práctica (uno cifrado y uno dañado) y los carga por ti. No toca tus archivos.",
+        "steps": {
+          "i01": {
+            "title": "Elige tus PDFs o una carpeta",
+            "text": "Arrástralos a la ventana o usa «Buscar PDFs» y «Elegir carpeta». Puedes sumar más antes de unir."
+          },
+          "i02": {
+            "title": "Revisa los lotes y los pendientes",
+            "text": "La lista muestra qué documentos van en cada lote y cuáles quedan pendientes (protegidos, dañados o sin páginas) y no se unirán. El panel «Reglas» se organiza en cuatro secciones plegables: «Límites» (abierta al empezar), «Orden y duplicados», «Salida» y «Extras». Al abrir una se cierra la anterior; plegada, muestra un resumen de sus valores. En ventanas pequeñas el panel no ocupa sitio en la lista: se abre como panel lateral con el botón «Reglas»."
+          },
+          "i03": {
+            "title": "Une",
+            "text": "Elige la carpeta en «Guardar en» (si no eliges ninguna y tus PDFs vienen de una misma carpeta, se propone una carpeta «Unidos» junto a ellos) y pulsa «Unir». Verás el avance y, al final, un resumen con acceso a la carpeta y a un reporte."
+          }
+        },
+        "shortcuts": {
+          "k01": {
+            "keys": "Ctrl + 1",
+            "action": "Ir a Lotes"
+          },
+          "k02": {
+            "keys": "Ctrl + 2",
+            "action": "Ir a Ayuda"
+          },
+          "k03": {
+            "keys": "Ctrl + 3",
+            "action": "Ir a Perfiles"
+          },
+          "k04": {
+            "keys": "Ctrl + 4",
+            "action": "Ir a Historial"
+          },
+          "k05": {
+            "keys": "Ctrl + 5",
+            "action": "Ir a Ajustes"
+          },
+          "k06": {
+            "keys": "Ctrl + B",
+            "action": "Plegar o expandir el menú lateral"
+          },
+          "k07": {
+            "keys": "Ctrl + K",
+            "action": "Abrir la paleta de comandos"
+          },
+          "k08": {
+            "keys": "Ctrl + V",
+            "action": "Pegar rutas de archivos o carpetas copiadas"
+          },
+          "k09": {
+            "keys": "Ctrl + Z",
+            "action": "Deshacer lo último que quitaste de la lista (10 segundos)"
+          },
+          "k10": {
+            "keys": "Ctrl + Mayús + D",
+            "action": "Revisar duplicados (si hay grupos)"
+          }
+        }
+      },
+      "agregar": {
+        "title": "Agregar PDFs",
+        "lead": "Puedes sumar documentos todas las veces que quieras antes de unir; los repetidos se ignoran.",
+        "points": {
+          "i01": {
+            "title": "Arrastrar y soltar",
+            "text": "Suelta PDFs o carpetas desde el Explorador sobre la ventana."
+          },
+          "i02": {
+            "title": "Buscar PDFs",
+            "text": "Abre el explorador para elegir varios archivos a la vez. Con la lista ya cargada, el botón «Añadir PDFs» de la barra inferior hace lo mismo."
+          },
+          "i03": {
+            "title": "Elegir una carpeta",
+            "text": "Se buscan los PDFs que contiene, incluidas sus subcarpetas (en «Ajustes» puedes apagar «Incluir subcarpetas» para tomar solo los de la propia carpeta). Se reconocen por su contenido, no por la extensión."
+          },
+          "i04": {
+            "title": "Pegar rutas",
+            "text": "Con Ctrl + V (fuera de un campo de texto) se agregan las rutas completas que hayas copiado, una por línea, con o sin comillas; lo que no sea una ruta se ignora."
+          },
+          "i05": {
+            "title": "Con el teclado",
+            "text": "Con una fila o tarjeta enfocada: las flechas (y Inicio y Fin) pasan de un documento a otro, Espacio la marca, Intro abre «Detalles» y Supr la quita. La tecla Menú o Mayús + F10 abre su menú contextual. Dentro del campo de contraseña esas teclas son del campo."
+          },
+          "i06": {
+            "title": "Quitar un documento",
+            "text": "Cada fila tiene su papelera «Quitar». Con la fila enfocada también sirve la tecla Supr."
+          },
+          "i07": {
+            "title": "Quitar varios a la vez",
+            "text": "Marca la casilla de cada fila (o «Seleccionar todo») y pulsa «Quitar seleccionados»; la barra de arriba indica cuántas llevas. «Quitar todo» vacía la lista y olvida las contraseñas escritas."
+          },
+          "i08": {
+            "title": "Abrir ubicación",
+            "text": "El icono de carpeta de cada fila abre el Explorador de Windows con ese PDF seleccionado. Es útil para comprobar de dónde viene un documento o revisar uno dañado. Lo hace con el componente oficial de Tauri para abrir archivos; solo puede abrir PDF y carpetas locales, nunca programas ni scripts."
+          },
+          "i09": {
+            "title": "Pendientes arriba",
+            "text": "Los documentos que no se pueden unir (protegidos, dañados, sin páginas) aparecen en el grupo «Pendientes», encima de los lotes, para que los veas antes de unir."
+          },
+          "i10": {
+            "title": "Si no aparece nada",
+            "text": "Aparece el aviso «No se encontraron archivos PDF en lo que seleccionaste.» cuando lo elegido no contiene ninguno."
+          }
+        }
+      },
+      "vistas": {
+        "title": "Vistas y miniaturas",
+        "lead": "La lista de documentos se puede ver como filas o como una rejilla con la primera página de cada PDF. Es solo otra forma de verlos: los lotes, el orden y la unión son los mismos.",
+        "points": {
+          "i01": {
+            "title": "Tema claro, oscuro o del sistema",
+            "text": "El botón «Tema» de la barra lateral alterna entre seguir al sistema, claro y oscuro, y se recuerda. También se cambia desde la paleta de comandos (Ctrl + K)."
+          },
+          "i02": {
+            "title": "Cambiar de vista",
+            "text": "Encima de la lista, junto a «Seleccionar todo», están «Lista» y «Miniaturas». La aplicación recuerda tu elección la próxima vez que la abras."
+          },
+          "i03": {
+            "title": "Vista Lista",
+            "text": "Cada fila lleva una miniatura pequeña de la primera página, a la izquierda del nombre."
+          },
+          "i04": {
+            "title": "Vista Miniaturas",
+            "text": "Una tarjeta por documento, agrupadas por lote bajo la misma línea de corte que en la lista, con los pendientes arriba. Cada tarjeta muestra su orden dentro del lote, sus páginas, su peso y las páginas que ocupa en el lote; las hojas apiladas detrás indican un documento más largo."
+          },
+          "i05": {
+            "title": "Las mismas acciones",
+            "text": "La casilla de selección, «Quitar», «Abrir ubicación», «Detalles» y la contraseña de los protegidos funcionan igual en las dos vistas. En las tarjetas los botones aparecen al pasar el ratón o al enfocarlas con el teclado."
+          },
+          "i06": {
+            "title": "Rejilla de cientos de documentos",
+            "text": "Con más de 120 documentos la vista Miniaturas solo dibuja las tarjetas que estás viendo (y unas filas de margen), así que 500 PDFs se desplazan con fluidez. Con el teclado, las flechas ← → ↑ ↓ se mueven por la rejilla (↑ y ↓ saltan una fila de tarjetas y cruzan de un lote al siguiente), Inicio y Fin van a la primera y a la última tarjeta y RePág y AvPág avanzan una página. Al cambiar de vista, o al cambiar el ancho de la ventana, vuelves al mismo documento que estabas viendo."
+          },
+          "i07": {
+            "title": "Carga diferida",
+            "text": "Solo se dibujan las miniaturas que estás viendo (y las que están a punto de verse), unas pocas a la vez, así una lista de cientos de PDFs se abre sin esperar. Mientras llega una, se ve un esqueleto; si alguna no se puede dibujar, la fila o la tarjeta muestra un icono de documento y sigue funcionando."
+          },
+          "i08": {
+            "title": "Ampliar miniatura",
+            "text": "Pulsa una miniatura («Ampliar miniatura de…») para ver la primera página en grande. Con las flechas ← y → pasas al documento anterior o al siguiente; con Esc, o con «Cerrar», vuelves a la lista y el foco regresa a la miniatura."
+          },
+          "i09": {
+            "title": "Detalles",
+            "text": "El botón «Detalles» de cada documento, o el de la ampliada, abre un panel con las páginas, el tamaño de página (por ejemplo 595 × 842 pt, A4), la versión de PDF, si está cifrado y con qué algoritmo, el peso, la fecha de modificación y la ubicación. Un documento dañado muestra el motivo en vez de datos."
+          },
+          "i10": {
+            "title": "Protegidos con contraseña",
+            "text": "Un PDF protegido muestra un candado y no tiene miniatura hasta que lo desbloqueas: escribe su contraseña en la lista y la miniatura aparece. La contraseña solo vive en la memoria de esta sesión. Sin contraseña, «Detalles» enseña solo lo que se sabe sin abrir el PDF: peso, fecha y tipo de cifrado."
+          },
+          "i11": {
+            "title": "Los cifrados no se guardan",
+            "text": "La miniatura de un PDF que desbloqueaste no se guarda en el disco: se dibuja de nuevo cada vez, para que nadie pueda verla sin la contraseña."
+          },
+          "i12": {
+            "title": "Caché de miniaturas",
+            "text": "Las miniaturas de los PDFs sin contraseña se guardan en la carpeta de datos de la aplicación (thumbs), hasta 500 MB; al llenarse se descartan las menos usadas. Si un archivo cambia, se vuelve a dibujar."
+          }
+        }
+      },
+      "menu": {
+        "title": "Menú contextual",
+        "lead": "El clic derecho (o la tecla Menú, o Mayús + F10) sobre un documento, un lote o el grupo de pendientes ofrece sus acciones, sin buscar botones.",
+        "points": {
+          "i01": {
+            "title": "Sobre un documento",
+            "text": "Ver miniatura, Detalles, Abrir PDF, Mostrar en el Explorador, Copiar ruta, Copiar nombre, Seleccionar, Subir y Bajar (con el orden «Manual»), Mover a otro lote y Quitar de la lista. Sin orden manual, «Mover» sale deshabilitada y explica cómo activarla."
+          },
+          "i02": {
+            "title": "Con varios marcados",
+            "text": "Si haces clic derecho sobre un documento que forma parte de una selección, el menú es el del conjunto: copiar las rutas, mover, quitar la selección y quitarlos de la lista (con «Deshacer»). Sobre un documento sin marcar, el menú es solo suyo."
+          },
+          "i03": {
+            "title": "Mover a otro lote",
+            "text": "Con el orden «Manual»: al lote anterior, al siguiente o «Elegir lote…». Los lotes se arman en secuencia, así que mover es colocar el documento en el orden; si por el límite actual queda en otro lote, un aviso dice en cuál."
+          },
+          "i04": {
+            "title": "Sobre un lote",
+            "text": "Sobre la línea de corte de un lote: seleccionar sus documentos, copiar su lista y quitarlos de la lista. Quitar más de 10 pide confirmación."
+          },
+          "i05": {
+            "title": "Pendientes",
+            "text": "Un documento protegido ofrece «Introducir contraseña…», que lleva el foco a su campo. El encabezado de pendientes ofrece probar una contraseña en todos y quitarlos."
+          },
+          "i06": {
+            "title": "Duplicados",
+            "text": "Un documento con copias ofrece «Ver duplicados…», que abre la revisión en su grupo."
+          },
+          "i07": {
+            "title": "Archivos generados",
+            "text": "En el resumen final, el clic derecho sobre un lote generado ofrece abrirlo, mostrarlo en el Explorador y copiar su ruta o su nombre."
+          },
+          "i08": {
+            "title": "Con el teclado",
+            "text": "La tecla Menú, o Mayús + F10, abre el menú de la fila o tarjeta enfocada; las flechas lo recorren, Intro elige, la flecha → abre un submenú y Esc lo cierra devolviendo el foco a la fila."
+          },
+          "i09": {
+            "title": "Qué no hace",
+            "text": "Nunca borra archivos: «Quitar de la lista» solo saca el documento de la lista."
+          }
+        },
+        "shortcuts": {
+          "k01": {
+            "keys": "Menú · Mayús + F10",
+            "action": "Abrir el menú contextual del elemento enfocado"
+          }
+        }
+      },
+      "limites": {
+        "title": "Límites y lotes",
+        "lead": "Los lotes se arman en el orden de la lista y se cierran cuando el siguiente documento ya no cabe. Un documento nunca se parte entre dos lotes.",
+        "points": {
+          "i01": {
+            "title": "Dónde está cada regla",
+            "text": "«Límites»: perfil, límites rápidos, páginas, peso y, en «Más opciones», la holgura y cuándo «excede». «Orden y duplicados»: el orden y «Verificar duplicados». «Salida»: carpeta de destino, subcarpetas, nombre del lote, qué hacer si el archivo existe y los originales. «Extras»: marcadores, hoja índice, metadatos y resumen. Los textos largos están en el botón «?» de cada opción (con teclado, enfócalo). Un punto junto al título de una sección indica que difiere del perfil activo."
+          },
+          "i02": {
+            "title": "Máx. páginas por lote",
+            "text": "Por defecto 50. Déjalo vacío para no limitar por páginas."
+          },
+          "i03": {
+            "title": "Máx. peso por lote (MB)",
+            "text": "Límite de tamaño del lote. El peso mostrado (≈) es una estimación: el real puede variar al unir."
+          },
+          "i04": {
+            "title": "Re-cortar por peso real",
+            "text": "Tras unir un lote, la aplicación mide el PDF real. Si pesa más que el límite de peso, descarta ese intento, parte el lote en dos (el documento siguiente al corte pasa a un lote nuevo) y vuelve a unir; el lote nuevo se nombra con letra: 3, 3b, 3c. Es un éxito y no un aviso, pero queda a la vista: la tarjeta del lote dice «Re-cortado por peso», muestra la división, el peso de cada parte frente al límite y por qué se hizo, y el reporte CSV y el historial lo anotan. Si el lote tiene un solo documento no se puede partir: se sella igual y sale un aviso. Se apaga en «Límites › Más opciones › Re-cortar por peso real» (solo disponible con límite de peso). Tus originales nunca se tocan."
+          },
+          "i05": {
+            "title": "Al menos un límite",
+            "text": "Necesitas páginas, peso o ambos. Si vacías los dos, se conservan los últimos valores válidos."
+          },
+          "i06": {
+            "title": "Holgura del límite de peso (%)",
+            "text": "Un margen de 0 a 50 que se reserva al armar lotes por peso, para absorber la diferencia entre el peso estimado y el real. Solo se aplica con límite de peso."
+          },
+          "i07": {
+            "title": "Cuándo «excede»",
+            "text": "Un documento que por sí solo supera el límite queda en su propio lote, marcado «excede el límite». Por defecto, por peso excede solo si pesa más que el límite completo; si desmarcas esa opción, excede ya con la holgura descontada."
+          },
+          "i08": {
+            "title": "Lotes con poco relleno",
+            "text": "El gráfico del plan resalta los lotes con menos del 60 % de las páginas permitidas."
+          }
+        },
+        "example": {
+          "from": "Límite: 50 páginas",
+          "to": "Lote 1: 48 págs · Lote 2: 35 págs",
+          "note": "Si el documento siguiente tiene 10 páginas y el lote ya lleva 48, empieza un lote nuevo."
+        }
+      },
+      "orden": {
+        "title": "Orden de los documentos",
+        "lead": "El orden decide qué documentos quedan juntos y en qué posición dentro de cada lote.",
+        "tip": "Cambiar el orden recalcula los lotes al instante; los documentos pendientes no entran en ningún lote.",
+        "points": {
+          "i01": {
+            "title": "Natural",
+            "text": "Por nombre, entendiendo los números: doc2 va antes que doc10. Es el orden por defecto."
+          },
+          "i02": {
+            "title": "Alfabético",
+            "text": "Por nombre, letra a letra, sin distinguir mayúsculas."
+          },
+          "i03": {
+            "title": "Fecha de modificación y de creación",
+            "text": "De más antiguo a más reciente. Si el sistema no informa la fecha de creación, se trata como desconocida."
+          },
+          "i04": {
+            "title": "Tamaño y páginas",
+            "text": "De menor a mayor."
+          },
+          "i05": {
+            "title": "Manual",
+            "text": "Tú decides el orden: cada documento de un lote muestra «Subir» y «Bajar» (también con Alt + ↑ y Alt + ↓ con la fila enfocada). Los pendientes no se ordenan. El perfil guarda solo el criterio «Manual», no la lista."
+          }
+        }
+      },
+      "nombre": {
+        "title": "Nombre y carpeta de salida",
+        "lead": "«Nombre del lote» es una plantilla; entre llaves van variables que se reemplazan en cada lote. Por defecto: Lote_{n:3}_p{paginas}.",
+        "points": {
+          "i01": {
+            "title": "{n} y {total}",
+            "text": "Número del lote y cantidad de lotes. Con ancho, {n:3} rellena con ceros: 001, 002… (hasta 20 dígitos)."
+          },
+          "i02": {
+            "title": "{paginas} y {peso}",
+            "text": "Páginas del lote y su peso estimado, por ejemplo 4,6MB."
+          },
+          "i03": {
+            "title": "{fecha} y {hora}",
+            "text": "Momento de la unión, como 2026-12-08 y 10-30. Valen lo mismo en todos los lotes de una misma unión."
+          },
+          "i04": {
+            "title": "{primero} y {ultimo}",
+            "text": "Nombre, sin .pdf, del primer y del último documento del lote."
+          },
+          "i05": {
+            "title": "{carpeta}",
+            "text": "Nombre de la carpeta donde está el primer documento del lote."
+          },
+          "i06": {
+            "title": "Salida",
+            "text": "«Todos en una carpeta» guarda los lotes en la carpeta elegida; «Subcarpeta por lote» crea una subcarpeta con el nombre de cada lote."
+          },
+          "i07": {
+            "title": "Si el archivo ya existe",
+            "text": "«Renombrar con sufijo» no pisa nada; «Omitir» deja el existente y no escribe ese lote; «Sobrescribir» lo reemplaza. Con «Sobrescribir» la plantilla debe incluir {n}, o cada lote pisaría al anterior."
+          },
+          "i08": {
+            "title": "Nombres no válidos",
+            "text": "Una plantilla con llaves sin cerrar, variables desconocidas o un nombre vacío se rechaza y «Unir» queda desactivado con el motivo. Los caracteres que Windows no permite se cambian por «_»."
+          }
+        },
+        "example": {
+          "from": "{n:3}_{carpeta}_{fecha}",
+          "to": "001_Contratos_2026-12-08",
+          "note": "Ejemplo con la plantilla indicada para el primer lote, cuyo primer documento está en la carpeta «Contratos»."
+        }
+      },
+      "originales": {
+        "title": "Qué hacer con los originales",
+        "lead": "Por defecto los originales se dejan donde están. Si quieres, puedes copiarlos o moverlos a una carpeta cuando la unión termina bien.",
+        "tip": "Las rutas muy largas (más de 260 caracteres) también se manejan. Si dudas, elige «Copiarlos»: así nada sale de su sitio.",
+        "points": {
+          "i01": {
+            "title": "Las tres opciones",
+            "text": "En «Reglas», «Qué hacer con los originales»: «Dejarlos donde están» (por defecto), «Copiarlos a una carpeta» y «Moverlos a una carpeta»."
+          },
+          "i02": {
+            "title": "La carpeta",
+            "text": "Por defecto es «Procesados», dentro de la carpeta de «Guardar en». Con «Carpeta de originales» eliges otra (siempre local) y «Usar la predeterminada» vuelve a la de siempre."
+          },
+          "i03": {
+            "title": "Solo lotes sellados",
+            "text": "Solo se actúa sobre los documentos de lotes que se sellaron bien. Si un lote falla o se omite, sus originales no se tocan; los pendientes que quedaron fuera tampoco."
+          },
+          "i04": {
+            "title": "Cancelar",
+            "text": "Los originales se tratan al terminar toda la unión. Si cancelas, o hay un error interno, no se toca ninguno, ni siquiera los de lotes que ya estaban sellados."
+          },
+          "i05": {
+            "title": "Mover con seguridad",
+            "text": "Mover copia el original, comprueba que la copia tiene el mismo tamaño y el mismo contenido y solo entonces lo retira de su carpeta. Nunca se borra un original sin copia verificada."
+          },
+          "i06": {
+            "title": "Sin pisar nada",
+            "text": "Si en la carpeta ya existe un archivo con ese nombre, la copia recibe un sufijo « (2)», « (3)»…; jamás se reemplaza uno existente."
+          },
+          "i07": {
+            "title": "Si algo cambió",
+            "text": "Un documento que cambió de tamaño o de fecha desde que se analizó, o mientras se copiaba, no se toca: se queda donde estaba."
+          },
+          "i08": {
+            "title": "Fallos parciales",
+            "text": "Si un original no se puede copiar o retirar (por ejemplo, otro programa lo tiene abierto), se queda donde estaba, el resto sigue y el resumen lo avisa con el motivo: «Unión terminada con avisos». Si se copió pero no se pudo retirar, la copia verificada se conserva."
+          },
+          "i09": {
+            "title": "Qué verás",
+            "text": "El resumen dice, por ejemplo, «12 originales movidos a» la carpeta usada, y el reporte anota en «destino_original» dónde quedó cada uno."
+          }
+        }
+      },
+      "reporte": {
+        "title": "Reporte y marcadores",
+        "lead": "Al terminar, la app guarda sola un reporte CSV en la carpeta de destino; cada lote incluye marcadores para saltar a cada documento y, si lo pides, una hoja índice.",
+        "points": {
+          "i01": {
+            "title": "Reporte automático",
+            "text": "Cuando se sella al menos un lote, se escribe en la carpeta de destino Reporte_{fecha}_{hora}.csv (también si cancelas después de sellar alguno). Nunca pisa un archivo existente: si el nombre ya está, añade un sufijo. El resumen final dice dónde quedó; si no se pudo escribir, lo avisa («Unión terminada con avisos») y la unión no se pierde."
+          },
+          "i02": {
+            "title": "«Reporte» a mano",
+            "text": "El botón «Reporte» del resumen final guarda una copia del mismo reporte donde elijas. Es un CSV con separador «;» y acentos correctos, listo para abrir en Excel."
+          },
+          "i03": {
+            "title": "Una fila por documento",
+            "text": "Columnas, en este orden: lote, archivo_salida, orden_en_lote, orden_original, documento, ruta_original, paginas, pagina_inicio_en_lote, pagina_fin_en_lote, peso_bytes, sha256, estado, nota y destino_original. Las páginas de inicio y fin son las del PDF resultante (si el lote lleva hoja índice, ya la cuentan)."
+          },
+          "i04": {
+            "title": "sha256",
+            "text": "Solo se rellena si «Verificar duplicados» está activo: es la huella del contenido de cada documento. Sin esa opción la columna queda vacía."
+          },
+          "i05": {
+            "title": "Estado y nota",
+            "text": "El estado es Sellado, Omitido, Falló o Pendiente. La nota recoge «excede el límite» (un documento que por sí solo supera el límite del lote), que el lote lleva hoja índice, el motivo de un fallo, los avisos de un lote (sin marcadores, sin metadatos…) y un original que no se pudo copiar o retirar."
+          },
+          "i06": {
+            "title": "Pendientes",
+            "text": "En el reporte principal aparecen con su nombre y el motivo, sin ruta. Si hubo pendientes, se escribe además Pendientes_{fecha}_{hora}.csv con las columnas documento · ruta · causa · detalle (aquí sí va la ruta para que los encuentres). Ninguna contraseña se guarda en ningún reporte."
+          },
+          "i07": {
+            "title": "Resumen de la corrida",
+            "text": "Con «Guardar también un resumen de la corrida» (desactivada por defecto) se escribe además Resumen_{fecha}_{hora}.csv: lotes sellados, omitidos y fallidos, documentos y páginas unidos, tiempo, las reglas aplicadas (límites, orden, salida, nombre del lote, si el archivo ya existe, originales, marcadores, metadatos, hoja índice, duplicados) y la versión de la app."
+          },
+          "i08": {
+            "title": "Marcadores",
+            "text": "Con «Añadir marcadores por documento» (activada por defecto), cada lote lleva un marcador por documento de origen: su título es el nombre del archivo sin extensión y lleva a su primera página en el lote. Se ven en el panel de marcadores de tu lector de PDF."
+          },
+          "i09": {
+            "title": "Marcadores que ya traía cada PDF",
+            "text": "Se conservan anidados bajo el marcador de su documento, con sus páginas ajustadas al lote. Si los marcadores de un documento no se pueden leer, ese documento queda sin ellos, los demás no se ven afectados y el resumen lo avisa."
+          },
+          "i10": {
+            "title": "Hoja índice",
+            "text": "Con «Añadir hoja índice al inicio de cada lote» (desactivada por defecto), cada PDF unido empieza con una página con el nombre del lote y cada documento con su página de inicio (si hay muchos documentos, ocupa varias páginas). Los marcadores y las páginas del reporte ya cuentan con ella. El nombre del lote ({paginas}) y el límite de páginas hablan de las páginas de los documentos: la hoja índice se suma encima. Si no se puede generar, el lote se une sin ella y el resumen lo avisa."
+          },
+          "i11": {
+            "title": "Metadatos del lote",
+            "text": "Con «Añadir nombre del lote y fecha como metadatos del PDF» (desactivada por defecto), cada PDF unido guarda en sus propiedades las claves personalizadas ValiLote (el nombre del lote) y ValiFecha (la fecha de la unión). Si no se pueden escribir, el lote se une igualmente sin metadatos y se avisa."
+          },
+          "i12": {
+            "title": "Si no se pueden escribir los marcadores",
+            "text": "El lote se une igualmente, pero sin marcadores, y el resumen lo avisa («Unión terminada con avisos»)."
+          }
+        }
+      },
+      "perfiles": {
+        "title": "Perfiles de reglas",
+        "lead": "Un perfil guarda un conjunto de reglas con un nombre para volver a usarlo con un clic. Siempre existe el perfil «Predeterminado», con las reglas de fábrica.",
+        "tip": "Un perfil por tipo de trabajo (por ejemplo «Facturas del mes» con 50 páginas y marcadores) te ahorra repasar el panel cada vez.",
+        "points": {
+          "i01": {
+            "title": "Dónde están",
+            "text": "En «Perfiles» (Ctrl + 3, en la barra lateral). A la izquierda, la lista y el campo para crear uno; a la derecha, las reglas del perfil elegido y sus acciones."
+          },
+          "i02": {
+            "title": "Qué guarda un perfil",
+            "text": "Los límites de páginas y de peso, la holgura, cuándo «excede», el orden y su sentido, la salida (todos en una carpeta o subcarpeta por lote), el nombre del lote, qué hacer si el archivo ya existe, los originales y su carpeta, los marcadores, la hoja índice, los metadatos, el resumen de la corrida y «Verificar duplicados»."
+          },
+          "i03": {
+            "title": "Qué no guarda",
+            "text": "Un perfil no guarda contraseñas ni la lista de documentos, y tampoco la carpeta de «Guardar en» ni la vista (Lista o Miniaturas): eso es de cada sesión y de cada equipo."
+          },
+          "i04": {
+            "title": "Crear desde las reglas actuales",
+            "text": "Ajusta las reglas en «Lotes», ve a «Perfiles», escribe un nombre y pulsa «Crear desde las reglas actuales». El nombre debe tener entre 1 y 60 caracteres y no repetir otro (sin distinguir mayúsculas ni acentos, y tampoco «Predeterminado»); si no sirve, se explica el motivo y lo que escribiste se conserva."
+          },
+          "i05": {
+            "title": "Aplicar al lote",
+            "text": "«Aplicar al lote» pone las reglas del perfil en el panel y vuelve a «Lotes»; solo cambian las reglas, no el destino ni la vista. También puedes elegirlo en el selector «Perfil» de arriba del panel de reglas. Si ya hay documentos cargados se pide confirmación, porque los lotes se recalculan; mientras se une no se puede aplicar ninguno."
+          },
+          "i06": {
+            "title": "Perfil activo y «modificado»",
+            "text": "La aplicación recuerda el último perfil que aplicaste y lo marca «Activo». Si después cambias alguna regla, aparece «modificado»: el perfil guardado no cambia hasta que lo actualices."
+          },
+          "i07": {
+            "title": "Actualizar, renombrar, duplicar y eliminar",
+            "text": "«Actualizar con las reglas actuales» reemplaza las reglas del perfil por las del panel; «Renombrar» cambia solo el nombre; «Duplicar» crea «… (copia)» con las mismas reglas (también sirve con «Predeterminado»); «Eliminar» pide confirmación y no toca tus archivos ni las reglas del panel."
+          },
+          "i08": {
+            "title": "El perfil Predeterminado",
+            "text": "Siempre está disponible y no se puede renombrar, eliminar ni sobrescribir; si quieres variarlo, duplícalo."
+          },
+          "i09": {
+            "title": "Dónde se guardan",
+            "text": "En la carpeta de datos de la aplicación, en tu equipo. Si el archivo estuviera dañado, se avisa y se empieza solo con «Predeterminado»; si lo guardó una versión más nueva de la aplicación, puedes verlo pero los cambios no se guardan."
+          }
+        },
+        "shortcuts": {
+          "k01": {
+            "keys": "Ctrl + 3",
+            "action": "Ir a Perfiles"
+          }
+        }
+      },
+      "historial": {
+        "title": "Historial",
+        "lead": "Cada unión que termina queda registrada para reabrir su carpeta y su reporte. El registro es local y no guarda contraseñas ni el contenido de tus documentos.",
+        "points": {
+          "i01": {
+            "title": "Dónde está",
+            "text": "En «Historial» (Ctrl + 4, en la barra lateral): a la izquierda las ejecuciones, de la más reciente a la más antigua, y a la derecha el detalle de la elegida."
+          },
+          "i02": {
+            "title": "Qué se registra",
+            "text": "La fecha y la hora, el perfil usado (con «modificado» si las reglas ya no coincidían) y las reglas, la carpeta de destino, la duración, cuántos lotes, documentos y páginas, y el resultado: Correcta, Con avisos, Fallida o Cancelada. Cada lote queda con su archivo de salida, su estado y su aviso o motivo; los pendientes, con su causa."
+          },
+          "i03": {
+            "title": "También con avisos, fallo o cancelación",
+            "text": "Se registra toda unión que termina, aunque haya terminado con avisos, haya fallado o la hayas cancelado. Si la unión ni siquiera llega a empezar (por ejemplo, un dato no válido), no hay nada que registrar."
+          },
+          "i04": {
+            "title": "Qué no se guarda",
+            "text": "Ninguna contraseña, ni el contenido de los PDFs, ni los nombres ni las rutas de tus documentos de origen: solo cuántos fueron. De los pendientes se guarda el nombre y la causa."
+          },
+          "i05": {
+            "title": "Buscar y filtrar",
+            "text": "El campo «Buscar en el historial» busca en el perfil, el destino, los archivos de salida y los pendientes; «Resultado» deja solo las correctas, con avisos, fallidas o canceladas."
+          },
+          "i06": {
+            "title": "Abrir carpeta, ubicación y reporte",
+            "text": "«Abrir carpeta de destino» abre el Explorador en esa carpeta; «Abrir ubicación», junto a cada lote, lo abre con su archivo seleccionado; «Ver reporte» muestra el CSV del reporte en su carpeta. Si el archivo o la carpeta ya no están, se avisa sin más."
+          },
+          "i07": {
+            "title": "Borrar una ejecución o vaciar todo",
+            "text": "«Borrar esta ejecución» y «Vaciar historial» piden confirmación y solo eliminan el registro: los lotes, los reportes y tus originales no se tocan."
+          },
+          "i08": {
+            "title": "Cuántas se conservan",
+            "text": "Por defecto las 200 más recientes; en «Ejecuciones que se conservan» puedes elegir 50, 100, 200, 500 o 1000. Al pasar el límite se descartan las más antiguas, y bajar el límite por debajo de lo que ya hay pide confirmación porque borra las más antiguas."
+          },
+          "i09": {
+            "title": "Si no se puede guardar",
+            "text": "Si el historial no se puede escribir en el disco, aparece un aviso y la unión no se ve afectada: su resultado se muestra igual. Si el archivo estuviera dañado se avisa y se empieza con un historial vacío; si lo guardó una versión más nueva, puedes verlo pero los cambios no se guardan."
+          }
+        },
+        "shortcuts": {
+          "k01": {
+            "keys": "Ctrl + 4",
+            "action": "Ir a Historial"
+          }
+        }
+      },
+      "contrasenas": {
+        "title": "PDFs con contraseña",
+        "lead": "Un PDF con contraseña queda en los pendientes hasta que escribas su clave; puedes desbloquearlo o unir sin él.",
+        "points": {
+          "i01": {
+            "title": "Un campo por documento",
+            "text": "Cada PDF protegido muestra en su fila un campo de contraseña y el botón «Probar» (también funciona Enter). Al acertar, el documento entra en el plan y los lotes se recalculan."
+          },
+          "i02": {
+            "title": "Contraseña incorrecta",
+            "text": "Si no coincide aparece «Contraseña incorrecta» en esa fila. Puedes intentarlo las veces que quieras: no hay límite."
+          },
+          "i03": {
+            "title": "Contraseña común",
+            "text": "Si varios PDFs comparten clave, escríbela una vez en «Contraseña común» y pulsa «Aplicar a todos»: se prueba en todos los pendientes protegidos y desbloquea los que la aceptan; los demás quedan como estaban."
+          },
+          "i04": {
+            "title": "Puedes unir sin resolverlos",
+            "text": "Los pendientes que no desbloquees se quedan fuera de los lotes; el resto se une con normalidad. Al terminar, el resultado dice «Unión terminada con avisos» y lista cuáles quedaron fuera y por qué (Protegido, Dañado, No se pudo abrir o Sin páginas); también salen en el reporte."
+          },
+          "i05": {
+            "title": "Reintentar pendientes",
+            "text": "En ese resultado, «Reintentar pendientes» vuelve a la revisión con solo esos documentos: escribe su contraseña, quita los que no tengan arreglo y únelos en un lote nuevo. Si algún lote falló al escribirse, el botón pasa a «Reintentar lotes fallidos» e incluye también los documentos de esos lotes. Los lotes ya sellados no se tocan."
+          },
+          "i06": {
+            "title": "La salida no lleva contraseña",
+            "text": "Los PDFs unidos se guardan sin contraseña, y la vista de revisión te lo recuerda con «Los lotes se guardarán sin contraseña.» cuando hay documentos protegidos. Tus originales no se modifican."
+          },
+          "i07": {
+            "title": "Solo en memoria",
+            "text": "Las contraseñas viven solo en la memoria de esta sesión: no se guardan en el reporte, en los ajustes ni en ningún archivo, y se olvidan al cerrar la app o pulsar «Quitar todo»."
+          },
+          "i08": {
+            "title": "Solo restricciones de permisos",
+            "text": "Un PDF que abre sin contraseña pero tiene restricciones (por ejemplo, no permite imprimir) sí se une, y se marca «Solo lectura»."
+          },
+          "i09": {
+            "title": "El ejemplo de práctica",
+            "text": "«Probar con un ejemplo» crea un PDF cifrado y te avisa su contraseña de práctica: escríbela en su fila y pulsa «Probar» para verlo pasar al plan."
+          }
+        }
+      },
+      "duplicados": {
+        "title": "Duplicados y solo lectura",
+        "lead": "Dos avisos informativos sobre tus documentos: copias con el mismo contenido y PDFs con restricciones de permisos.",
+        "points": {
+          "i01": {
+            "title": "Verificar duplicados",
+            "text": "Es una opción de «Reglas», desactivada por defecto. Al activarla se compara el contenido de los documentos, no el nombre."
+          },
+          "i02": {
+            "title": "Qué se marca",
+            "text": "En cada grupo de copias se conserva el primero que agregaste y las demás se marcan «Duplicado». No se quita nada por sí solo: por defecto se conservan todos."
+          },
+          "i03": {
+            "title": "Quitar duplicados",
+            "text": "El botón «Quitar duplicados» saca de la lista las copias marcadas (se conserva el primero de cada grupo) y avisa con «Deshacer». Sigues teniendo los archivos originales: quitar es solo de la lista."
+          },
+          "i04": {
+            "title": "Revisar duplicados",
+            "text": "El botón «Revisar…» (también la marca «Duplicado» de una fila, «Ver duplicados…» en el menú contextual, la paleta de comandos con Ctrl + K y el atajo Ctrl + Mayús + D) abre un panel con un grupo por cada conjunto de copias. En cada grupo marcas cuál conservar; los demás se quitarán de la lista. El selector «Conservar» aplica un criterio a todos los grupos: el primero de la lista, el más antiguo, el más reciente, el de una carpeta o conservar todos. «Aplicar a todos los grupos» descarta tus ajustes por grupo (pide confirmación si los hay). El resumen dice cuántos grupos, documentos y cuántos se quitarán. Con Alt + A aplicas a todos y con Ctrl + Intro confirmas."
+          },
+          "i05": {
+            "title": "Deshacer al quitar",
+            "text": "Tras quitar duplicados aparece un aviso con «Deshacer» durante 10 segundos; también sirve Ctrl + Z. Cada documento vuelve a su sitio, con su contraseña si la había desbloqueado. Si antes de deshacer cambias la lista (añades, quitas o reordenas), el aviso desaparece: ya no se puede restaurar un orden que dejó de ser el tuyo."
+          },
+          "i06": {
+            "title": "Fechas poco fiables",
+            "text": "El criterio «más antiguo» usa la fecha de modificación. Si copiaste los archivos, esa fecha puede ser la de la copia: revisa el panel, que muestra la fecha de cada uno, y ajusta el grupo a mano o usa el criterio de carpeta."
+          },
+          "i07": {
+            "title": "Si la verificación falla",
+            "text": "Se muestra el motivo, pero no impide unir."
+          },
+          "i08": {
+            "title": "Solo lectura",
+            "text": "Los documentos con restricciones de permisos se marcan «Solo lectura» y un aviso indica cuántos se unirán igualmente."
+          }
+        }
+      },
+      "cancelar": {
+        "title": "Cancelar y pausar",
+        "lead": "Mientras se une puedes pausar o cancelar sin riesgo para tus originales.",
+        "points": {
+          "i01": {
+            "title": "Pausar y reanudar",
+            "text": "«Pausar» detiene la unión entre un lote y el siguiente: el lote en curso termina antes de que se note la pausa. «Reanudar» continúa."
+          },
+          "i02": {
+            "title": "Cancelar",
+            "text": "Detiene la unión. Los lotes ya sellados se conservan; el lote a medias no deja archivos incompletos."
+          },
+          "i03": {
+            "title": "Si la cancelación tarda",
+            "text": "Si pasados unos 20 segundos no termina, aparece un aviso y el botón «Cancelar» vuelve a estar disponible para reintentar."
+          },
+          "i04": {
+            "title": "Cerrar durante la unión",
+            "text": "Si cierras la ventana mientras se une, la aplicación pregunta: «Seguir uniendo» no cambia nada y «Cancelar y cerrar» cancela la unión (se conservan los lotes ya sellados) y cierra."
+          },
+          "i05": {
+            "title": "Tus originales",
+            "text": "Pausar, cancelar o un fallo no modifican ni borran tus PDFs originales. Aunque hayas elegido copiarlos o moverlos, al cancelar no se toca ninguno."
+          }
+        }
+      },
+      "problemas": {
+        "title": "Solución de problemas",
+        "lead": "Qué significan los avisos más comunes y qué hacer.",
+        "points": {
+          "i01": {
+            "title": "«Unir» está desactivado",
+            "text": "Al lado del botón aparece el motivo: «Analizando…», «Calculando lotes…», «No hay documentos para unir», «Elige una carpeta en “Guardar en”» o «Nombre del lote: …» si la plantilla no es válida."
+          },
+          "i02": {
+            "title": "«No se pudieron analizar los archivos»",
+            "text": "Usa «Reintentar»; si persiste, «Quitar todo» y vuelve a agregarlos."
+          },
+          "i03": {
+            "title": "Un documento figura como pendiente",
+            "text": "«Protegido» pide contraseña (escríbela en su fila; ver el tema de contraseñas), «Dañado» o «No se pudo abrir» indican un archivo ilegible, y «0 páginas» un PDF vacío. Ninguno se une; están en el grupo «Pendientes», arriba de la lista."
+          },
+          "i04": {
+            "title": "«Solo en la nube»",
+            "text": "Un archivo de OneDrive que solo está en la nube no se abre ni se une, para no descargarlo sin que lo pidas. Descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
+          },
+          "i05": {
+            "title": "Exportar el plan",
+            "text": "«Exportar plan», junto a «Quitar todo», guarda en un CSV qué documento iría en cada lote y cuáles quedan pendientes, sin unir nada."
+          },
+          "i06": {
+            "title": "Notificación al terminar",
+            "text": "Al terminar una unión con la ventana en segundo plano, Windows muestra una notificación. Se desactiva en «Ajustes»."
+          },
+          "i07": {
+            "title": "Un lote falló",
+            "text": "El resumen final indica cuántos se sellaron y cuántos fallaron, con el motivo del primero. Si un documento desapareció o cambió de tamaño o de fecha después de analizarse, se excluye de su lote y el aviso lo nombra; el resto del lote sí se une. Si no queda ninguno, ese lote falla. Si el destino no deja escribir (sin permisos, sin espacio o una unidad que no existe), el motivo aparece en el resumen."
+          },
+          "i08": {
+            "title": "Resumen final",
+            "text": "«Abrir carpeta» muestra la carpeta de salida y el reporte ya se guardó solo en la carpeta de destino (ahí se indica el nombre) y «Reporte» guarda una copia donde elijas (ver «Reporte y marcadores»). Si elegiste copiar o mover los originales, aquí se dice cuántos y a dónde. «Nuevo lote» empieza de cero. Si hubo pendientes fuera, el título es «Unión terminada con avisos» en vez de «Todo unido correctamente»."
+          }
+        }
+      }
+    }
+  },
+  "labels": {
+    "lots_one": "{{count}} lote",
+    "lots_other": "{{count}} lotes",
+    "pending_one": "{{count}} pendiente",
+    "pending_other": "{{count}} pendientes",
+    "selected_one": "{{count}} seleccionado",
+    "selected_other": "{{count}} seleccionados",
+    "start": "Unir",
+    "startN": "Unir {{lots}}",
+    "order": {
+      "natural": "Natural (doc2 antes que doc10)",
+      "name": "Alfabético",
+      "modified": "Fecha de modificación",
+      "created": "Fecha de creación",
+      "size": "Tamaño",
+      "pages": "Páginas",
+      "manual": "Manual (subir y bajar cada fila)"
+    },
+    "originals": {
+      "keep": "Dejarlos donde están",
+      "copy": "Copiarlos a una carpeta",
+      "move": "Moverlos a una carpeta"
+    },
+    "layout": {
+      "flat": "Todos en una carpeta",
+      "subfolder": "Subcarpeta por lote"
+    },
+    "conflict": {
+      "rename": "Renombrar con sufijo",
+      "skip": "Omitir",
+      "overwrite": "Sobrescribir"
+    },
+    "stage": {
+      "preparing": "Preparando…",
+      "verifying": "Verificando documentos",
+      "verifyingProgress": "Verificando documentos · {{done}} de {{total}}",
+      "grouping_one": "Fijando {{count}} lote",
+      "grouping_other": "Fijando {{count}} lotes",
+      "savingOriginals": "Guardando · moviendo los originales",
+      "savingReports": "Guardando · escribiendo los reportes",
+      "saving": "Guardando el resultado",
+      "lotOf": "Lote {{lot}} de {{total}}"
+    }
+  },
+  "errors": {
+    "fallback": "Ocurrió un error inesperado.",
+    "noBackend": "Esta acción solo funciona en la aplicación de escritorio.",
+    "invalidArgs": "La aplicación envió datos no válidos al motor. Reinicia la aplicación e inténtalo de nuevo.",
+    "missingField": "Falta un dato obligatorio («{{field}}»).",
+    "invalidType": "Un dato tiene un formato no válido.",
+    "invalidValue": "Un dato tiene un valor no válido."
+  },
+  "notify": {
+    "sealed_one": "{{count}} lote unido",
+    "sealed_other": "{{count}} lotes unidos",
+    "errorTitle": "La unión no se completó",
+    "errorBody": "Hubo un error: abre la aplicación para ver el detalle.",
+    "errorNone": "Ningún lote se pudo unir.",
+    "cancelledTitle": "Unión cancelada",
+    "cancelledBody": "{{lots}} antes de cancelar.",
+    "cancelledNone": "No se unió ningún lote.",
+    "warningsTitle": "Unión terminada con avisos",
+    "warningsBody": "{{lots}}. Abre la aplicación para revisar los avisos.",
+    "doneTitle": "Unión terminada",
+    "emptyBody": "No había nada que unir.",
+    "doneBody": "{{lots}}."
+  },
+  "data": {
+    "planNote": {
+      "exceeds": "excede el límite",
+      "readOnly": "solo lectura (se une igualmente)",
+      "notJoined": "{{reason}}: no se unirá"
+    },
+    "planStatus": {
+      "ready": "Listo para unir",
+      "pending": "Pendiente"
+    },
+    "storeHistory": "el historial",
+    "cancelled": "Cancelada",
+    "demo": {
+      "templateEmpty": "La plantilla no puede estar vacía.",
+      "templateChars": "La plantilla tiene caracteres no válidos para un nombre de archivo.",
+      "thumbCorrupt": "No se pudo leer el PDF (dañado).",
+      "notFound": "No se encontró el archivo.",
+      "corrupt": "El PDF está dañado y no se puede leer.",
+      "diskFull": "No se pudo escribir en {{dest}}: el disco está lleno (demostración de error).",
+      "noBookmarks": "Sellado sin marcadores para 1 documento (demostración de aviso)."
+    }
+  },
+  "hooksMsg": {
+    "noPdfs": "No se encontraron archivos PDF en lo que seleccionaste.",
+    "sampleBusy": "Espera a que termine la unión en curso.",
+    "sampleTitle": "{{name}} es el PDF cifrado de práctica",
+    "sampleBody": "Su contraseña es {{password}}. Escríbela en su fila de los pendientes y pulsa «Probar»: al acertar entra en el plan. {{damaged}} es el PDF dañado a propósito: quedará como pendiente («Dañado») y no se unirá. Los demás se unen con normalidad.",
+    "sampleFailed": "No se pudo preparar el ejemplo: {{error}}"
+  },
+  "nav": {
+    "batch": "Lotes",
+    "docs": "Ayuda",
+    "profiles": "Perfiles",
+    "history": "Historial",
+    "settings": "Ajustes"
+  },
+  "sidebar": {
+    "tagline": "Unir PDFs en lotes",
+    "sections": "Secciones",
+    "groupWork": "Trabajo",
+    "groupSupport": "Soporte",
+    "saved_one": "{{count}} guardada",
+    "saved_other": "{{count}} guardadas",
+    "merging": "Uniendo…",
+    "version": "Versión 0.1",
+    "palette": "Paleta"
+  },
+  "theme": {
+    "appearance": "Apariencia",
+    "system": "Automático",
+    "light": "Claro",
+    "dark": "Oscuro",
+    "systemDesc": "Sigue a tu sistema",
+    "lightDesc": "Fondo blanco para el día",
+    "darkDesc": "Descansa la vista"
+  },
+  "palette": {
+    "title": "Paleta de comandos",
+    "description": "Escribe para buscar una acción y pulsa Intro para ejecutarla.",
+    "placeholder": "Escribe una acción…",
+    "empty": "Ningún comando coincide.",
+    "group": "Acciones",
+    "goTo": "Ir a {{view}}",
+    "theme": "Tema: {{theme}}",
+    "sidebar": "Plegar o expandir el menú lateral",
+    "addFiles": "Añadir PDFs…",
+    "addFolder": "Añadir una carpeta…",
+    "welcome": "Ver la bienvenida"
+  },
+  "app": {
+    "applyTitle": "¿Aplicar el perfil «{{name}}»?",
+    "applyDesc_one": "Hay {{count}} documento cargado: los lotes se recalcularán con las reglas del perfil. Tus archivos, el destino y las contraseñas escritas no cambian.",
+    "applyDesc_other": "Hay {{count}} documentos cargados: los lotes se recalcularán con las reglas del perfil. Tus archivos, el destino y las contraseñas escritas no cambian.",
+    "applyConfirm": "Aplicar perfil",
+    "closeTitle": "¿Cerrar durante la unión?",
+    "closeDesc": "Hay una unión en curso. Si cierras ahora se cancela: los lotes ya sellados se conservan, el lote en curso se descarta y tus originales no se tocan.",
+    "closeKeep": "Seguir uniendo",
+    "closeConfirm": "Cancelar y cerrar",
+    "saveFailed": "No se pudo guardar {{what}}: {{error}}"
+  },
+  "viewer": {
+    "badge": {
+      "encrypted": "Cifrado",
+      "unlocked": "Desbloqueado",
+      "damaged": "Dañado",
+      "pending": "Pendiente",
+      "duplicate": "Duplicado",
+      "sealedIn": "Sellado en Lote {{lot}}"
+    },
+    "pageOne": "Página 1 · {{size}}",
+    "pageOf": "Página 1 de {{pages}} · {{size}}",
+    "pageAlt": "Página 1 de {{name}}",
+    "reveal": "Abrir ubicación",
+    "openFile": "Abrir archivo",
+    "removeFromLot": "Quitar del lote",
+    "details": "Detalles",
+    "close": "Cerrar",
+    "wrongPassword": "Esa contraseña no abre el documento. Prueba otra.",
+    "needsPassword": "Protegido con contraseña: escríbela para ver la página 1.",
+    "passwordOf": "Contraseña de {{name}}",
+    "unlock": "Desbloquear",
+    "unlockInList": "Protegido con contraseña: escríbela en la lista y la página 1 aparecerá aquí.",
+    "broken": "Este documento no se pudo leer (dañado o vacío), así que no hay página que mostrar y no se unirá.",
+    "prev": "Documento anterior",
+    "prevTip": "Documento anterior (←)",
+    "next": "Documento siguiente",
+    "nextTip": "Documento siguiente (→)",
+    "position": "{{index}} de {{total}}",
+    "zoomOut": "Alejar",
+    "zoomOutTip": "Alejar (−)",
+    "zoomIn": "Acercar",
+    "zoomInTip": "Acercar (+)",
+    "fit": "Ajustar al visor",
+    "fitTip": "Ajustar (0)",
+    "zoomPct": "{{pct}} %",
+    "info": {
+      "section": "Detalles de {{name}}",
+      "loading": "Leyendo detalles…",
+      "loadError": "No se pudieron leer los detalles: {{message}}",
+      "retry": "Reintentar",
+      "tabGeneral": "General",
+      "tabSecurity": "Seguridad",
+      "tabLot": "Lote",
+      "groupDocument": "Documento",
+      "pages": "Páginas",
+      "pageSize": "Tamaño de página",
+      "orientation": "Orientación",
+      "landscape": "Horizontal",
+      "portrait": "Vertical",
+      "pdfVersion": "Versión de PDF",
+      "groupFile": "Archivo",
+      "weight": "Peso",
+      "bytes": "Bytes",
+      "bytesValue": "{{value}} bytes",
+      "modified": "Modificado",
+      "created": "Creado",
+      "location": "Ubicación",
+      "copyPath": "Copiar ruta",
+      "groupMeta": "Metadatos del PDF",
+      "metaTitle": "Título",
+      "metaAuthor": "Autor",
+      "metaProducer": "Productor",
+      "metaCreator": "Creador",
+      "groupSecurity": "Seguridad",
+      "encryption": "Cifrado",
+      "no": "No",
+      "yes": "Sí",
+      "needsPasswordShort": "requiere contraseña",
+      "openPassword": "Contraseña para abrir",
+      "passRequired": "Requerida",
+      "passGiven": "Ya indicada",
+      "passNotNeeded": "No hace falta",
+      "permissions": "Permisos",
+      "restricted": "Con restricciones (se une igualmente)",
+      "unrestricted": "Sin restricciones",
+      "groupPlan": "En el plan",
+      "notInLot": "Este documento no está en ningún lote: no se unirá.",
+      "lot": "Lote",
+      "lotName": "Lote {{lot}}",
+      "orderInLot": "Orden en el lote",
+      "orderValue": "{{order}} de {{total}}",
+      "pagesInLot": "Páginas en el lote",
+      "opens": "Abre el lote {{lot}}",
+      "closes": "Cierra el lote {{lot}}"
+    }
+  },
+  "history": {
+    "title": "Historial",
+    "subtitle": "Cada unión queda registrada para reabrir su carpeta y su reporte.",
+    "search": "Buscar en el historial",
+    "searchPlaceholder": "Buscar…",
+    "result": "Resultado",
+    "all": "Todos",
+    "runs": "Ejecuciones",
+    "noMatch": "Ninguna ejecución coincide con tu búsqueda.",
+    "emptyTitle": "Todavía no hay uniones registradas",
+    "emptyBody": "Cuando termines tu primera unión aparecerá aquí, con acceso a su carpeta y a su reporte.",
+    "outcome": {
+      "ok": "Correcta",
+      "warnings": "Con avisos",
+      "failed": "Fallida",
+      "cancelled": "Cancelada"
+    },
+    "lotStatus": {
+      "sealed": "Sellado",
+      "skipped": "Omitido",
+      "failed": "Falló"
+    },
+    "lots_one": "{{count}} lote",
+    "lots_other": "{{count}} lotes",
+    "docs_one": "{{count}} documento",
+    "docs_other": "{{count}} documentos",
+    "manualRules": "Reglas manuales",
+    "modifiedProfile": "{{name}} (modificado)",
+    "noLots": "No se creó ningún lote.",
+    "lotName": "Lote {{label}}",
+    "detail": {
+      "section": "Detalle de la ejecución",
+      "profile": "Perfil",
+      "duration": "Duración",
+      "summary": "Resumen",
+      "destination": "Destino",
+      "originals": "Originales",
+      "originalsCopy": "copiados a {{dir}}",
+      "originalsMove": "movidos a {{dir}}",
+      "openLocationOf": "Abrir ubicación de {{name}}",
+      "openLocation": "Abrir ubicación",
+      "openDestination": "Abrir carpeta de destino",
+      "viewReport": "Ver reporte",
+      "deleteRun": "Borrar esta ejecución",
+      "lots": "Lotes",
+      "pending": "Pendientes",
+      "openFailed": "No se pudo abrir {{what}}: {{error}}",
+      "whatFolder": "la carpeta",
+      "whatLocation": "la ubicación",
+      "deleteTitle": "¿Borrar esta ejecución del historial?",
+      "deleteDesc": "Solo se elimina el registro. Los lotes, los reportes y tus originales no se tocan.",
+      "keep": "Conservar",
+      "delete": "Borrar"
+    },
+    "controls": {
+      "keepLabel": "Ejecuciones que se conservan",
+      "clear": "Vaciar historial",
+      "clearTitle": "¿Vaciar todo el historial?",
+      "clearDesc": "Solo se elimina el registro de ejecuciones. Los lotes, los reportes y tus originales no se tocan.",
+      "keep": "Conservar",
+      "clearConfirm": "Vaciar",
+      "trimTitle_one": "¿Conservar solo {{count}} ejecución?",
+      "trimTitle_other": "¿Conservar solo {{count}} ejecuciones?",
+      "trimDesc_one": "Se borrará la ejecución más antigua del registro. Los archivos no se tocan.",
+      "trimDesc_other": "Se borrarán las {{count}} ejecuciones más antiguas del registro. Los archivos no se tocan.",
+      "keepAll": "Conservar todas",
+      "trim": "Recortar"
+    }
+  },
+  "profiles": {
+    "default": "Predeterminado",
+    "title": "Perfiles",
+    "subtitle": "Guarda tus reglas con un nombre y aplícalas a un lote con un clic.",
+    "list": "Perfiles",
+    "newName": "Nombre del perfil nuevo",
+    "createFromCurrent": "Crear desde las reglas actuales",
+    "noOwn": "Aún no tienes perfiles propios. Ajusta las reglas en «Lotes» y guárdalas aquí con un nombre.",
+    "active": "Activo",
+    "activeModified": "Activo · modificado",
+    "defaultDesc": "Las reglas de fábrica: siempre disponible.",
+    "userDesc": "Reglas guardadas. No incluyen contraseñas ni archivos.",
+    "apply": "Aplicar al lote",
+    "duplicate": "Duplicar",
+    "rename": "Renombrar",
+    "updateRules": "Actualizar con las reglas actuales",
+    "delete": "Eliminar",
+    "renameLabel": "Nuevo nombre",
+    "saveName": "Guardar nombre",
+    "deleteTitle": "¿Eliminar el perfil «{{name}}»?",
+    "deleteDesc": "Solo se borra el perfil. Las reglas que tienes ahora en el panel y tus archivos no cambian.",
+    "keep": "Conservar",
+    "deleteConfirm": "Eliminar perfil",
+    "rulesList": "Reglas del perfil",
+    "waitRun": "Espera a que termine la unión para aplicar un perfil.",
+    "waitRunToast": "Espera a que termine la unión en curso para aplicar un perfil.",
+    "storeLabel": "los perfiles",
+    "err": {
+      "empty": "Escribe un nombre para el perfil.",
+      "tooLong": "El nombre admite hasta {{max}} caracteres.",
+      "taken": "Ya existe un perfil con ese nombre.",
+      "defaultFixed": "«{{name}}» no se puede renombrar."
+    },
+    "copy": " (copia)",
+    "copyN": " (copia {{n}})",
+    "summary": {
+      "pages": "Páginas por lote",
+      "weight": "Peso por lote",
+      "order": "Orden",
+      "output": "Salida",
+      "template": "Nombre del lote",
+      "conflict": "Si el archivo ya existe",
+      "originals": "Originales",
+      "bookmarks": "Marcadores por documento",
+      "indexSheet": "Hoja índice",
+      "metadata": "Metadatos del lote",
+      "runSummary": "Resumen de la corrida",
+      "checkDuplicates": "Verificar duplicados",
+      "recut": "Re-cortar por peso real",
+      "yes": "Sí",
+      "no": "No",
+      "unlimited": "Sin límite",
+      "weightValue": "{{mb}} MB (holgura {{slack}} %)",
+      "descending": "{{order}}, descendente",
+      "order_natural": "Natural",
+      "order_name": "Alfabético",
+      "order_modified": "Fecha de modificación",
+      "order_created": "Fecha de creación",
+      "order_size": "Tamaño",
+      "order_pages": "Páginas",
+      "order_manual": "Manual",
+      "layout_flat": "Todos en una carpeta",
+      "layout_subfolder": "Subcarpeta por lote",
+      "conflict_rename": "Renombrar con sufijo",
+      "conflict_skip": "Omitir",
+      "conflict_overwrite": "Sobrescribir",
+      "originals_keep": "Dejarlos donde están",
+      "originals_copy": "Copiarlos a una carpeta",
+      "originals_move": "Moverlos a una carpeta"
+    },
+    "brief": {
+      "pages_one": "{{count}} pág",
+      "pages_other": "{{count}} págs",
+      "noPageLimit": "sin límite de págs",
+      "noWeightLimit": "sin límite de peso",
+      "noRecut": "sin re-corte",
+      "checksDupes": "verifica duplicados",
+      "noCheckDupes": "sin verificar duplicados",
+      "noName": "sin nombre",
+      "layout_flat": "una carpeta",
+      "layout_subfolder": "subcarpeta por lote",
+      "originals_keep": "originales intactos",
+      "originals_copy": "originales copiados",
+      "originals_move": "originales movidos",
+      "bookmarks": "marcadores",
+      "indexSheet": "hoja índice",
+      "metadata": "metadatos",
+      "runSummary": "resumen",
+      "noExtras": "ninguno activado"
+    }
+  },
+  "onboarding": {
+    "step": "Paso {{n}} de {{total}}",
+    "skip": "Saltar",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "title1": "Une muchos PDFs en lotes, sin esfuerzo",
+    "desc1": "Por páginas o por peso. Tus PDFs originales no se tocan.",
+    "title2": "Así de simple",
+    "desc2": "Tres pasos, siempre en el mismo orden.",
+    "title3": "Todo listo para empezar",
+    "desc3": "Elige dónde guardar y, si quieres, practica con un ejemplo.",
+    "sample1": "contrato_01.pdf",
+    "sample2": "contrato_02.pdf",
+    "sample3": "informe_03.pdf",
+    "benefit1Title": "Lotes a tu medida",
+    "benefit1Text": "Cada lote respeta un límite de páginas o de peso que tú eliges.",
+    "benefit2Title": "Muchos a la vez",
+    "benefit2Text": "Une decenas de PDFs de una carpeta, con avance y la opción de pausar o cancelar.",
+    "benefit3Title": "Nada se pierde",
+    "benefit3Text": "Tus PDFs originales no se tocan: los lotes se guardan como archivos nuevos.",
+    "flow1Title": "Elige",
+    "flow1Text": "Arrastra tus PDFs o una carpeta a la ventana, o haz clic para buscarlos.",
+    "flow2Title": "Revisa",
+    "flow2Text": "Antes de unir ves qué documentos van en cada lote y cuáles quedan pendientes por estar protegidos o dañados.",
+    "flow3Title": "Une",
+    "flow3Text": "Pulsa Unir. Verás el avance y, al final, un resumen con la carpeta lista para abrir.",
+    "sampleTitle": "Aprende haciéndolo",
+    "sampleText": "Creamos unos PDFs de práctica, uno cifrado y otro dañado, y los cargamos por ti. No toca tus archivos reales.",
+    "trySample": "Probar con un ejemplo",
+    "startBlank": "Empezar sin ejemplo",
+    "whereTitle": "¿Dónde guardamos los lotes?",
+    "whereText": "Puedes cambiarlo cuando quieras en «Guardar en», dentro de las reglas del lote.",
+    "changeFolder": "Cambiar carpeta",
+    "pickFolder": "Elegir carpeta",
+    "notChosen": "Aún sin elegir",
+    "footer": "Guarda tus reglas en «Perfiles» (Ctrl + 3) y reabre tus uniones en «Historial» (Ctrl + 4). La sección «Ayuda» del menú explica cada función cuando la necesites."
+  },
+  "helpui": {
+    "title": "Ayuda",
+    "subtitle": "Cómo funciona cada parte de la aplicación, paso a paso.",
+    "search": "Buscar en la ayuda",
+    "searchPlaceholder": "Buscar…",
+    "noMatch": "Ningún tema coincide con tu búsqueda.",
+    "showWelcome": "Ver la bienvenida",
+    "trySample": "Probar con un ejemplo",
+    "example": "Ejemplo"
+  },
+  "limits": {
+    "prev": "Ver límites anteriores",
+    "next": "Ver más límites",
+    "quick": "Límites rápidos",
+    "quickPages": "Límites rápidos de páginas",
+    "quickWeight": "Límites rápidos de peso"
+  },
+  "plan": {
+    "summary": "Lotes · límite {{limit}}",
+    "aria": "Distribución de los lotes",
+    "used_one": "{{count}} lote · {{fill}} % aprovechado",
+    "used_other": "{{count}} lotes · {{fill}} % aprovechado",
+    "limitAria_one": "Límite: {{count}} página",
+    "limitAria_other": "Límite: {{count}} páginas",
+    "bar": {
+      "ok": "Lote {{n}}: {{pages}}",
+      "exceeds": "Lote {{n}}: {{pages}} (excede el límite)",
+      "low": "Lote {{n}}: {{pages}} (poco contenido)"
+    },
+    "legend": "Ámbar: lote con poco contenido. Oscuro: lote que excede el límite. Línea discontinua: el límite."
+  },
+  "batch": {
+    "title": "Nuevo lote",
+    "subtitle": "Une tus PDFs en lotes con límite de páginas o de peso",
+    "blocked": {
+      "analyzing": "Analizando…",
+      "failed": "No se pudieron analizar los archivos",
+      "calculating": "Calculando lotes…",
+      "none": "No hay documentos para unir",
+      "destination": "Elige una carpeta en «Guardar en»",
+      "template": "Nombre del lote: {{error}}"
+    },
+    "analyzingOf": "Analizando {{done}} de {{total}}…",
+    "planSaved": "Plan guardado en {{path}}",
+    "planFailed": "No se pudo guardar el plan: {{error}}",
+    "revealFailed": "No se pudo abrir la ubicación: {{error}}",
+    "retry": "Reintentar",
+    "clearAll": "Quitar todo",
+    "readOnly_one": "{{count}} documento con restricciones de permisos se unirá igualmente",
+    "readOnly_other": "{{count}} documentos con restricciones de permisos se unirán igualmente",
+    "cloud_one": "{{count}} documento está solo en la nube (OneDrive) y no se unirá: descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo.",
+    "cloud_other": "{{count}} documentos están solo en la nube (OneDrive) y no se unirán: descárgalos con «Mantener siempre en este dispositivo» y vuelve a añadirlos.",
+    "noPassword": "Los lotes se guardarán sin contraseña.",
+    "selectAll": "Seleccionar todo",
+    "removeSelected": "Quitar seleccionados",
+    "exportPlan": "Exportar plan",
+    "rulesTitle": "Reglas de unión",
+    "rulesDesc": "Límites, orden, salida y extras de los lotes.",
+    "addPdfs": "Añadir PDFs",
+    "steps": {
+      "aria": "Progreso de la unión",
+      "files": "Archivos",
+      "review": "Revisión",
+      "merge": "Unión"
+    },
+    "stats": {
+      "aria": "Resumen del lote",
+      "lots_one": "lote",
+      "lots_other": "lotes",
+      "pages": "págs",
+      "weight": "peso",
+      "fill": "aprovechado",
+      "percent": "{{n}} %",
+      "low_one": "lote casi vacío",
+      "low_other": "lotes casi vacíos",
+      "exceeds_one": "excede",
+      "exceeds_other": "exceden"
+    }
+  },
+  "list": {
+    "view": "Vista",
+    "viewList": "Lista",
+    "viewThumbs": "Miniaturas"
+  },
+  "row": {
+    "status": {
+      "protected": "Protegido",
+      "corrupt": "Dañado",
+      "unreadable": "No se pudo abrir",
+      "zeroPages": "0 páginas",
+      "cloudOnly": "Solo en la nube",
+      "pending": "Pendiente"
+    },
+    "wontMerge": "{{status}} · no se unirá",
+    "cloudHint": "Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo",
+    "readOnly": "Solo lectura",
+    "readOnlyTitle": "Tiene restricciones de permisos; se unirá igualmente",
+    "reveal": "Abrir ubicación de {{name}}",
+    "remove": "Quitar {{name}}",
+    "up": "Subir {{name}}",
+    "upTitle": "Subir {{name}} (Alt + ↑)",
+    "down": "Bajar {{name}}",
+    "downTitle": "Bajar {{name}} (Alt + ↓)",
+    "details": "Detalles de {{name}}",
+    "zoom": "Ampliar miniatura de {{name}}",
+    "zoomTitle": "Ampliar miniatura",
+    "select": "Seleccionar {{name}}"
+  },
+  "thumbui": {
+    "locked": "Protegido: sin miniatura hasta desbloquear",
+    "none": "Sin miniatura",
+    "failed": "No se pudo generar la miniatura: {{message}}"
+  },
+  "pw": {
+    "placeholder": "Contraseña",
+    "label": "Contraseña de {{name}}",
+    "try": "Probar",
+    "tryLabel": "Probar {{name}}",
+    "wrong": "Contraseña incorrecta",
+    "common": {
+      "label": "Contraseña común",
+      "apply": "Aplicar a todos",
+      "none": "Ningún documento aceptó esa contraseña."
+    }
+  },
+  "dest": {
+    "saveTo": "Guardar en",
+    "choose": "Elegir carpeta…",
+    "change": "Cambiar",
+    "open": "Abrir la carpeta de destino",
+    "openFailed": "No se pudo abrir la carpeta: {{error}}",
+    "name": "Nombre del lote",
+    "nameAria": "Cómo se llaman los lotes: {{template}}",
+    "nameTip": "Editar el nombre en Reglas · Salida",
+    "rules": "Reglas",
+    "rulesAria": "Mostrar u ocultar las reglas",
+    "hideRules": "Ocultar las reglas",
+    "showRules": "Mostrar las reglas"
+  },
+  "drop": {
+    "over": "Suelta para agregar",
+    "idle": "Arrastra tus PDFs o una carpeta",
+    "desc": "Se unirán en lotes según el límite de páginas o de peso",
+    "browse": "Buscar PDFs",
+    "browseAria": "Buscar archivos PDF",
+    "folder": "Elegir carpeta",
+    "folderAria": "Elegir una carpeta con PDFs"
+  },
+  "store": {
+    "profiles": {
+      "corrupt": "El archivo de perfiles estaba dañado y no se pudo leer: se empezó solo con «Predeterminado».",
+      "repaired": "Se descartaron perfiles dañados del archivo; los demás se conservan.",
+      "future": "Los perfiles los guardó una versión más nueva de la aplicación: puedes verlos, pero los cambios no se guardarán."
+    },
+    "history": {
+      "corrupt": "El archivo del historial estaba dañado y no se pudo leer: se empezó con un historial vacío.",
+      "repaired": "Se descartaron entradas dañadas del historial; las demás se conservan.",
+      "future": "El historial lo guardó una versión más nueva de la aplicación: puedes verlo, pero los cambios no se guardarán."
+    }
+  },
+  "menu": {
+    "toggleAria": "Plegar o expandir el menú",
+    "toggleTip": "Plegar menú · Ctrl B",
+    "keys": {
+      "enter": "Intro",
+      "space": "Espacio",
+      "del": "Supr"
+    }
+  },
+  "ui": {
+    "close": "Cerrar",
+    "sidebarTitle": "Menú lateral",
+    "sidebarDesc": "Muestra el menú lateral en pantallas pequeñas."
   }
 }

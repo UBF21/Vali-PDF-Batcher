@@ -92,8 +92,8 @@ fn report_has_one_row_per_document_with_its_pages_in_the_lot() {
 fn report_carries_sha256_and_where_the_original_went() {
     let mut res = sealed_one();
     res[0].docs[0].sha256 = Some("ab".repeat(32));
-    res[0].docs[0].original = Some(OriginalOutcome { target: Some(r"C:\salida\Procesados\a.pdf".into()), error: None });
-    res[0].docs[1].original = Some(OriginalOutcome { target: None, error: Some("está en uso".into()) });
+    res[0].docs[0].original = Some(OriginalOutcome { target: Some(r"C:\salida\Procesados\a.pdf".into()), error: None, error_msg: None });
+    res[0].docs[1].original = Some(OriginalOutcome { target: None, error: Some("está en uso".into()), error_msg: None });
     let rows = report_rows(&res, &[]);
     assert_eq!(rows[1][10], "ab".repeat(32));
     assert_eq!(rows[1][13], r"C:\salida\Procesados\a.pdf");

@@ -34,6 +34,22 @@ impl fmt::Display for EngineError {
 
 impl std::error::Error for EngineError {}
 
+impl EngineError {
+    /// El mismo error como mensaje con código (la interfaz y los reportes lo traducen). El detalle técnico de qpdf/PDFium
+    /// viaja tal cual en `detail`: es salida de una herramienta externa y no se traduce.
+    pub fn msg(&self) -> crate::i18n::Msg {
+        use crate::i18n::Msg;
+        match self {
+            Self::NeedsPassword => Msg::new("engine.err.needsPassword"),
+            Self::WrongPassword => Msg::new("engine.err.wrongPassword"),
+            Self::Corrupt(m) => Msg::new("engine.err.corrupt").with("detail", m),
+            Self::Io(m) => Msg::new("engine.err.io").with("detail", m),
+            Self::Cancelled => Msg::new("engine.err.cancelled"),
+            Self::Timeout(m) => Msg::new("engine.err.timeout").with("detail", m),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inspected {
     pub pages: u32,

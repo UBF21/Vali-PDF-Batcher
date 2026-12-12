@@ -48,14 +48,14 @@ export function flyTrail(overlay: HTMLElement, o: FlightOptions): Promise<void> 
     e.className = g ? o.trail : o.piece;
     e.style.width = `${o.w}px`;
     e.style.height = `${o.h}px`;
-    e.style.left = `${o.from.x - o.w / 2}px`;
-    e.style.top = `${o.from.y - o.h / 2}px`;
+    e.style.left = `${o.from.x - o.w / 2}px`; // i18n-ignore: expresión de estilo, no texto
+    e.style.top = `${o.from.y - o.h / 2}px`; // i18n-ignore: expresión de estilo, no texto
     if (!g && o.label) e.textContent = o.label;
     overlay.appendChild(e);
     const a = e.animate(
       [
         { transform: `translate(0,0) rotate(0) scale(${o.s0})`, opacity: op },
-        { transform: `translate(${dx * 0.5}px,${dy * 0.5 - o.lift}px) rotate(${o.rot}deg) scale(${(o.s0 + o.s1) / 2 + 0.08})`, opacity: op, offset: 0.5 },
+        { transform: `translate(${dx * 0.5}px,${dy * 0.5 - o.lift}px) rotate(${o.rot}deg) scale(${(o.s0 + o.s1) / 2 + 0.08})`, opacity: op, offset: 0.5 }, // i18n-ignore: expresión de estilo, no texto
         { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${o.s1})`, opacity: g ? 0 : 1 },
       ],
       { duration: o.dur, delay: g * 26, easing: EASE, fill: "both" },

@@ -1,10 +1,13 @@
 import { memo, type CSSProperties } from "react";
+import { useLocale } from "./i18n/useLocale";
+import { formatPages } from "./format";
 import { cn } from "@/lib/utils";
 import type { RunLotView } from "./runModel";
 
 const Bar = memo(function Bar({ lot, h }: { lot: RunLotView; h: number }) {
+  const { t } = useLocale();
   return (
-    <i data-lot={lot.n} data-status={lot.status} title={`Lote ${lot.n} · ${lot.pages} págs`} className="run-bar relative block min-w-[2px] max-w-[var(--bar-max)] flex-1 rounded-t-[4px] bg-muted">
+    <i data-lot={lot.n} data-status={lot.status} title={t("run.rail.bar", { n: lot.n, pages: formatPages(lot.pages) })} className="run-bar relative block min-w-[2px] max-w-[var(--bar-max)] flex-1 rounded-t-[4px] bg-muted">
       <b
         className={cn(
           "absolute inset-x-0 bottom-0 block origin-bottom overflow-hidden rounded-t-[4px] transition-[transform,background-color] duration-300 ease-out motion-reduce:transition-none",
@@ -23,16 +26,17 @@ export function barMax(lots: number): number {
 
 /** Barra por lote del plan (altura = páginas): pendiente tenue, en curso pulsando, sellado sólido, fallido en rojo. Decorativa. */
 export function RunRail({ lots, sealed }: { lots: RunLotView[]; sealed: number }) {
+  const { t } = useLocale();
   const max = Math.max(1, ...lots.map((l) => l.pages));
   return (
     <div aria-hidden data-testid="run-rail" className="flex flex-col gap-1.5">
       <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
-        <span>Lotes · cada barra es un lote del plan</span>
+        <span>{t("run.rail.caption")}</span>
         <span className="flex gap-2">
           <span>
-            {sealed} de {lots.length} sellados
+            {t("run.rail.sealed", { sealed, total: lots.length })}
           </span>
-          {lots.some((l) => l.status === "failed") && <span className="font-medium text-destructive">{lots.filter((l) => l.status === "failed").length} con fallo</span>}
+          {lots.some((l) => l.status === "failed") && <span className="font-medium text-destructive">{t("run.rail.failed", { count: lots.filter((l) => l.status === "failed").length })}</span>}
         </span>
       </div>
       <div className="flex h-10 items-stretch justify-center gap-[3px]" style={{ "--bar-max": `${barMax(lots.length)}px` } as CSSProperties}>

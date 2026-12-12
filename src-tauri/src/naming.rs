@@ -1,3 +1,4 @@
+use crate::i18n::Msg;
 pub struct NameVars {
     pub n: u32,
     /// Letra de las partes de un lote re-cortado por peso (`""`, `"b"`, `"c"`…): `{n}` rinde `003b`.
@@ -69,13 +70,13 @@ pub fn render(template: &str, vars: &NameVars) -> Result<String, String> {
     while let Some(open) = rest.find('{') {
         out.push_str(&rest[..open]);
         let after = &rest[open + 1..];
-        let close = after.find('}').ok_or("Falta cerrar una llave «}» en la plantilla.")?;
+        let close = after.find('}').ok_or_else(|| Msg::new("engine.template.unclosed").ipc())?;
         let token = &after[..close];
         let (name, width) = match token.split_once(':') {
             Some((n, w)) => (
                 n,
                 // Tope de ancho: evita reservar memoria desmedida con una plantilla como {n:4000000000}.
-                w.parse::<usize>().ok().filter(|w| *w <= MAX_WIDTH).ok_or_else(|| format!("Ancho inválido en {{{token}}}."))?,
+                w.parse::<usize>().ok().filter(|w| *w <= MAX_WIDTH).ok_or_else(|| Msg::new("engine.template.badWidth").with("token", format!("{{{token}}}")).ipc())?,
             ),
             None => (token, 0),
         };
@@ -89,7 +90,7 @@ pub fn render(template: &str, vars: &NameVars) -> Result<String, String> {
             "primero" => vars.first.clone(),
             "ultimo" => vars.last.clone(),
             "carpeta" => vars.folder.clone(),
-            other => return Err(format!("Variable desconocida: {{{other}}}.")),
+            other => return Err(Msg::new("engine.template.unknownVar").with("name", format!("{{{other}}}")).ipc()),
         };
         out.push_str(&value);
         rest = &after[close + 1..];
@@ -97,7 +98,7 @@ pub fn render(template: &str, vars: &NameVars) -> Result<String, String> {
     out.push_str(rest);
     let name = sanitize(&out);
     if name.is_empty() {
-        return Err("La plantilla produce un nombre vacío.".into());
+        return Err(Msg::new("engine.template.emptyName").ipc());
     }
     Ok(name)
 }
@@ -134,7 +135,7 @@ pub fn validate_template(template: &str, overwrite_conflict: bool) -> Result<(),
     };
     render(template, &sample)?;
     if overwrite_conflict && !used_variables(template).iter().any(|v| PER_LOT_UNIQUE.contains(v)) {
-        return Err("Con «Sobrescribir», el nombre del lote debe incluir {n}; si no, cada lote pisaría al anterior.".into());
+        return Err(Msg::new("engine.template.overwriteNeedsN").ipc());
     }
     Ok(())
 }
@@ -142,6 +143,17 @@ pub fn validate_template(template: &str, overwrite_conflict: bool) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn template_errors_carry_a_code_the_interface_translates() {
+        let err = |t: &str| Msg::from_err(validate_template(t, false).unwrap_err());
+        assert_eq!(err("{n").code, "engine.template.unclosed");
+        assert_eq!(err("{zzz}").code, "engine.template.unknownVar");
+        assert_eq!(err("{zzz}").params["name"], "{zzz}");
+        assert_eq!(err("{n:abc}").code, "engine.template.badWidth");
+        let en = err("{zzz}").render(crate::i18n::Locale::En);
+        assert_eq!(en, "Unknown variable: {zzz}.");
+    }
 
     #[test]
     fn long_names_that_differ_only_after_the_cut_stay_distinct() {

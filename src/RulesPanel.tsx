@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowUpDown, FolderOutput, SlidersHorizontal, Sparkles } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { type RuleSection as SectionId, type Settings } from "./types";
 import { LimitsSection, ProfilePicker, type PanelProfiles } from "./RulesLimits";
@@ -19,7 +20,7 @@ interface RulesPanelProps {
   profiles?: PanelProfiles;
 }
 
-const TITLES: Record<SectionId, string> = { limits: "Límites", order: "Orden y duplicados", output: "Salida", extras: "Extras" };
+const TITLE_KEY = { limits: "rules.section.limits", order: "rules.section.order", output: "rules.section.output", extras: "rules.section.extras" } as const satisfies Record<SectionId, string>;
 const ICONS = { limits: SlidersHorizontal, order: ArrowUpDown, output: FolderOutput, extras: Sparkles } as const;
 
 /**
@@ -34,20 +35,21 @@ const nextOpen = (open: SectionId[], id: SectionId): SectionId[] => (open.includ
  * ResizablePanelGroup: aquí no hay lógica de ventana, y la altura nunca hace crecer la página.
  */
 export function RulesPanel({ s, onChange, disabled, profiles }: RulesPanelProps) {
+  const { t } = useLocale();
   const scroller = useScrollEdges<HTMLDivElement>();
   const toggle = (id: SectionId) => onChange({ ...s, rulesOpen: nextOpen(s.rulesOpen, id) });
   const changed = changedSections(s, profiles?.baseRules);
   const common = { s, onChange, disabled };
   const section = (id: SectionId, body: ReactNode) => (
-    <RuleSection key={id} title={TITLES[id]} icon={ICONS[id]} changed={changed.includes(id)} summary={summaryOf(id, s)} open={s.rulesOpen.includes(id)} onToggle={() => toggle(id)}>
+    <RuleSection key={id} title={t(TITLE_KEY[id])} icon={ICONS[id]} changed={changed.includes(id)} summary={summaryOf(id, s)} open={s.rulesOpen.includes(id)} onToggle={() => toggle(id)}>
       {body}
     </RuleSection>
   );
   return (
     <TooltipProvider delayDuration={300}>
-      <aside className="flex h-full min-h-0 flex-col bg-card" aria-label="Reglas">
+      <aside className="flex h-full min-h-0 flex-col bg-card" aria-label={t("rules.title")}>
         <div className="grid shrink-0 gap-2 px-3 pt-2 pb-2.5">
-          <h2 className="text-sm font-semibold">Reglas</h2>
+          <h2 className="text-sm font-semibold">{t("rules.title")}</h2>
           {profiles && <ProfilePicker profiles={profiles} disabled={disabled} />}
         </div>
         <div

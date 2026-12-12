@@ -232,7 +232,11 @@ pub struct LotDoc {
 #[serde(rename_all = "camelCase")]
 pub struct OriginalOutcome {
     pub target: Option<String>,
+    /// El motivo ya redactado en el idioma de la petición (reportes, historial antiguo).
     pub error: Option<String>,
+    /// El mismo motivo con código, para que la interfaz lo traduzca al idioma ACTUAL.
+    #[serde(default)]
+    pub error_msg: Option<Msg>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -313,7 +317,7 @@ fn lot_docs(job: &LotJob) -> Vec<LotDoc> {
 }
 
 /// La hoja índice del lote: cada documento con su página de inicio, contando la propia hoja (que ocupa las primeras).
-fn index_sheet(job: &LotJob, lot_name: &str) -> crate::indexsheet::IndexSheet {
+fn index_sheet(job: &LotJob, lot_name: &str, locale: Locale) -> crate::indexsheet::IndexSheet {
     let offset = crate::indexsheet::page_count(job.inputs.len());
     let mut page = 1 + offset;
     let entries = job
@@ -326,7 +330,7 @@ fn index_sheet(job: &LotJob, lot_name: &str) -> crate::indexsheet::IndexSheet {
             entry
         })
         .collect();
-    crate::indexsheet::IndexSheet { title: lot_name.to_owned(), entries }
+    crate::indexsheet::IndexSheet { title: lot_name.to_owned(), entries, locale }
 }
 
 /// Mueve los marcadores de un documento a su sitio dentro del lote: `offset` es la página anterior a la suya.
@@ -520,7 +524,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
     }
     let base = match naming::render(&req.template, &vars) {
         Ok(b) => b,
-        Err(e) => return fail(Msg::raw(e)),
+        Err(e) => return fail(Msg::from_err(e)),
     };
     let folder = match req.layout {
         Layout::Flat => req.dest.clone(),
@@ -556,10 +560,10 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
             if req.extras.index_sheet {
                 step(Ev::Phase("index"));
                 let lot_name = target.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                let sheet = index_sheet(job, &lot_name);
+                let sheet = index_sheet(job, &lot_name, locale);
                 match merger.add_index(&part_path, &sheet) {
                     Ok(added) => index_pages = added,
-                    Err(e) => warnings.push(Msg::new("engine.merge.noIndex").with("detail", e)),
+                    Err(e) => warnings.push(Msg::new("engine.merge.noIndex").with("detail", e.msg().render(locale))),
                 }
             }
             // Marcadores (spec §5.7): si no se pueden escribir, el lote se sella igualmente y se avisa.
@@ -567,7 +571,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
                 let (marks, notes) = lot_bookmarks(job, merger, index_pages);
                 match merger.add_bookmarks(&part_path, &marks) {
                     Ok(()) => warnings.extend(notes),
-                    Err(e) => warnings.push(Msg::new("engine.merge.noBookmarks").with("detail", e)),
+                    Err(e) => warnings.push(Msg::new("engine.merge.noBookmarks").with("detail", e.msg().render(locale))),
                 }
             }
             // Metadatos propios (spec §5.7), con el nombre definitivo del lote; si fallan, el lote se sella sin ellos.
@@ -575,7 +579,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
                 let lot_name = target.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 let entries = [("ValiLote".to_owned(), lot_name), ("ValiFecha".to_owned(), now.format("%Y-%m-%d").to_string())];
                 if let Err(e) = merger.set_metadata(&part_path, &entries) {
-                    warnings.push(Msg::new("engine.merge.noMetadata").with("detail", e));
+                    warnings.push(Msg::new("engine.merge.noMetadata").with("detail", e.msg().render(locale)));
                 }
             }
             // Peso real del archivo final (solo con límite de peso: sin él no hay ninguna lectura de más).
@@ -585,7 +589,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
         Ok(w) => fail(Msg::new("engine.merge.pageMismatch").with("expected", pages).with("written", w)),
         // Cancelado a mitad de lote: no es un fallo ni se informa; no queda nada a medias (el guardián limpia).
         Err(EngineError::Cancelled) => Attempt::Cancelled,
-        Err(e) => fail(Msg::raw(e.to_string())),
+        Err(e) => fail(e.msg()),
     }
 }
 

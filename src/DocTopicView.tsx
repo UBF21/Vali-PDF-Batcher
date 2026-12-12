@@ -1,5 +1,6 @@
 import { ArrowRight, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
 import type { DocItem, DocTopic } from "./docsContent";
+import { useLocale } from "./i18n/useLocale";
 import { stagger } from "./motion";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -36,9 +37,10 @@ function Points({ items }: { items: DocItem[] }) {
 }
 
 function Example({ example }: { example: NonNullable<DocTopic["example"]> }) {
+  const { t } = useLocale();
   return (
     <div className={`${RISE} rounded-xl border border-dashed bg-surface-2 p-4`}>
-      <div className="text-xs font-medium text-muted-foreground">Ejemplo</div>
+      <div className="text-xs font-medium text-muted-foreground">{t("helpui.example")}</div>
       <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-sm">
         <span className="rounded-lg border bg-card px-3 py-1.5">{example.from}</span>
         <ArrowRight className="size-4 text-primary" aria-hidden />
@@ -114,6 +116,7 @@ function Header({ topic }: { topic: DocTopic }) {
 
 /** Un tema de la ayuda: explicación, pasos, ejemplo y consejo. */
 export function DocTopicView({ topic, prev, next, onGo }: Props) {
+  useLocale();
   return (
     <article className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6 max-[900px]:p-4">
       <Header topic={topic} />

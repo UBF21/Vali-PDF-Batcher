@@ -1,4 +1,5 @@
 import { ArrowRight, FileText, FolderOpen, FolderSearch, Layers, Merge, ShieldCheck, Gauge } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
 import { stagger } from "./motion";
 import { Button } from "@/components/ui/button";
 
@@ -18,13 +19,14 @@ function Chip({ children, tone }: { children: React.ReactNode; tone?: "primary" 
 
 /** Antes → después: PDFs sueltos que terminan en lotes. */
 function Illustration() {
+  const { t } = useLocale();
   return (
     <div className="flex items-center justify-center gap-4 rounded-xl border bg-surface-2 p-5 max-[560px]:flex-col" aria-hidden>
       <div className="flex flex-col gap-2">
-        {["contrato_01.pdf", "contrato_02.pdf", "informe_03.pdf"].map((n, i) => (
-          <span key={n} style={stagger(i)} className={RISE}>
+        {(["onboarding.sample1", "onboarding.sample2", "onboarding.sample3"] as const).map((k, i) => (
+          <span key={k} style={stagger(i)} className={RISE}>
             <Chip>
-              <FileText className="size-3.5 text-muted-foreground" /> {n}
+              <FileText className="size-3.5 text-muted-foreground" /> {t(k)}
             </Chip>
           </span>
         ))}
@@ -44,12 +46,13 @@ function Illustration() {
 }
 
 const BENEFITS = [
-  { icon: Gauge, title: "Lotes a tu medida", text: "Cada lote respeta un límite de páginas o de peso que tú eliges." },
-  { icon: Layers, title: "Muchos a la vez", text: "Une decenas de PDFs de una carpeta, con avance y la opción de pausar o cancelar." },
-  { icon: ShieldCheck, title: "Nada se pierde", text: "Tus PDFs originales no se tocan: los lotes se guardan como archivos nuevos." },
-];
+  { icon: Gauge, title: "onboarding.benefit1Title", text: "onboarding.benefit1Text" },
+  { icon: Layers, title: "onboarding.benefit2Title", text: "onboarding.benefit2Text" },
+  { icon: ShieldCheck, title: "onboarding.benefit3Title", text: "onboarding.benefit3Text" },
+] as const;
 
 export function WelcomeStep() {
+  const { t } = useLocale();
   return (
     <div className="flex flex-col gap-5">
       <Illustration />
@@ -59,8 +62,8 @@ export function WelcomeStep() {
             <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary">
               <Icon className="size-4" aria-hidden />
             </span>
-            <div className="mt-2 font-medium">{title}</div>
-            <p className="text-xs text-pretty text-muted-foreground">{text}</p>
+            <div className="mt-2 font-medium">{t(title)}</div>
+            <p className="text-xs text-pretty text-muted-foreground">{t(text)}</p>
           </li>
         ))}
       </ul>
@@ -69,12 +72,13 @@ export function WelcomeStep() {
 }
 
 const FLOW = [
-  { icon: FolderSearch, title: "Elige", text: "Arrastra tus PDFs o una carpeta a la ventana, o haz clic para buscarlos." },
-  { icon: FileText, title: "Revisa", text: "Antes de unir ves qué documentos van en cada lote y cuáles quedan pendientes por estar protegidos o dañados." },
-  { icon: Merge, title: "Une", text: "Pulsa Unir. Verás el avance y, al final, un resumen con la carpeta lista para abrir." },
-];
+  { icon: FolderSearch, title: "onboarding.flow1Title", text: "onboarding.flow1Text" },
+  { icon: FileText, title: "onboarding.flow2Title", text: "onboarding.flow2Text" },
+  { icon: Merge, title: "onboarding.flow3Title", text: "onboarding.flow3Text" },
+] as const;
 
 export function FlowStep() {
+  const { t } = useLocale();
   return (
     <ol className="flex flex-col gap-3">
       {FLOW.map(({ icon: Icon, title, text }, i) => (
@@ -85,9 +89,9 @@ export function FlowStep() {
           <div>
             <div className="font-medium">
               <span className="mr-2 text-primary tabular-nums">{i + 1}.</span>
-              {title}
+              {t(title)}
             </div>
-            <p className="text-sm text-pretty text-muted-foreground">{text}</p>
+            <p className="text-sm text-pretty text-muted-foreground">{t(text)}</p>
           </div>
         </li>
       ))}
@@ -96,16 +100,17 @@ export function FlowStep() {
 }
 
 function SampleCard({ onFinish }: Pick<StepProps, "onFinish">) {
+  const { t } = useLocale();
   return (
     <div className="rounded-xl border border-dashed bg-surface-2 p-4">
-      <div className="text-sm font-medium">Aprende haciéndolo</div>
+      <div className="text-sm font-medium">{t("onboarding.sampleTitle")}</div>
       <p className="text-xs text-pretty text-muted-foreground">
-        Creamos unos PDFs de práctica, uno cifrado y otro dañado, y los cargamos por ti. No toca tus archivos reales.
+        {t("onboarding.sampleText")}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button onClick={() => onFinish(true)}>Probar con un ejemplo</Button>
+        <Button onClick={() => onFinish(true)}>{t("onboarding.trySample")}</Button>
         <Button variant="outline" onClick={() => onFinish(false)}>
-          Empezar sin ejemplo
+          {t("onboarding.startBlank")}
         </Button>
       </div>
     </div>
@@ -113,23 +118,24 @@ function SampleCard({ onFinish }: Pick<StepProps, "onFinish">) {
 }
 
 export function StartStep({ destination, onPickDestination, onFinish }: StepProps) {
+  const { t } = useLocale();
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-xl border bg-card p-4">
-        <div className="text-sm font-medium">¿Dónde guardamos los lotes?</div>
-        <p className="text-xs text-muted-foreground">Puedes cambiarlo cuando quieras en «Guardar en», dentro de las reglas del lote.</p>
+        <div className="text-sm font-medium">{t("onboarding.whereTitle")}</div>
+        <p className="text-xs text-muted-foreground">{t("onboarding.whereText")}</p>
         <div className="mt-3 flex items-center gap-3">
           <Button variant="outline" onClick={onPickDestination}>
-            <FolderOpen /> {destination ? "Cambiar carpeta" : "Elegir carpeta"}
+            <FolderOpen /> {destination ? t("onboarding.changeFolder") : t("onboarding.pickFolder")}
           </Button>
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={destination}>
-            {destination || "Aún sin elegir"}
+            {destination || t("onboarding.notChosen")}
           </span>
         </div>
       </div>
       <SampleCard onFinish={onFinish} />
       <p className="text-xs text-muted-foreground">
-        Guarda tus reglas en «Perfiles» (Ctrl + 3) y reabre tus uniones en «Historial» (Ctrl + 4). La sección «Ayuda» del menú explica cada función cuando la necesites.
+        {t("onboarding.footer")}
       </p>
     </div>
   );

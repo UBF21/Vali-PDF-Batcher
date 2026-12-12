@@ -1,6 +1,8 @@
+import i18next from "i18next";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
+import { describeError } from "./errors";
 import type { Batch } from "./hooks";
 import type { Settings } from "./types";
 
@@ -17,7 +19,7 @@ export function useSample({ destination, updateSettings, batch, goToBatch }: Dep
   const { addPaths, phase } = batch;
   return useCallback(async () => {
     if (phase === "running") {
-      toast.error("Espera a que termine la unión en curso.");
+      toast.error(i18next.t("hooksMsg.sampleBusy"));
       return;
     }
     try {
@@ -26,14 +28,14 @@ export function useSample({ destination, updateSettings, batch, goToBatch }: Dep
       if (!destination.trim()) updateSettings({ destination: set.destination });
       goToBatch();
       await addPaths(set.paths);
-      toast.info(`${set.encrypted} es el PDF cifrado de práctica`, {
-        description: `Su contraseña es ${set.password}. Escríbela en su fila de los pendientes y pulsa «Probar»: al acertar entra en el plan. ${set.damaged} es el PDF dañado a propósito: quedará como pendiente («Dañado») y no se unirá. Los demás se unen con normalidad.`,
+      toast.info(i18next.t("hooksMsg.sampleTitle", { name: set.encrypted }), {
+        description: i18next.t("hooksMsg.sampleBody", { password: set.password, damaged: set.damaged }),
         duration: 15000,
         // Abajo: arriba a la derecha taparía el indicador de pasos del encabezado.
         position: "bottom-left",
       });
     } catch (e) {
-      toast.error(`No se pudo preparar el ejemplo: ${e}`);
+      toast.error(i18next.t("hooksMsg.sampleFailed", { error: describeError(e) }));
     }
   }, [phase, destination, updateSettings, goToBatch, addPaths]);
 }

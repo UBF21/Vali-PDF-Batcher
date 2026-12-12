@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { Separator } from "@/components/ui/separator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -24,9 +25,9 @@ interface ResultBannerProps {
 }
 
 /** Texto del botón de reintento según lo que vuelve a la revisión. */
-function retryLabel(pending: number, failedLots: number): string {
-  if (failedLots === 0) return "Reintentar pendientes";
-  return pending > 0 ? "Reintentar fallidos y pendientes" : "Reintentar lotes fallidos";
+function retryLabel(t: TFunction, pending: number, failedLots: number): string {
+  if (failedLots === 0) return t("result.retry.pending");
+  return pending > 0 ? t("result.retry.both") : t("result.retry.failed");
 }
 
 /** Pantalla de «terminado»: cabecera con estadísticas, lotes generados, rutas/avisos/pendientes y acciones. */
@@ -45,8 +46,8 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
   const failedLots = finished.results.filter((r) => r.status === "failed" && (r.docs?.length ?? 0) > 0).length;
   const hasResults = finished.results.length > 0;
   const hasSide = hasSideContent(finished, leftOut.length);
-  const place = (p: string) => run(() => api.openPath(p), "No se pudo abrir la ubicación.");
-  const reveal = (p: string) => run(() => api.revealPath(p), "No se pudo abrir la ubicación.");
+  const place = (p: string) => run(() => api.openPath(p), t("result.err.openLocation"));
+  const reveal = (p: string) => run(() => api.revealPath(p), t("result.err.openLocation"));
 
   return (
     <TooltipProvider>
@@ -57,7 +58,7 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
           <div data-slot="result-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 overflow-y-auto p-6 max-[900px]:grid-cols-1 max-[900px]:p-4">
             {hasResults && (
               <div className="flex min-w-0 flex-col gap-2">
-                <h3 className="text-sm font-semibold">Lotes generados</h3>
+                <h3 className="text-sm font-semibold">{t("result.generated")}</h3>
                 <ResultLots results={finished.results} onReveal={reveal} onOpen={(p) => void run(() => api.openDocument(p), t("ctx.err.openOutput"))} />
               </div>
             )}
@@ -69,7 +70,7 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
                   leftOut={leftOut}
                   originalsMode={originalsMode}
                   onOpen={place}
-                  onCopyError={() => setActionError("No se pudo copiar la ruta.")}
+                  onCopyError={() => setActionError(t("result.err.copyPath"))}
                 />
               </div>
             )}
@@ -80,11 +81,11 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
           actionError={actionError}
           hasResults={hasResults}
           canRetry={(leftOut.length > 0 || failedLots > 0) && onRetryPending != null}
-          retryLabel={retryLabel(leftOut.length, failedLots)}
+          retryLabel={retryLabel(t, leftOut.length, failedLots)}
           onNew={onNew}
           onRetry={onRetryPending}
-          onReport={() => run(() => exportReport(finished, leftOut), "No se pudo guardar el reporte.")}
-          onOpenFolder={() => run(() => api.openPath(dest), "No se pudo abrir la carpeta.")}
+          onReport={() => run(() => exportReport(finished, leftOut), t("result.err.saveReport"))}
+          onOpenFolder={() => run(() => api.openPath(dest), t("result.err.openFolder"))}
         />
       </section>
     </TooltipProvider>

@@ -5,15 +5,17 @@ import { useState } from "react";
 import { api } from "./api";
 import { describeError } from "./errors";
 import { formatBytes, formatPages } from "./format";
-import type { HistoryEntry, HistoryLot } from "./history";
-import { OUTCOME_LABEL, durationLabel, entryLine, lotStatusLabel, profileLabel, whenLabel } from "./historySummary";
+import { lotProblem, noteLabel, type HistoryEntry, type HistoryLot } from "./history";
+import { durationLabel, entryLine, lotStatusLabel, outcomeLabel, profileLabel, whenLabel } from "./historySummary";
 import { leftOutReason } from "./labels";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 const baseName = (p: string): string => p.split(/[/\\]/).pop() ?? p;
-const ORIGINALS = { copy: "copiados", move: "movidos" } as const;
+const ORIGINALS = { copy: "history.detail.originalsCopy", move: "history.detail.originalsMove" } as const;
+
+type WhatKey = "history.detail.whatFolder" | "history.detail.whatLocation";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -26,8 +28,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 function LotRow({ lot, onReveal }: { lot: HistoryLot; onReveal: (path: string) => void }) {
   const { t, fmt } = useLocale();
-  const name = lot.file ? baseName(lot.file) : `Lote ${lotLabel(lot.n, lot.part)}`;
-  const problem = lot.error ?? lot.warning;
+  const name = lot.file ? baseName(lot.file) : t("history.lotName", { label: lotLabel(lot.n, lot.part) });
+  const problem = lotProblem(lot);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
       <div className="min-w-0 flex-1">
@@ -47,9 +49,9 @@ function LotRow({ lot, onReveal }: { lot: HistoryLot; onReveal: (path: string) =
         {problem && <div className="text-xs break-words text-muted-foreground">{problem}</div>}
       </div>
       {lot.file && (
-        <Button type="button" variant="outline" size="lg" aria-label={`Abrir ubicación de ${name}`} onClick={() => onReveal(lot.file!)}>
+        <Button type="button" variant="outline" size="lg" aria-label={t("history.detail.openLocationOf", { name })} onClick={() => onReveal(lot.file!)}>
           <FolderOpen aria-hidden />
-          Abrir ubicación
+          {t("history.detail.openLocation")}
         </Button>
       )}
     </li>
@@ -57,16 +59,17 @@ function LotRow({ lot, onReveal }: { lot: HistoryLot; onReveal: (path: string) =
 }
 
 function Facts({ entry }: { entry: HistoryEntry }) {
+  const { t } = useLocale();
   return (
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-6 gap-y-3 rounded-xl border bg-card p-4">
-      <Fact label="Resultado">{OUTCOME_LABEL[entry.outcome]}</Fact>
-      <Fact label="Perfil">{profileLabel(entry)}</Fact>
-      <Fact label="Duración">{durationLabel(entry.durationMs)}</Fact>
-      <Fact label="Resumen">{entryLine(entry)}</Fact>
-      <Fact label="Destino">{entry.destination}</Fact>
+      <Fact label={t("history.result")}>{outcomeLabel(entry.outcome)}</Fact>
+      <Fact label={t("history.detail.profile")}>{profileLabel(entry)}</Fact>
+      <Fact label={t("history.detail.duration")}>{durationLabel(entry.durationMs)}</Fact>
+      <Fact label={t("history.detail.summary")}>{entryLine(entry)}</Fact>
+      <Fact label={t("history.detail.destination")}>{entry.destination}</Fact>
       {entry.originals && (
-        <Fact label="Originales">
-          {ORIGINALS[entry.originals.mode as "copy" | "move"]} a {entry.originals.dir}
+        <Fact label={t("history.detail.originals")}>
+          {t(ORIGINALS[entry.originals.mode as "copy" | "move"], { dir: entry.originals.dir })}
         </Fact>
       )}
     </dl>
@@ -74,40 +77,42 @@ function Facts({ entry }: { entry: HistoryEntry }) {
 }
 
 /** Acciones sobre una ejecución: abrir su carpeta, ver su reporte o borrarla del registro. */
-function DetailActions({ entry, onOpen, onDelete }: { entry: HistoryEntry; onOpen: (task: () => Promise<unknown>, what: string) => void; onDelete: () => void }) {
+function DetailActions({ entry, onOpen, onDelete }: { entry: HistoryEntry; onOpen: (task: () => Promise<unknown>, what: WhatKey) => void; onDelete: () => void }) {
+  const { t } = useLocale();
   const report = entry.reports.find((r) => r.kind === "report");
   return (
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" size="lg" onClick={() => onOpen(() => api.openPath(entry.destination), "la carpeta")}>
+      <Button type="button" variant="outline" size="lg" onClick={() => onOpen(() => api.openPath(entry.destination), "history.detail.whatFolder")}>
         <FolderOpen aria-hidden />
-        Abrir carpeta de destino
+        {t("history.detail.openDestination")}
       </Button>
       {report && (
-        <Button type="button" variant="outline" size="lg" onClick={() => onOpen(() => api.revealPath(report.path), "la ubicación")}>
+        <Button type="button" variant="outline" size="lg" onClick={() => onOpen(() => api.revealPath(report.path), "history.detail.whatLocation")}>
           <FileText aria-hidden />
-          Ver reporte
+          {t("history.detail.viewReport")}
         </Button>
       )}
       <Button type="button" variant="outline" size="lg" className="text-destructive" onClick={onDelete}>
         <Trash2 aria-hidden />
-        Borrar esta ejecución
+        {t("history.detail.deleteRun")}
       </Button>
     </div>
   );
 }
 
 function Lists({ entry, onReveal }: { entry: HistoryEntry; onReveal: (path: string) => void }) {
+  const { t } = useLocale();
   return (
     <>
       {entry.lots.length > 0 && (
-        <ul aria-label="Lotes" className="divide-y overflow-hidden rounded-xl border bg-card">
+        <ul aria-label={t("history.detail.lots")} className="divide-y overflow-hidden rounded-xl border bg-card">
           {entry.lots.map((l) => (
             <LotRow key={l.n} lot={l} onReveal={onReveal} />
           ))}
         </ul>
       )}
       {entry.pending.length > 0 && (
-        <ul aria-label="Pendientes" className="divide-y overflow-hidden rounded-xl border bg-card">
+        <ul aria-label={t("history.detail.pending")} className="divide-y overflow-hidden rounded-xl border bg-card">
           {entry.pending.map((p, i) => (
             <li key={`${p.name}-${i}`} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-sm">
               <span className="min-w-0 truncate" title={p.name}>
@@ -124,19 +129,20 @@ function Lists({ entry, onReveal }: { entry: HistoryEntry; onReveal: (path: stri
 
 /** Detalle de una ejecución: resultado, lotes con su archivo, pendientes y accesos a la carpeta y al reporte. */
 export function HistoryDetail({ entry, onRemove }: { entry: HistoryEntry; onRemove: (id: string) => void }) {
+  const { t } = useLocale();
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const open = async (task: () => Promise<unknown>, what: string) => {
+  const open = async (task: () => Promise<unknown>, what: WhatKey) => {
     setError(null);
     try {
       await task();
     } catch (e) {
-      setError(`No se pudo abrir ${what}: ${describeError(e)}`);
+      setError(t("history.detail.openFailed", { what: t(what), error: describeError(e) }));
     }
   };
   return (
     <ScrollArea className="min-h-0">
-      <section aria-label="Detalle de la ejecución" className="flex flex-col gap-5 p-6 max-[900px]:p-4">
+      <section aria-label={t("history.detail.section")} className="flex flex-col gap-5 p-6 max-[900px]:p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h2 className="min-w-0 text-lg font-semibold tabular-nums">{whenLabel(entry.startedAt)}</h2>
           <DetailActions entry={entry} onOpen={open} onDelete={() => setDeleting(true)} />
@@ -148,17 +154,17 @@ export function HistoryDetail({ entry, onRemove }: { entry: HistoryEntry; onRemo
             </p>
           )}
         </div>
-        {entry.note && <p className="rounded-lg border bg-muted px-4 py-2 text-sm break-words">{entry.note}</p>}
+        {entry.note && <p className="rounded-lg border bg-muted px-4 py-2 text-sm break-words">{noteLabel(entry.note)}</p>}
         <Facts entry={entry} />
-        <Lists entry={entry} onReveal={(p) => open(() => api.revealPath(p), "la ubicación")} />
+        <Lists entry={entry} onReveal={(p) => open(() => api.revealPath(p), "history.detail.whatLocation")} />
       </section>
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title="¿Borrar esta ejecución del historial?"
-        description="Solo se elimina el registro. Los lotes, los reportes y tus originales no se tocan."
-        keep="Conservar"
-        confirm="Borrar"
+        title={t("history.detail.deleteTitle")}
+        description={t("history.detail.deleteDesc")}
+        keep={t("history.detail.keep")}
+        confirm={t("history.detail.delete")}
         onConfirm={() => onRemove(entry.id)}
       />
     </ScrollArea>

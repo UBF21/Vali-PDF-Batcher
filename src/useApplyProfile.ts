@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import i18next from "i18next";
 import { toast } from "sonner";
 import type { Phase } from "./hooks";
 import { applyRules, rulesOf, sameRules } from "./profiles";
@@ -44,7 +45,7 @@ export function useApplyProfile({ settings, update, profiles, batch, goToBatch }
       const profile = all.find((p) => p.id === id);
       if (!profile) return;
       if (batch.phase === "running") {
-        toast.error("Espera a que termine la unión en curso para aplicar un perfil.");
+        toast.error(i18next.t("profiles.waitRunToast"));
         return;
       }
       const changes = !sameRules(rulesOf(settings), profile.rules);

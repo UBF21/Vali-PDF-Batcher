@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { Copy, FileText, FolderSearch, Info, KeyRound, Layers, RotateCw, ShieldCheck, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "./api";
 import { describeError } from "./errors";
-import { formatBytes, formatDate, formatPages, formatPageSize } from "./format";
+import { formatPageSize } from "./format";
+import { useLocale } from "./i18n/useLocale";
+import { renderMsg } from "./recut";
 import type { DocInfo, DocumentDetails } from "./types";
 
 /** Dónde queda un documento en el plan de lotes (pestaña «Lote»). */
@@ -27,15 +30,15 @@ type Loaded = { kind: "loading" } | { kind: "ready"; details: DocumentDetails } 
 
 const orDash = (v: string | number | null | undefined) => (v == null || v === "" ? "—" : String(v));
 
-function encryptionText(d: DocumentDetails): string {
-  if (!d.encrypted) return "No";
-  const parts = ["Sí"];
+function encryptionText(d: DocumentDetails, t: TFunction): string {
+  if (!d.encrypted) return t("viewer.info.no");
+  const parts = [t("viewer.info.yes")];
   if (d.encryption) parts.push(d.encryption);
-  if (d.locked) parts.push("requiere contraseña");
+  if (d.locked) parts.push(t("viewer.info.needsPasswordShort"));
   return parts.join(" · ");
 }
 
-const orientation = (w: number | null, h: number | null) => (w == null || h == null ? "—" : w > h ? "Horizontal" : "Vertical");
+const orientation = (w: number | null, h: number | null, t: TFunction) => (w == null || h == null ? "—" : w > h ? t("viewer.info.landscape") : t("viewer.info.portrait"));
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex items-baseline justify-between gap-4">
@@ -69,17 +72,18 @@ function MiddlePath({ path }: { path: string }) {
 }
 
 function PathRow({ path, onReveal }: { path: string; onReveal: () => void }) {
+  const { t } = useLocale();
   return (
     <div className="flex flex-col gap-1">
-      <dt className="text-xs text-muted-foreground">Ubicación</dt>
+      <dt className="text-xs text-muted-foreground">{t("viewer.info.location")}</dt>
       <dd className="flex items-center gap-1 text-sm">
         <div className="min-w-0 flex-1">
           <MiddlePath path={path} />
         </div>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Copiar ruta" title="Copiar ruta" onClick={() => void navigator.clipboard?.writeText(path)}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.info.copyPath")} title={t("viewer.info.copyPath")} onClick={() => void navigator.clipboard?.writeText(path)}>
           <Copy aria-hidden />
         </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Abrir ubicación" title="Abrir ubicación" onClick={onReveal}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.reveal")} title={t("viewer.reveal")} onClick={onReveal}>
           <FolderSearch aria-hidden />
         </Button>
       </dd>
@@ -88,9 +92,10 @@ function PathRow({ path, onReveal }: { path: string; onReveal: () => void }) {
 }
 
 function DetailsSkeleton() {
+  const { t } = useLocale();
   return (
-    <div role="status" aria-label="Leyendo detalles…" className="flex flex-col gap-3">
-      <span className="sr-only">Leyendo detalles…</span>
+    <div role="status" aria-label={t("viewer.info.loading")} className="flex flex-col gap-3">
+      <span className="sr-only">{t("viewer.info.loading")}</span>
       {[0, 1, 2].map((i) => (
         <Skeleton key={i} className="h-24 w-full rounded-lg motion-reduce:animate-none" />
       ))}
@@ -99,29 +104,30 @@ function DetailsSkeleton() {
 }
 
 function GeneralTab({ doc, d, onReveal }: { doc: DocInfo; d: DocumentDetails; onReveal: () => void }) {
+  const { t, locale, fmt } = useLocale();
   const meta = [
-    ["Título", d.title],
-    ["Autor", d.author],
-    ["Productor", d.producer],
-    ["Creador", d.creator],
+    [t("viewer.info.metaTitle"), d.title],
+    [t("viewer.info.metaAuthor"), d.author],
+    [t("viewer.info.metaProducer"), d.producer],
+    [t("viewer.info.metaCreator"), d.creator],
   ].filter(([, v]) => v);
   return (
     <div className="flex flex-col gap-3">
-      <Group icon={FileText} title="Documento">
-        <Row label="Páginas">{d.pages == null ? "—" : formatPages(d.pages)}</Row>
-        <Row label="Tamaño de página">{formatPageSize(d.pageWidthPt, d.pageHeightPt, d.pageFormat)}</Row>
-        <Row label="Orientación">{orientation(d.pageWidthPt, d.pageHeightPt)}</Row>
-        <Row label="Versión de PDF">{orDash(d.pdfVersion)}</Row>
+      <Group icon={FileText} title={t("viewer.info.groupDocument")}>
+        <Row label={t("viewer.info.pages")}>{d.pages == null ? "—" : t("units.pages", { count: d.pages, num: fmt.int(d.pages) })}</Row>
+        <Row label={t("viewer.info.pageSize")}>{formatPageSize(d.pageWidthPt, d.pageHeightPt, d.pageFormat)}</Row>
+        <Row label={t("viewer.info.orientation")}>{orientation(d.pageWidthPt, d.pageHeightPt, t)}</Row>
+        <Row label={t("viewer.info.pdfVersion")}>{orDash(d.pdfVersion)}</Row>
       </Group>
-      <Group icon={Layers} title="Archivo">
-        <Row label="Peso">{formatBytes(d.size)}</Row>
-        <Row label="Bytes">{`${bytesText(d.size)} bytes`}</Row>
-        <Row label="Modificado">{formatDate(d.modified)}</Row>
-        {!!doc.created && <Row label="Creado">{formatDate(doc.created)}</Row>}
+      <Group icon={Layers} title={t("viewer.info.groupFile")}>
+        <Row label={t("viewer.info.weight")}>{fmt.bytes(d.size)}</Row>
+        <Row label={t("viewer.info.bytes")}>{t("viewer.info.bytesValue", { value: bytesText(d.size, locale) })}</Row>
+        <Row label={t("viewer.info.modified")}>{fmt.date(d.modified)}</Row>
+        {!!doc.created && <Row label={t("viewer.info.created")}>{fmt.date(doc.created)}</Row>}
         <PathRow path={doc.path} onReveal={onReveal} />
       </Group>
       {meta.length > 0 && (
-        <Group icon={Tags} title="Metadatos del PDF">
+        <Group icon={Tags} title={t("viewer.info.groupMeta")}>
           {meta.map(([k, v]) => (
             <Row key={k} label={k as string}>
               {v}
@@ -134,31 +140,33 @@ function GeneralTab({ doc, d, onReveal }: { doc: DocInfo; d: DocumentDetails; on
 }
 
 function SecurityTab({ doc, d }: { doc: DocInfo; d: DocumentDetails }) {
+  const { t } = useLocale();
   return (
-    <Group icon={ShieldCheck} title="Seguridad">
-      <Row label="Cifrado">{encryptionText(d)}</Row>
-      <Row label="Contraseña para abrir">{d.locked ? "Requerida" : d.encrypted ? "Ya indicada" : "No hace falta"}</Row>
-      <Row label="Permisos">{doc.readOnly ? "Con restricciones (se une igualmente)" : "Sin restricciones"}</Row>
+    <Group icon={ShieldCheck} title={t("viewer.info.groupSecurity")}>
+      <Row label={t("viewer.info.encryption")}>{encryptionText(d, t)}</Row>
+      <Row label={t("viewer.info.openPassword")}>{d.locked ? t("viewer.info.passRequired") : d.encrypted ? t("viewer.info.passGiven") : t("viewer.info.passNotNeeded")}</Row>
+      <Row label={t("viewer.info.permissions")}>{doc.readOnly ? t("viewer.info.restricted") : t("viewer.info.unrestricted")}</Row>
     </Group>
   );
 }
 
 function LotTab({ placement }: { placement: Placement | null | undefined }) {
+  const { t } = useLocale();
   if (!placement)
     return (
-      <Group icon={Layers} title="En el plan">
-        <p className="text-sm text-muted-foreground">Este documento no está en ningún lote: no se unirá.</p>
+      <Group icon={Layers} title={t("viewer.info.groupPlan")}>
+        <p className="text-sm text-muted-foreground">{t("viewer.info.notInLot")}</p>
       </Group>
     );
   return (
-    <Group icon={Layers} title="En el plan">
-      <Row label="Lote">{`Lote ${placement.lot}`}</Row>
-      <Row label="Orden en el lote">{`${placement.order} de ${placement.inLot}`}</Row>
-      <Row label="Páginas en el lote">{`${placement.startPage}–${placement.endPage}`}</Row>
+    <Group icon={Layers} title={t("viewer.info.groupPlan")}>
+      <Row label={t("viewer.info.lot")}>{t("viewer.info.lotName", { lot: placement.lot })}</Row>
+      <Row label={t("viewer.info.orderInLot")}>{t("viewer.info.orderValue", { order: placement.order, total: placement.inLot })}</Row>
+      <Row label={t("viewer.info.pagesInLot")}>{`${placement.startPage}–${placement.endPage}`}</Row>
       {(placement.opensLot || placement.closesLot) && (
         <div className="flex flex-wrap gap-1.5 pt-1">
-          {placement.opensLot && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-[var(--brand-text)]">Abre el lote {placement.lot}</span>}
-          {placement.closesLot && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-[var(--brand-text)]">Cierra el lote {placement.lot}</span>}
+          {placement.opensLot && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-[var(--brand-text)]">{t("viewer.info.opens", { lot: placement.lot })}</span>}
+          {placement.closesLot && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-[var(--brand-text)]">{t("viewer.info.closes", { lot: placement.lot })}</span>}
         </div>
       )}
     </Group>
@@ -167,6 +175,7 @@ function LotTab({ placement }: { placement: Placement | null | undefined }) {
 
 /** Metadatos del documento (spec §5.15) en pestañas General · Seguridad · Lote, con esqueleto, error y reintento. */
 export function DetailsPanel({ doc, password, placement, onReveal }: { doc: DocInfo; password?: string; placement?: Placement | null; onReveal: () => void }) {
+  const { t } = useLocale();
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -182,17 +191,17 @@ export function DetailsPanel({ doc, password, placement, onReveal }: { doc: DocI
   }, [doc.path, password, attempt]);
 
   return (
-    <section aria-label={`Detalles de ${doc.name}`} className="flex min-w-0 flex-col gap-3">
+    <section aria-label={t("viewer.info.section", { name: doc.name })} className="flex min-w-0 flex-col gap-3">
       {loaded.kind === "loading" && <DetailsSkeleton />}
       {loaded.kind === "error" && (
         <div role="alert" className="flex flex-col items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
           <p className="flex items-start gap-2">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-            No se pudieron leer los detalles: {loaded.message}
+            {t("viewer.info.loadError", { message: loaded.message })}
           </p>
           <Button type="button" variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
             <RotateCw aria-hidden />
-            Reintentar
+            {t("viewer.info.retry")}
           </Button>
         </div>
       )}
@@ -201,17 +210,17 @@ export function DetailsPanel({ doc, password, placement, onReveal }: { doc: DocI
           {loaded.details.problem && (
             <p role="status" className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {loaded.details.problem}
+              {loaded.details.problemMsg ? renderMsg(loaded.details.problemMsg) : loaded.details.problem}
             </p>
           )}
           <Tabs defaultValue="general" className="min-w-0 gap-3">
             <TabsList className="w-full">
-              <TabsTrigger value="general">General</TabsTrigger>
+              <TabsTrigger value="general">{t("viewer.info.tabGeneral")}</TabsTrigger>
               <TabsTrigger value="seguridad">
                 <KeyRound aria-hidden />
-                Seguridad
+                {t("viewer.info.tabSecurity")}
               </TabsTrigger>
-              <TabsTrigger value="lote">Lote</TabsTrigger>
+              <TabsTrigger value="lote">{t("viewer.info.tabLot")}</TabsTrigger>
             </TabsList>
             <TabsContent value="general" forceMount className="data-[state=inactive]:hidden">
               <GeneralTab doc={doc} d={loaded.details} onReveal={onReveal} />
@@ -229,5 +238,5 @@ export function DetailsPanel({ doc, password, placement, onReveal }: { doc: DocI
   );
 }
 
-/** Miles con punto, sin depender de la configuración regional (en «es» 1536 no se agrupa). */
-const bytesText = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+/** Miles con punto (es) o coma (en), sin depender de la configuración regional (en «es» 1536 no se agrupa). */
+const bytesText = (n: number, locale: string) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, locale === "es" ? "." : ",");

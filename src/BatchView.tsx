@@ -10,7 +10,8 @@ import { DropZone } from "./DropZone";
 import { DestinationBar } from "./DestinationBar";
 import { StatsStrip } from "./StatsStrip";
 import { LotList } from "./LotList";
-import { useTranslation } from "react-i18next";
+import { useLocale } from "./i18n/useLocale";
+import type { TFunction } from "i18next";
 import type { DupePanel } from "./duplicates/useDupePanel";
 import { DuplicatesDialog } from "./duplicates/DuplicatesDialog";
 import { RowContextMenu } from "./contextMenu/RowContextMenu";
@@ -89,14 +90,14 @@ function useCompact(): boolean {
 }
 
 /** Motivo textual por el que Unir está desactivado, o null si puede iniciar. */
-function blockedReason(batch: Batch, settings: Settings, templateError: string | null): string | null {
+function blockedReason(batch: Batch, settings: Settings, templateError: string | null, t: TFunction): string | null {
   const lots = batch.plan?.lots.length ?? 0;
-  if (batch.previewing) return "Analizando…";
-  if (batch.analysisFailed) return "No se pudieron analizar los archivos";
-  if (!batch.ready) return "Calculando lotes…";
-  if (lots === 0) return "No hay documentos para unir";
-  if (!settings.destination) return "Elige una carpeta en «Guardar en»";
-  if (templateError) return `Nombre del lote: ${templateError}`;
+  if (batch.previewing) return t("batch.blocked.analyzing");
+  if (batch.analysisFailed) return t("batch.blocked.failed");
+  if (!batch.ready) return t("batch.blocked.calculating");
+  if (lots === 0) return t("batch.blocked.none");
+  if (!settings.destination) return t("batch.blocked.destination");
+  if (templateError) return t("batch.blocked.template", { error: describeError(templateError) });
   return null;
 }
 
@@ -113,7 +114,7 @@ interface BatchViewProps {
 }
 
 export function BatchView({ batch, settings, onSettings, menuButton, profiles, dupes }: BatchViewProps) {
-  const { t } = useTranslation();
+  const { t, fmt } = useLocale();
   const { phase, plan, docs } = batch;
   const [runKey, setRunKey] = useState(0);
   const over = useDropTarget(batch.addPaths);
@@ -124,7 +125,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
     canStart({ phase, previewing: batch.previewing, planPending: !batch.ready, lotsCount: lots }) &&
     !!settings.destination &&
     !templateError;
-  const reason = blockedReason(batch, settings, templateError);
+  const reason = blockedReason(batch, settings, templateError, t);
   const analyzing = phase === "idle" && docs.length === 0 && batch.paths.length > 0 && !batch.error;
 
   // Documentos que irán a algún lote y tienen restricciones de permisos.
@@ -141,9 +142,9 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
     setPlanNote(null);
     try {
       const path = await exportPlan(docs, plan);
-      if (path) setPlanNote(`Plan guardado en ${path}`);
+      if (path) setPlanNote(t("batch.planSaved", { path }));
     } catch (e) {
-      setListError(`No se pudo guardar el plan: ${describeError(e)}`);
+      setListError(t("batch.planFailed", { error: describeError(e) }));
     }
   };
   const hasLockedPending = docs.some((d) => d.status === "needsPassword" || d.status === "wrongPassword");
@@ -185,7 +186,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
     try {
       await api.revealPath(path);
     } catch (e) {
-      setListError(`No se pudo abrir la ubicación: ${describeError(e)}`);
+      setListError(t("batch.revealFailed", { error: describeError(e) }));
     }
   };
 
@@ -284,10 +285,10 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
           {batch.analysisFailed && (
             <>
               <Button type="button" variant="outline" onClick={batch.retry}>
-                Reintentar
+                {t("batch.retry")}
               </Button>
               <Button type="button" variant="outline" onClick={batch.clear}>
-                Quitar todo
+                {t("batch.clearAll")}
               </Button>
             </>
           )}
@@ -311,7 +312,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
     <TooltipProvider delayDuration={300}>
       <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
         <div className="px-6 pt-6 pb-4 max-[900px]:px-4 max-[900px]:pt-4 short:pt-3 short:pb-2">
-          <PageHeader title="Nuevo lote" subtitle="Une tus PDFs en lotes con límite de páginas o de peso" leading={menuButton}>
+          <PageHeader title={t("batch.title")} subtitle={t("batch.subtitle")} leading={menuButton}>
             <Steps phase={phase} hasRows={docs.length > 0} />
           </PageHeader>
         </div>
@@ -333,7 +334,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                 {phase === "idle" && batch.analyzeProgress && batch.analyzeProgress.total > 0 ? (
                   <div className="flex flex-col gap-2">
                     <p id="analyze-line" role="status" className="text-sm text-muted-foreground tabular-nums">
-                      Analizando {batch.analyzeProgress.done} de {batch.analyzeProgress.total}…
+                      {t("batch.analyzingOf", { done: batch.analyzeProgress.done, total: batch.analyzeProgress.total })}
                     </p>
                     <div
                       className="h-2 overflow-hidden rounded-full bg-muted"
@@ -352,7 +353,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                 ) : (
                   analyzing && (
                     <p role="status" className="text-sm text-muted-foreground">
-                      Analizando…
+                      {t("batch.blocked.analyzing")}
                     </p>
                   )
                 )}
@@ -362,23 +363,19 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                       {readOnlyCount > 0 && (
                         <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                          {readOnlyCount === 1
-                            ? "1 documento con restricciones de permisos se unirá igualmente"
-                            : `${readOnlyCount} documentos con restricciones de permisos se unirán igualmente`}
+                          {t("batch.readOnly", { count: readOnlyCount })}
                         </p>
                       )}
                       {cloudCount > 0 && (
                         <p role="status" data-testid="cloud-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                          {cloudCount === 1
-                            ? "1 documento está solo en la nube (OneDrive) y no se unirá: descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
-                            : `${cloudCount} documentos están solo en la nube (OneDrive) y no se unirán: descárgalos con «Mantener siempre en este dispositivo» y vuelve a añadirlos.`}
+                          {t("batch.cloud", { count: cloudCount })}
                         </p>
                       )}
                       {batch.hasEncryptedSource && (
                         <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                          Los lotes se guardarán sin contraseña.
+                          {t("batch.noPassword")}
                         </p>
                       )}
                       {dupCount > 0 && (
@@ -402,12 +399,12 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                     <div className="flex flex-wrap items-center gap-3 text-sm">
                       <label className="flex items-center gap-2">
                         <Checkbox
-                          aria-label="Seleccionar todo"
+                          aria-label={t("batch.selectAll")}
                           checked={allSelected}
                           onCheckedChange={() => setPicked(allSelected ? new Set() : new Set(docs.map((d) => d.path)))}
                         />
                         <span className="text-muted-foreground tabular-nums" aria-live="polite">
-                          {selected.size > 0 ? selectedLabel(selected.size) : "Seleccionar todo"}
+                          {selected.size > 0 ? selectedLabel(selected.size) : t("batch.selectAll")}
                         </span>
                       </label>
                       <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -421,16 +418,16 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                               setPicked(new Set());
                             }}
                           >
-                            Quitar seleccionados
+                            {t("batch.removeSelected")}
                           </Button>
                         )}
                         <Button type="button" variant="outline" onClick={() => void savePlan()}>
                           <FileDown aria-hidden />
-                          Exportar plan
+                          {t("batch.exportPlan")}
                         </Button>
                         {!batch.analysisFailed && (
                           <Button type="button" variant="outline" onClick={batch.clear}>
-                            Quitar todo
+                            {t("batch.clearAll")}
                           </Button>
                         )}
                       </div>
@@ -514,8 +511,8 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
         <Sheet open={compact && sheetOpen && !busy} onOpenChange={setSheetOpen}>
           <SheetContent side="right" className="w-[min(400px,100vw)] gap-0 p-0 sm:max-w-[400px]">
             <SheetHeader className="sr-only">
-              <SheetTitle>Reglas de unión</SheetTitle>
-              <SheetDescription>Límites, orden, salida y extras de los lotes.</SheetDescription>
+              <SheetTitle>{t("batch.rulesTitle")}</SheetTitle>
+              <SheetDescription>{t("batch.rulesDesc")}</SheetDescription>
             </SheetHeader>
             <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} />
           </SheetContent>
@@ -523,7 +520,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
         {phase === "idle" && plan && (
           <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-card px-6 py-3 max-[900px]:px-4 short:py-2">
             <span className="text-sm text-muted-foreground tabular-nums">
-              {lotsLabel(plan.stats.lots)} · {plan.stats.pages} págs
+              {lotsLabel(plan.stats.lots)} · {t("units.pages", { count: plan.stats.pages, num: fmt.int(plan.stats.pages) })}
               {plan.pending.length > 0 && ` · ${pendingLabel(plan.pending.length)}`}
             </span>
             <div className="flex items-center gap-3">
@@ -536,7 +533,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                 const f = await pickPdfs();
                 if (f.length > 0) batch.addPaths(f);
               }}>
-                Añadir PDFs
+                {t("batch.addPdfs")}
               </Button>
               <Button type="button" size="lg" disabled={!can} onClick={start}>
                 {startLabel(plan.stats.lots)}

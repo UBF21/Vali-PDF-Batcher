@@ -1,5 +1,7 @@
 import { api, pickSavePath } from "./api";
+import i18next from "i18next";
 import { toCsv } from "./format";
+import { currentLocale } from "./i18n";
 import { leftOutReason } from "./labels";
 import type { DocInfo, Plan } from "./types";
 
@@ -18,15 +20,15 @@ export function buildPlanRows(docs: DocInfo[], plan: Plan): string[][] {
       const d = docs[i];
       if (!d) return;
       const pages = d.pages ?? 0;
-      const notes = [lot.exceeds ? "excede el límite" : null, d.readOnly ? "solo lectura (se une igualmente)" : null].filter((x): x is string => !!x);
-      rows.push([String(lot.n), String(k + 1), d.name, d.path, String(pages), String(page), String(Math.max(page, page + pages - 1)), String(d.size), "Listo para unir", notes.join(" · ")]);
+      const notes = [lot.exceeds ? i18next.t("data.planNote.exceeds") : null, d.readOnly ? i18next.t("data.planNote.readOnly") : null].filter((x): x is string => !!x);
+      rows.push([String(lot.n), String(k + 1), d.name, d.path, String(pages), String(page), String(Math.max(page, page + pages - 1)), String(d.size), i18next.t("data.planStatus.ready"), notes.join(" · ")]);
       page += pages;
     });
   }
   for (const i of plan.pending) {
     const d = docs[i];
     if (!d) continue;
-    rows.push(["", "", d.name, d.path, d.pages == null ? "" : String(d.pages), "", "", String(d.size), "Pendiente", `${leftOutReason(d.status)}: no se unirá`]);
+    rows.push(["", "", d.name, d.path, d.pages == null ? "" : String(d.pages), "", "", String(d.size), i18next.t("data.planStatus.pending"), i18next.t("data.planNote.notJoined", { reason: leftOutReason(d.status) })]);
   }
   return rows;
 }
@@ -41,6 +43,6 @@ export const planFileName = (d: Date): string =>
 export async function exportPlan(docs: DocInfo[], plan: Plan): Promise<string | null> {
   const path = await pickSavePath(planFileName(new Date()));
   if (!path) return null;
-  await api.exportText(path, toCsv(buildPlanRows(docs, plan)));
+  await api.exportText(path, toCsv(buildPlanRows(docs, plan), currentLocale()));
   return path;
 }

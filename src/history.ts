@@ -1,7 +1,8 @@
+import i18next from "i18next";
 import { bannerState } from "./report";
-import { errorText, warningText } from "./recut";
+import { errorText, renderMsg, warningText } from "./recut";
 import { rulesOf, sanitizeRules, type ProfileRules } from "./profiles";
-import { ORIGINALS_MODES, type DocStatus, type Finished, type LeftOut, type LotStatus, type OriginalsMode, type ReportKind, type Settings } from "./types";
+import { ORIGINALS_MODES, type DocStatus, type EngineMsg, type Finished, type LeftOut, type LotStatus, type OriginalsMode, type ReportKind, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
 
 export const HISTORY_SCHEMA = 1;
@@ -33,8 +34,12 @@ export interface HistoryLot {
   pages: number;
   bytes: number;
   status: LotStatus;
+  /** Texto en el idioma de la ejecución (para entradas antiguas y como respaldo). */
   error: string | null;
   warning: string | null;
+  /** Mensajes con código del motor: se vuelven a traducir al idioma actual al mostrarlos (spec i18n §5.1). */
+  errorMsg?: EngineMsg | null;
+  warningMsgs?: EngineMsg[];
   /** Cuántos documentos de origen lleva (no se guardan sus nombres ni rutas). */
   docs: number;
 }
@@ -85,7 +90,7 @@ function totalsOf(f: Finished): HistoryEntry["totals"] {
 
 function noteOf(f: Finished, outcome: Outcome): string | null {
   if (f.error != null) return f.error;
-  return outcome === "failed" && f.results.length === 0 && !f.cancelled ? "No se creó ningún lote." : null;
+  return outcome === "failed" && f.results.length === 0 && !f.cancelled ? i18next.t("history.noLots") : null;
 }
 
 /** Entrada del historial para una unión terminada (también con avisos, fallo o cancelación). Sin contraseñas ni contenido. */
@@ -110,6 +115,8 @@ export function buildEntry(f: Finished, ctx: RunContext): HistoryEntry {
       status: r.status,
       error: errorText(r),
       warning: warningText(r),
+      ...(r.errorMsg ? { errorMsg: r.errorMsg } : {}),
+      ...(r.warningMsgs && r.warningMsgs.length > 0 ? { warningMsgs: r.warningMsgs } : {}),
       docs: r.docs?.length ?? 0,
     })),
     pending: ctx.leftOut.map((l) => ({ name: l.name, status: l.status })),
@@ -124,6 +131,7 @@ export const addEntry = (entries: HistoryEntry[], entry: HistoryEntry, limit: nu
 
 // --- Lectura tolerante -------------------------------------------------------------------------
 
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const nullableString = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const count = (v: unknown): number => Math.max(0, Math.floor(asNumber(v, 0)));
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | null => (list.includes(v as T) ? (v as T) : null);
@@ -131,6 +139,19 @@ const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | null => (l
 function sanitizeRecut(raw: unknown): HistoryRecut | null {
   if (!isRecord(raw)) return null;
   return { firstBytes: count(raw.firstBytes), limitBytes: count(raw.limitBytes), parts: Math.max(2, count(raw.parts)) };
+}
+
+function sanitizeMsg(raw: unknown): EngineMsg | null {
+  if (!isRecord(raw) || typeof raw.code !== "string" || raw.code === "") return null;
+  const params = isRecord(raw.params) ? Object.fromEntries(Object.entries(raw.params).filter((e): e is [string, string] => typeof e[1] === "string")) : undefined;
+  return params ? { code: raw.code, params } : { code: raw.code };
+}
+
+/** Los mensajes con código solo existen en entradas nuevas: si faltan, la entrada queda como siempre. */
+function msgFields(raw: Record<string, unknown>): Pick<HistoryLot, "errorMsg" | "warningMsgs"> {
+  const errorMsg = sanitizeMsg(raw.errorMsg);
+  const warningMsgs = list(raw.warningMsgs).flatMap((m) => sanitizeMsg(m) ?? []);
+  return { ...(errorMsg ? { errorMsg } : {}), ...(warningMsgs.length > 0 ? { warningMsgs } : {}) };
 }
 
 function sanitizeLot(raw: unknown): HistoryLot | null {
@@ -146,6 +167,7 @@ function sanitizeLot(raw: unknown): HistoryLot | null {
     status,
     error: nullableString(raw.error),
     warning: nullableString(raw.warning),
+    ...msgFields(raw),
     docs: count(raw.docs),
   };
 }
@@ -165,7 +187,6 @@ function sanitizeOriginals(raw: unknown): HistoryEntry["originals"] {
   return isRecord(raw) && mode && mode !== "keep" ? { mode, dir: asString(raw.dir, "") } : null;
 }
 
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 function sanitizeTotals(raw: unknown): HistoryEntry["totals"] {
   const t = isRecord(raw) ? raw : {};
@@ -256,4 +277,19 @@ export function filterEntries(entries: HistoryEntry[], filter: HistoryFilter): H
     const hay = [e.profile.name ?? "", e.destination, e.note ?? "", ...e.lots.map((l) => l.file ?? ""), ...e.pending.map((p) => p.name)];
     return fold(hay.join("\n")).includes(q);
   });
+}
+
+/** Motivo de un lote de una ejecución guardada, en el idioma ACTUAL si hay mensajes con código; si no, el texto guardado. */
+export function lotProblem(lot: HistoryLot): string | null {
+  const error = lot.errorMsg ? renderMsg(lot.errorMsg) : lot.error;
+  if (error) return error;
+  const warnings = (lot.warningMsgs ?? []).map(renderMsg).filter(Boolean).join(" · ");
+  return warnings || lot.warning || null;
+}
+
+/** Nota de una ejecución: la de «sin lotes» se escribe en el idioma actual aunque se guardara en otro. */
+export function noteLabel(note: string | null): string | null {
+  if (note == null) return null;
+  const known = ["es", "en"].map((lng) => i18next.t("history.noLots", { lng }));
+  return known.includes(note) ? i18next.t("history.noLots") : note;
 }

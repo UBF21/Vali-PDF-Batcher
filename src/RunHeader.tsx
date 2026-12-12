@@ -1,5 +1,6 @@
 import NumberFlow from "@number-flow/react";
 import { Merge, Pause } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
 import { cn } from "@/lib/utils";
 import { formatPages } from "./format";
 import { stageLine, type RunModel } from "./runModel";
@@ -14,6 +15,7 @@ interface Props {
 
 /** Cabecera de la unión: icono animado en círculo, título, línea del lote en curso (aria-live) y porcentaje grande. */
 export function RunHeader({ progress, model, paused, pct }: Props) {
+  const { t } = useLocale();
   const Icon = paused ? Pause : Merge;
   const cur = model.current;
   return (
@@ -29,15 +31,15 @@ export function RunHeader({ progress, model, paused, pct }: Props) {
           <Icon className={cn("size-6", !paused && "motion-safe:animate-float")} aria-hidden />
         </span>
         <div className="min-w-0">
-          <h2 className="text-xl font-semibold tracking-tight">Uniendo los lotes</h2>
+          <h2 className="text-xl font-semibold tracking-tight">{t("run.title")}</h2>
           <p id="run-lot-line" role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
             <span>{stageLine(progress, model)}</span>
-            {progress && cur && model.stage === "merge" && <span>{` · ${model.pagesInLot} de ${formatPages(cur.pages)}`}</span>}
-            {paused && <span>{" · En pausa"}</span>}
+            {progress && cur && model.stage === "merge" && <span>{` · ${t("run.pagesOf", { done: model.pagesInLot, total: formatPages(cur.pages) })}`}</span>}
+            {paused && <span>{` · ${t("run.paused")}`}</span>}
           </p>
         </div>
       </div>
-      <NumberFlow value={pct} suffix="%" className="text-5xl font-semibold tabular-nums" aria-label="Progreso total" />
+      <NumberFlow value={pct} suffix="%" className="text-5xl font-semibold tabular-nums" aria-label={t("run.progressAria")} />
     </header>
   );
 }

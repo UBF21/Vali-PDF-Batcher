@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { DEFAULT_PROFILE_ID, allProfiles, sanitizeRules, uniqueCopyName, validateName, type Profile, type ProfileRules, type ProfilesData } from "./profiles";
 import { newId } from "./versioned";
 
@@ -21,7 +22,7 @@ export function createProfile(d: ProfilesData, name: string, rules: ProfileRules
 }
 
 export function renameProfile(d: ProfilesData, id: string, name: string): OpResult {
-  if (!isUser(id)) return rejected(d, "«Predeterminado» no se puede renombrar.");
+  if (!isUser(id)) return rejected(d, i18next.t("profiles.err.defaultFixed", { name: i18next.t("profiles.default") }));
   const error = validateName(name, d.profiles, id);
   if (error) return rejected(d, error);
   return ok(mapProfile(d, id, (p) => ({ ...p, name: name.trim(), updatedAt: Date.now() })));

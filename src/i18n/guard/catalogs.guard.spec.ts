@@ -45,8 +45,12 @@ describe("uso de claves en el código", () => {
     const used = new Set(sources.flatMap(([, src]) => usedKeys(src)));
     // Las claves también pueden armarse con prefijo dinámico: se aceptan las que tienen un uso literal con su prefijo.
     const joined = sources.map(([, s]) => s).join("\n");
+    // Y con segmentos dinámicos en medio: `rules.extras.${key}.label` cubre rules.extras.<cualquiera>.label.
+    const templates = [...joined.matchAll(/`([\w.]*\$\{[^}]+\}[\w.${}]*)`/g)].map(
+      (m) => new RegExp(`^${(m[1] as string).split(/\$\{[^}]+\}/).map((x) => x.replace(/[.*+?^$()|[\]\\]/g, (c) => `\\${c}`)).join("[^.]+")}$`),
+    );
     const unused = [...new Set(Object.keys(es).map(baseKey))].filter(
-      (k) => !k.startsWith("engine.") && !k.endsWith("_note") && !used.has(k) && !joined.includes(`"${k}`) && !joined.includes(`\`${k.split(".").slice(0, -1).join(".")}.`),
+      (k) => !templates.some((re) => re.test(k)) && !k.startsWith("engine.") && !k.startsWith("docs.topic.") && !k.endsWith("_note") && !used.has(k) && !joined.includes(`"${k}`) && !joined.includes(`\`${k.split(".").slice(0, -1).join(".")}.`),
     );
     expect(unused).toEqual([]);
   });

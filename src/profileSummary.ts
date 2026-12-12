@@ -1,27 +1,29 @@
-import { CONFLICT_OPTIONS, LAYOUT_OPTIONS, ORDER_OPTIONS, ORIGINALS_OPTIONS } from "./labels";
+import i18next from "i18next";
+import { currentLocale } from "./i18n";
+import { decimalFor } from "./i18n/format";
 import type { ProfileRules } from "./profiles";
 
-const yesNo = (v: boolean): string => (v ? "Sí" : "No");
-const labelOf = <T extends string>(list: readonly (readonly [T, string])[], v: T): string => list.find(([k]) => k === v)?.[1] ?? v;
-const megabytes = (bytes: number): string => String(Math.round((bytes / 1048576) * 10) / 10).replace(".", ",");
+const yesNo = (v: boolean): string => i18next.t(v ? "profiles.summary.yes" : "profiles.summary.no");
+const megabytes = (bytes: number): string => String(Math.round((bytes / 1048576) * 10) / 10).replace(".", decimalFor(currentLocale()));
 
 /** Las reglas de un perfil como pares «etiqueta, valor» para mostrarlas, con los mismos nombres que el panel de reglas. */
 export function summarizeRules(r: ProfileRules): { label: string; value: string }[] {
-  const order = labelOf(ORDER_OPTIONS, r.order).replace(/ \(.*\)$/, "");
-  const recut = r.recutByWeight === false ? [{ label: "Re-cortar por peso real", value: "No" }] : [];
+  const t = i18next.t.bind(i18next);
+  const order = t(`profiles.summary.order_${r.order}`);
+  const recut = r.recutByWeight === false ? [{ label: t("profiles.summary.recut"), value: t("profiles.summary.no") }] : [];
   return [
-    { label: "Páginas por lote", value: r.maxPages == null ? "Sin límite" : String(r.maxPages) },
-    { label: "Peso por lote", value: r.maxBytes == null ? "Sin límite" : `${megabytes(r.maxBytes)} MB (holgura ${r.slackPercent} %)` },
-    { label: "Orden", value: `${order}${r.descending ? ", descendente" : ""}` },
-    { label: "Salida", value: labelOf(LAYOUT_OPTIONS, r.layout) },
-    { label: "Nombre del lote", value: r.template },
-    { label: "Si el archivo ya existe", value: labelOf(CONFLICT_OPTIONS, r.conflict) },
-    { label: "Originales", value: labelOf(ORIGINALS_OPTIONS, r.originals) },
-    { label: "Marcadores por documento", value: yesNo(r.bookmarks) },
-    { label: "Hoja índice", value: yesNo(r.indexSheet) },
-    { label: "Metadatos del lote", value: yesNo(r.lotMetadata) },
-    { label: "Resumen de la corrida", value: yesNo(r.summary) },
-    { label: "Verificar duplicados", value: yesNo(r.checkDuplicates) },
+    { label: t("profiles.summary.pages"), value: r.maxPages == null ? t("profiles.summary.unlimited") : String(r.maxPages) },
+    { label: t("profiles.summary.weight"), value: r.maxBytes == null ? t("profiles.summary.unlimited") : t("profiles.summary.weightValue", { mb: megabytes(r.maxBytes), slack: r.slackPercent }) },
+    { label: t("profiles.summary.order"), value: r.descending ? t("profiles.summary.descending", { order }) : order },
+    { label: t("profiles.summary.output"), value: t(`profiles.summary.layout_${r.layout}`) },
+    { label: t("profiles.summary.template"), value: r.template },
+    { label: t("profiles.summary.conflict"), value: t(`profiles.summary.conflict_${r.conflict}`) },
+    { label: t("profiles.summary.originals"), value: t(`profiles.summary.originals_${r.originals}`) },
+    { label: t("profiles.summary.bookmarks"), value: yesNo(r.bookmarks) },
+    { label: t("profiles.summary.indexSheet"), value: yesNo(r.indexSheet) },
+    { label: t("profiles.summary.metadata"), value: yesNo(r.lotMetadata) },
+    { label: t("profiles.summary.runSummary"), value: yesNo(r.summary) },
+    { label: t("profiles.summary.checkDuplicates"), value: yesNo(r.checkDuplicates) },
     ...recut,
   ];
 }

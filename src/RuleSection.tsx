@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useLocale } from "./i18n/useLocale";
 import { COLLAPSE_MS } from "./motion";
 
 interface RuleSectionProps {
@@ -37,6 +38,7 @@ function useRevealWhenOpened(open: boolean) {
  */
 export function RuleSection({ title, icon: Icon, summary, open, changed, onToggle, children }: RuleSectionProps) {
   const ref = useRevealWhenOpened(open);
+  const { t } = useLocale();
   return (
     <Collapsible open={open} onOpenChange={onToggle} asChild>
       <section ref={ref} className={`border-t first:border-t-0 ${open ? "bg-muted/30" : ""}`}>
@@ -49,7 +51,7 @@ export function RuleSection({ title, icon: Icon, summary, open, changed, onToggl
                 {changed && (
                   <>
                     <span className="size-1.5 rounded-full bg-brand" aria-hidden />
-                    <span className="sr-only">(modificado)</span>
+                    <span className="sr-only">{t("rules.srModified")}</span>
                   </>
                 )}
               </span>

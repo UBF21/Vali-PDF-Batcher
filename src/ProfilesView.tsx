@@ -1,5 +1,6 @@
 import { Plus, Tags } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useLocale } from "./i18n/useLocale";
 import { PageHeader } from "./PageHeader";
 import { ProfileDetail } from "./ProfileDetail";
 import { sameRules, type Profile, type ProfileRules } from "./profiles";
@@ -22,6 +23,7 @@ interface Props {
 }
 
 function CreateForm({ profiles, current }: { profiles: Profiles; current: ProfileRules }) {
+  const { t } = useLocale();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const submit = () => {
@@ -38,8 +40,8 @@ function CreateForm({ profiles, current }: { profiles: Profiles; current: Profil
       }}
     >
       <Input
-        aria-label="Nombre del perfil nuevo"
-        placeholder="Nombre del perfil nuevo"
+        aria-label={t("profiles.newName")}
+        placeholder={t("profiles.newName")}
         value={name}
         aria-invalid={error !== null}
         aria-describedby={error ? "perfil-error" : undefined}
@@ -50,7 +52,7 @@ function CreateForm({ profiles, current }: { profiles: Profiles; current: Profil
       />
       <Button type="submit" size="lg" variant="outline">
         <Plus aria-hidden />
-        Crear desde las reglas actuales
+        {t("profiles.createFromCurrent")}
       </Button>
       {error && (
         <p id="perfil-error" role="alert" className="text-sm text-destructive">
@@ -62,6 +64,7 @@ function CreateForm({ profiles, current }: { profiles: Profiles; current: Profil
 }
 
 function ProfileItem({ profile, selected, active, modified, onSelect }: { profile: Profile; selected: boolean; active: boolean; modified: boolean; onSelect: () => void }) {
+  const { t } = useLocale();
   return (
     <li>
       <Button variant="ghost"
@@ -79,7 +82,7 @@ function ProfileItem({ profile, selected, active, modified, onSelect }: { profil
         <span className="min-w-0 flex-1 truncate">{profile.name}</span>
         {active && (
           <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[var(--brand-text)]">
-            Activo{modified ? " · modificado" : ""}
+            {t(modified ? "profiles.activeModified" : "profiles.active")}
           </span>
         )}
       </Button>
@@ -88,9 +91,10 @@ function ProfileItem({ profile, selected, active, modified, onSelect }: { profil
 }
 
 function ProfileList({ profiles, current, selectedId, onSelect }: { profiles: Profiles; current: ProfileRules; selectedId: string; onSelect: (id: string) => void }) {
+  const { t } = useLocale();
   return (
     <>
-      <ul aria-label="Perfiles" className="flex flex-col gap-1 px-3 pb-3">
+      <ul aria-label={t("profiles.list")} className="flex flex-col gap-1 px-3 pb-3">
         {profiles.all.map((p) => (
           <ProfileItem
             key={p.id}
@@ -103,7 +107,7 @@ function ProfileList({ profiles, current, selectedId, onSelect }: { profiles: Pr
         ))}
       </ul>
       {profiles.user.length === 0 && (
-        <p className="px-4 pb-4 text-sm text-muted-foreground">Aún no tienes perfiles propios. Ajusta las reglas en «Lotes» y guárdalas aquí con un nombre.</p>
+        <p className="px-4 pb-4 text-sm text-muted-foreground">{t("profiles.noOwn")}</p>
       )}
     </>
   );
@@ -111,12 +115,13 @@ function ProfileList({ profiles, current, selectedId, onSelect }: { profiles: Pr
 
 /** Perfiles de reglas (spec §5.16): crear desde las reglas actuales, aplicar, renombrar, duplicar y borrar. */
 export function ProfilesView({ profiles, current, running, onApply, leading }: Props) {
+  const { t } = useLocale();
   const [picked, setPicked] = useState<string | null>(null);
   const selected = profiles.all.find((p) => p.id === picked) ?? profiles.active;
   return (
     <>
       <div className="px-8 pt-6 pb-5 max-[900px]:px-5 max-[700px]:pt-4 max-[700px]:pb-3">
-        <PageHeader title="Perfiles" subtitle="Guarda tus reglas con un nombre y aplícalas a un lote con un clic." leading={leading} />
+        <PageHeader title={t("profiles.title")} subtitle={t("profiles.subtitle")} leading={leading} />
       </div>
       <StoreNotice what="profiles" issue={profiles.issue} />
       <div className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] border-t max-[900px]:grid-cols-1 max-[900px]:grid-rows-[auto_1fr]">

@@ -1,10 +1,16 @@
+import i18next from "i18next";
 import { MAX_MB, MAX_PAGES, applySettingsEdit, hasLimit } from "./settings";
 import { DEFAULT_SETTINGS, ORIGINALS_MODES, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
 
 export const PROFILES_SCHEMA = 1;
 export const DEFAULT_PROFILE_ID = "default";
+/** Nombre RESERVADO en español (un perfil del usuario no puede llamarse así). El nombre que se muestra es `defaultProfileName()`. */
 export const DEFAULT_PROFILE_NAME = "Predeterminado";
+/** Cómo se llama «Predeterminado» en el idioma actual: solo presentación, el dato (id `default`) no se traduce ni se guarda. */
+export const defaultProfileName = (): string => i18next.t("profiles.default");
+/** Nombres que un perfil del usuario no puede usar: el de fábrica en todos los idiomas. */
+const reservedKeys = (): string[] => ["es", "en"].map((lng) => fold(i18next.t("profiles.default", { lng })));
 export const MAX_NAME = 60;
 
 /**
@@ -108,32 +114,32 @@ export function sanitizeRules(raw: unknown): ProfileRules {
 /** Motivo por el que el nombre no sirve, o null. `exceptId`: el perfil que se está renombrando. */
 export function validateName(name: string, profiles: Profile[], exceptId?: string): string | null {
   const clean = name.trim();
-  if (clean === "") return "Escribe un nombre para el perfil.";
-  if (clean.length > MAX_NAME) return `El nombre admite hasta ${MAX_NAME} caracteres.`;
+  if (clean === "") return i18next.t("profiles.err.empty");
+  if (clean.length > MAX_NAME) return i18next.t("profiles.err.tooLong", { max: MAX_NAME });
   const key = fold(clean);
-  const taken = key === fold(DEFAULT_PROFILE_NAME) || profiles.some((p) => p.id !== exceptId && fold(p.name) === key);
-  return taken ? "Ya existe un perfil con ese nombre." : null;
+  const taken = reservedKeys().includes(key) || profiles.some((p) => p.id !== exceptId && fold(p.name) === key);
+  return taken ? i18next.t("profiles.err.taken") : null;
 }
 
 /** «X (copia)», «X (copia 2)»…: un nombre libre que cabe en el largo máximo. */
 export function uniqueCopyName(name: string, profiles: Profile[]): string {
   const fits = (suffix: string) => `${name.trim().slice(0, MAX_NAME - suffix.length).trimEnd()}${suffix}`;
   for (let n = 1; ; n++) {
-    const candidate = fits(n === 1 ? " (copia)" : ` (copia ${n})`);
+    const candidate = fits(n === 1 ? i18next.t("profiles.copy") : i18next.t("profiles.copyN", { n }));
     if (validateName(candidate, profiles) === null) return candidate;
   }
 }
 
 /** Perfiles que se muestran: «Predeterminado» (siempre, con las reglas de fábrica) y los del usuario. */
 export function allProfiles(user: Profile[]): Profile[] {
-  return [{ id: DEFAULT_PROFILE_ID, name: DEFAULT_PROFILE_NAME, rules: defaultRules(), updatedAt: 0 }, ...user];
+  return [{ id: DEFAULT_PROFILE_ID, name: defaultProfileName(), rules: defaultRules(), updatedAt: 0 }, ...user];
 }
 
 function sanitizeProfile(raw: unknown, seenIds: Set<string>, seenNames: Set<string>): Profile | null {
   if (!isRecord(raw) || typeof raw.id !== "string" || raw.id === "" || raw.id === DEFAULT_PROFILE_ID || seenIds.has(raw.id)) return null;
   const name = asString(raw.name, "").trim();
   const key = fold(name);
-  if (name === "" || name.length > MAX_NAME || key === fold(DEFAULT_PROFILE_NAME) || seenNames.has(key)) return null;
+  if (name === "" || name.length > MAX_NAME || reservedKeys().includes(key) || seenNames.has(key)) return null;
   seenIds.add(raw.id);
   seenNames.add(key);
   return { id: raw.id, name, rules: sanitizeRules(raw.rules), updatedAt: asNumber(raw.updatedAt, 0) };

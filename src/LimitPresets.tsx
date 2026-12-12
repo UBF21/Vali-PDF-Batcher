@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -107,12 +108,13 @@ function useCarousel(selected: string) {
 const ITEM = "h-6 min-w-0 px-2 text-[11px] tabular-nums";
 
 /** Un grupo de chips de una sola elección; volver a pulsar el elegido no lo quita (el límite se borra en su campo). */
-function ChipGroup({ label, values, unit, current, disabled, onPick }: { label: string; values: number[]; unit: string; current: string; disabled: boolean; onPick: (v: string) => void }) {
+function ChipGroup({ label, values, unit, current, disabled, onPick }: { label: string; values: number[]; unit: "pages" | "mb"; current: string; disabled: boolean; onPick: (v: string) => void }) {
+  const { t, fmt } = useLocale();
   return (
     <ToggleGroup type="single" variant="outline" size="sm" spacing={1} aria-label={label} disabled={disabled} value={values.map(String).includes(current) ? current : ""} onValueChange={(v) => v && onPick(v)}>
       {values.map((n) => (
         <ToggleGroupItem key={n} value={String(n)} className={ITEM}>
-          {n} {unit}
+          {unit === "pages" ? t("units.pages", { count: n, num: fmt.int(n) }) : `${n} MB`}
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -121,6 +123,7 @@ function ChipGroup({ label, values, unit, current, disabled, onPick }: { label: 
 
 /** Chips rápidos de límites (spec §5.3): 25 / 50 / 100 páginas y 5 / 10 / 20 MB. Cambian solo el límite que tocan. */
 export function LimitPresets({ pages, mb, disabled, onPick }: { pages: string; mb: string; disabled: boolean; onPick: (pages: string, mb: string) => void }) {
+  const { t } = useLocale();
   const { ref, edges, handlers } = useCarousel(`${pages.trim()}|${mb.trim()}`);
   const mask = edges.left || edges.right ? { maskImage: FADE, WebkitMaskImage: FADE } : undefined;
   const step = (dir: -1 | 1) => ref.current?.scrollBy?.({ left: dir * 96, behavior: reducedMotion() ? "auto" : "smooth" });
@@ -129,16 +132,16 @@ export function LimitPresets({ pages, mb, disabled, onPick }: { pages: string; m
   return (
     <div className="flex items-center gap-0.5">
       {edges.left && (
-        <Button type="button" variant="ghost" size="icon-xs" aria-label="Ver límites anteriores" className="shrink-0" onClick={() => step(-1)}>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={t("limits.prev")} className="shrink-0" onClick={() => step(-1)}>
           <ChevronLeft aria-hidden />
         </Button>
       )}
-      <div ref={ref} role="group" aria-label="Límites rápidos" data-carousel style={{ scrollbarWidth: "none", ...mask }} className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden" {...handlers}>
-        <ChipGroup label="Límites rápidos de páginas" values={PAGES} unit="págs" current={pages.trim()} disabled={disabled} onPick={(v) => onPick(v, mb)} />
-        <ChipGroup label="Límites rápidos de peso" values={MB} unit="MB" current={mb.trim()} disabled={disabled} onPick={(v) => onPick(pages, v)} />
+      <div ref={ref} role="group" aria-label={t("limits.quick")} data-carousel style={{ scrollbarWidth: "none", ...mask }} className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden" {...handlers}>
+        <ChipGroup label={t("limits.quickPages")} values={PAGES} unit="pages" current={pages.trim()} disabled={disabled} onPick={(v) => onPick(v, mb)} />
+        <ChipGroup label={t("limits.quickWeight")} values={MB} unit="mb" current={mb.trim()} disabled={disabled} onPick={(v) => onPick(pages, v)} />
       </div>
       {edges.right && (
-        <Button type="button" variant="ghost" size="icon-xs" aria-label="Ver más límites" className="shrink-0" onClick={() => step(1)}>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={t("limits.next")} className="shrink-0" onClick={() => step(1)}>
           <ChevronRight aria-hidden />
         </Button>
       )}

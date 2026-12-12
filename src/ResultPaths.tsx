@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink, type LucideIcon } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -36,6 +37,7 @@ interface PathRowProps {
 
 /** Fila de una línea: icono, frase, ruta recortada por el medio con tooltip y acciones abrir/copiar. */
 export function PathRow({ icon: Icon, label, full, path, onOpen, onCopyError }: PathRowProps) {
+  const { t } = useLocale();
   const [copied, setCopied] = useState(false);
   const [head, tail] = splitPath(path);
   const copy = async () => {
@@ -63,10 +65,10 @@ export function PathRow({ icon: Icon, label, full, path, onOpen, onCopyError }: 
           <TooltipContent className="break-all">{path}</TooltipContent>
         </Tooltip>
       </div>
-      <IconAction label="Copiar ruta" onClick={copy}>
+      <IconAction label={t("result.copyPath")} onClick={copy}>
         {copied ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
       </IconAction>
-      <IconAction label="Abrir" onClick={onOpen}>
+      <IconAction label={t("result.open")} onClick={onOpen}>
         <ExternalLink aria-hidden />
       </IconAction>
     </li>

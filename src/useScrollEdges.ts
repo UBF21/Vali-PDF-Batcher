@@ -14,7 +14,7 @@ export function useScrollEdges<T extends HTMLElement>() {
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const next = { top: el.scrollTop > 1, bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 1 };
+    const next = { top: el.scrollTop > 1, bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 1 }; // i18n-ignore: comparación, no texto
     setEdges((e) => (e.top === next.top && e.bottom === next.bottom ? e : next));
   }, []);
   useEffect(() => {

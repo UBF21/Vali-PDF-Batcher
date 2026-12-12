@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
@@ -302,7 +303,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
       try {
         const pdfs = await api.expandPaths(raw, settings.includeSubfolders);
         if (pdfs.length === 0) {
-          setError("No se encontraron archivos PDF en lo que seleccionaste.");
+          setError(i18next.t("hooksMsg.noPdfs"));
           return;
         }
         setError(null);

@@ -3,8 +3,8 @@ import i18next from "i18next";
 import { currentLocale } from "./i18n";
 import { toCsv } from "./format";
 import { leftOutReason } from "./labels";
-import { errorText, lotLabel, partsList, recutGroups, warningText } from "./recut";
-import type { Finished, LeftOut, LotDoc, LotResult, LotStatus, OriginalsMode } from "./types";
+import { errorText, lotLabel, partsList, recutGroups, renderMsg, warningText } from "./recut";
+import type { Finished, LeftOut, LotDoc, LotResult, LotStatus, OriginalOutcome, OriginalsMode } from "./types";
 
 /** Estado de un lote en el idioma activo (los mismos textos que escribe el motor en su reporte). */
 const statusText = (s: LotStatus): string => i18next.t(`engine.report.${s}`);
@@ -30,7 +30,9 @@ export const REPORT_HEADER = [
 const BLANK = (n: number): string[] => Array<string>(n).fill("");
 
 const indexNote = (r: LotResult): string | null => (r.indexPages ? i18next.t("engine.report.indexNote", { pages: r.indexPages }) : null);
-const originalNote = (d: LotDoc | undefined): string | null => (d?.original?.error ? i18next.t("engine.report.originalNotMoved", { error: d.original.error }) : null);
+/** Por qué no se movió o copió un original, en el idioma actual (con su código si lo trae). */
+const originalError = (o: OriginalOutcome | null | undefined): string => (o?.errorMsg ? renderMsg(o.errorMsg) : (o?.error ?? ""));
+const originalNote = (d: LotDoc | undefined): string | null => (d?.original?.error ? i18next.t("engine.report.originalNotMoved", { error: originalError(d.original) }) : null);
 
 /** Nota de un lote re-cortado por peso: de qué lote salió, cómo se dividió y cuánto pesaba (mismo texto que el reporte del motor). */
 function recutNote(results: LotResult[], r: LotResult): string | null {
@@ -104,7 +106,7 @@ export interface OriginalsSummary {
 
 /** Originales que no se pudieron copiar, mover o retirar, con su motivo. */
 const originalFailures = (f: Finished): { name: string; error: string }[] =>
-  f.results.flatMap((r) => r.docs ?? []).filter((d) => d.original?.error).map((d) => ({ name: d.name, error: d.original?.error ?? "" }));
+  f.results.flatMap((r) => r.docs ?? []).filter((d) => d.original?.error).map((d) => ({ name: d.name, error: originalError(d.original) }));
 
 /** Resumen de lo hecho con los originales; null si se dejaron como estaban o no se actuó. */
 export function originalsSummary(f: Finished): OriginalsSummary | null {

@@ -3,16 +3,17 @@ import i18next from "i18next";
 import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useLocale } from "./i18n/useLocale";
 import { formatBytes, formatPages } from "./format";
 import type { RunLotStatus, RunLotView } from "./runModel";
 
-const LOOK: Record<RunLotStatus, { label: string; variant: "outline" | "default" | "secondary" | "destructive"; box: string }> = {
-  pending: { label: "Pendiente", variant: "outline", box: "bg-muted text-muted-foreground" },
-  active: { label: "Uniendo", variant: "default", box: "bg-primary/10 text-primary" },
-  paused: { label: "Pausado", variant: "outline", box: "bg-warning/15 text-warning" },
-  sealed: { label: "Sellado", variant: "secondary", box: "bg-success/15 text-success" },
-  skipped: { label: "Omitido", variant: "outline", box: "bg-muted text-muted-foreground" },
-  failed: { label: "Falló", variant: "destructive", box: "bg-destructive/15 text-destructive" },
+const LOOK: Record<RunLotStatus, { variant: "outline" | "default" | "secondary" | "destructive"; box: string }> = {
+  pending: { variant: "outline", box: "bg-muted text-muted-foreground" },
+  active: { variant: "default", box: "bg-primary/10 text-primary" },
+  paused: { variant: "outline", box: "bg-warning/15 text-warning" },
+  sealed: { variant: "secondary", box: "bg-success/15 text-success" },
+  skipped: { variant: "outline", box: "bg-muted text-muted-foreground" },
+  failed: { variant: "destructive", box: "bg-destructive/15 text-destructive" },
 };
 
 function StatusIcon({ status }: { status: RunLotStatus }) {
@@ -28,8 +29,8 @@ function StatusIcon({ status }: { status: RunLotStatus }) {
 const isLive = (s: RunLotStatus) => s === "active" || s === "paused";
 
 function detailOf(l: RunLotView): string {
-  if (l.status === "failed") return "No se pudo sellar";
-  if (l.status === "skipped") return "Ya existía; no se unió";
+  if (l.status === "failed") return i18next.t("run.detail.failed");
+  if (l.status === "skipped") return i18next.t("run.detail.skipped");
   if (l.extra && l.pages === 0) return i18next.t("run.continuation", { n: l.n });
   return `${formatPages(l.pages)}${l.bytes > 0 ? ` · ${formatBytes(l.bytes)}` : ""}`;
 }
@@ -54,6 +55,7 @@ interface CardProps {
 
 /** Tarjeta de un lote con su estado; el lote en curso lleva además una barra fina de sus páginas. */
 function LotCard({ lot, pagesInLot, innerRef }: CardProps) {
+  const { t } = useLocale();
   const look = LOOK[lot.status];
   const live = isLive(lot.status);
   const frac = lot.pages > 0 ? Math.min(1, pagesInLot / lot.pages) : 0;
@@ -72,10 +74,10 @@ function LotCard({ lot, pagesInLot, innerRef }: CardProps) {
           <StatusIcon status={lot.status} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">Lote {lot.label ?? lot.n}</p>
+          <p className="truncate text-sm font-medium">{t("run.lotName", { label: lot.label ?? lot.n })}</p>
           <p className="truncate text-xs text-muted-foreground tabular-nums">{detailOf(lot)}</p>
         </div>
-        <Badge variant={look.variant}>{lot.recutting ? i18next.t("run.recutBadge") : look.label}</Badge>
+        <Badge variant={look.variant}>{lot.recutting ? t("run.recutBadge") : t(`run.status.${lot.status}`)}</Badge>
       </div>
       {live && <LotBar frac={frac} />}
     </li>
@@ -84,6 +86,7 @@ function LotCard({ lot, pagesInLot, innerRef }: CardProps) {
 
 /** Lotes del plan como tarjetas con su estado en vivo. Scroll propio; el lote en curso se mantiene a la vista. */
 export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: number }) {
+  const { t } = useLocale();
   const activeRef = useRef<HTMLLIElement | null>(null);
   const active = lots.find((l) => isLive(l.status));
   const activeN = active ? `${active.n}-${active.part ?? 1}` : undefined;
@@ -98,7 +101,7 @@ export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: 
   }, [activeN]);
   if (lots.length === 0) return null;
   return (
-    <ul data-slot="run-lots" aria-label="Lotes de la unión" className="relative flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
+    <ul data-slot="run-lots" aria-label={t("run.lotsAria")} className="relative flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
       {lots.map((l) => (
         <LotCard
           key={`${l.n}-${l.part ?? 1}`}

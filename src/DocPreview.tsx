@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { api } from "./api";
 import { DocThumb } from "./DocThumb";
 import { DetailsPanel, type Placement } from "./DocPreviewInfo";
-import { formatBytes } from "./format";
+import { useLocale } from "./i18n/useLocale";
 import type { DocInfo } from "./types";
 
 export type { Placement } from "./DocPreviewInfo";
@@ -67,20 +67,21 @@ function IconAction({ label, onClick, danger, children }: { label: string; onCli
 }
 
 function StatusBadges({ doc, unlocked, placement, duplicate }: { doc: DocInfo; unlocked: boolean; placement?: Placement | null; duplicate: boolean }) {
+  const { t } = useLocale();
   const locked = doc.status === "needsPassword" || doc.status === "wrongPassword";
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {locked && (
         <Badge variant="outline" className="text-warn">
           <Lock aria-hidden />
-          Cifrado
+          {t("viewer.badge.encrypted")}
         </Badge>
       )}
-      {unlocked && <Badge variant="secondary">Desbloqueado</Badge>}
-      {BROKEN.includes(doc.status) && <Badge variant="destructive">Dañado</Badge>}
-      {doc.status !== "ok" && !unlocked && <Badge variant="outline">Pendiente</Badge>}
-      {duplicate && <Badge variant="outline">Duplicado</Badge>}
-      {placement && <Badge variant="secondary">Sellado en Lote {placement.lot}</Badge>}
+      {unlocked && <Badge variant="secondary">{t("viewer.badge.unlocked")}</Badge>}
+      {BROKEN.includes(doc.status) && <Badge variant="destructive">{t("viewer.badge.damaged")}</Badge>}
+      {doc.status !== "ok" && !unlocked && <Badge variant="outline">{t("viewer.badge.pending")}</Badge>}
+      {duplicate && <Badge variant="outline">{t("viewer.badge.duplicate")}</Badge>}
+      {placement && <Badge variant="secondary">{t("viewer.badge.sealedIn", { lot: placement.lot })}</Badge>}
     </div>
   );
 }
@@ -96,6 +97,7 @@ function PreviewHeader(props: {
   onClose: () => void;
 }) {
   const { doc } = props;
+  const { t, fmt } = useLocale();
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2">
@@ -107,29 +109,29 @@ function PreviewHeader(props: {
             <TooltipContent className="max-w-[min(32rem,90vw)] break-all">{doc.path}</TooltipContent>
           </Tooltip>
           <DialogDescription className="mt-0.5">
-            Página 1{doc.pages ? ` de ${doc.pages}` : ""} · {formatBytes(doc.size)}
+            {doc.pages ? t("viewer.pageOf", { pages: doc.pages, size: fmt.bytes(doc.size) }) : t("viewer.pageOne", { size: fmt.bytes(doc.size) })}
           </DialogDescription>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <IconAction label="Abrir ubicación" onClick={() => void api.revealPath?.(doc.path)}>
+          <IconAction label={t("viewer.reveal")} onClick={() => void api.revealPath?.(doc.path)}>
             <FolderSearch aria-hidden />
           </IconAction>
           {doc.status === "ok" && (
-            <IconAction label="Abrir archivo" onClick={() => void api.openPath?.(doc.path)}>
+            <IconAction label={t("viewer.openFile")} onClick={() => void api.openPath?.(doc.path)}>
               <ExternalLink aria-hidden />
             </IconAction>
           )}
           {props.onRemove && (
-            <IconAction label="Quitar del lote" danger onClick={props.onRemove}>
+            <IconAction label={t("viewer.removeFromLot")} danger onClick={props.onRemove}>
               <Trash2 aria-hidden />
             </IconAction>
           )}
           <Separator orientation="vertical" className="mx-1 h-5" />
           <Button type="button" variant="outline" size="sm" aria-expanded={props.details} aria-controls="doc-details" onClick={props.onToggle}>
             <Info aria-hidden />
-            Detalles
+            {t("viewer.details")}
           </Button>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Cerrar" onClick={props.onClose}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.close")} onClick={props.onClose}>
             <X aria-hidden />
           </Button>
         </div>
@@ -140,6 +142,7 @@ function PreviewHeader(props: {
 }
 
 function UnlockField({ doc, onUnlock }: { doc: DocInfo; onUnlock: (password: string) => void }) {
+  const { t } = useLocale();
   const [value, setValue] = useState("");
   return (
     <form
@@ -150,12 +153,12 @@ function UnlockField({ doc, onUnlock }: { doc: DocInfo; onUnlock: (password: str
       }}
     >
       <p className="text-center text-sm text-muted-foreground">
-        {doc.status === "wrongPassword" ? "Esa contraseña no abre el documento. Prueba otra." : "Protegido con contraseña: escríbela para ver la página 1."}
+        {doc.status === "wrongPassword" ? t("viewer.wrongPassword") : t("viewer.needsPassword")}
       </p>
       <div className="flex gap-2">
-        <Input type="password" aria-label={`Contraseña de ${doc.name}`} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
+        <Input type="password" aria-label={t("viewer.passwordOf", { name: doc.name })} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
         <Button type="submit" disabled={!value}>
-          Desbloquear
+          {t("viewer.unlock")}
         </Button>
       </div>
     </form>
@@ -163,6 +166,7 @@ function UnlockField({ doc, onUnlock }: { doc: DocInfo; onUnlock: (password: str
 }
 
 function ViewerBar({ index, total, zoom, onZoom, onGo }: { index: number; total: number; zoom: number; onZoom: (z: number) => void; onGo: (to: number) => void }) {
+  const { t } = useLocale();
   const step = (dir: -1 | 1) => {
     const i = ZOOMS.findIndex((z) => z >= zoom - 0.001);
     onZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? ZOOMS.indexOf(1) : i) + dir))]);
@@ -170,25 +174,25 @@ function ViewerBar({ index, total, zoom, onZoom, onGo }: { index: number; total:
   return (
     <div className="flex items-center justify-between gap-2 rounded-lg border bg-card p-1">
       <div className="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Documento anterior" title="Documento anterior (←)" disabled={index <= 0} onClick={() => onGo(index - 1)}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.prev")} title={t("viewer.prevTip")} disabled={index <= 0} onClick={() => onGo(index - 1)}>
           <ChevronLeft aria-hidden />
         </Button>
         <span aria-live="polite" className="min-w-14 text-center text-xs text-muted-foreground tabular-nums">
-          {index + 1} de {total}
+          {t("viewer.position", { index: index + 1, total })}
         </span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Documento siguiente" title="Documento siguiente (→)" disabled={index >= total - 1} onClick={() => onGo(index + 1)}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.next")} title={t("viewer.nextTip")} disabled={index >= total - 1} onClick={() => onGo(index + 1)}>
           <ChevronRight aria-hidden />
         </Button>
       </div>
       <div className="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Alejar" title="Alejar (−)" disabled={zoom <= ZOOMS[0]} onClick={() => step(-1)}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.zoomOut")} title={t("viewer.zoomOutTip")} disabled={zoom <= ZOOMS[0]} onClick={() => step(-1)}>
           <Minus aria-hidden />
         </Button>
-        <span className="min-w-10 text-center text-xs text-muted-foreground tabular-nums">{Math.round(zoom * 100)} %</span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Acercar" title="Acercar (+)" disabled={zoom >= ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>
+        <span className="min-w-10 text-center text-xs text-muted-foreground tabular-nums">{t("viewer.zoomPct", { pct: Math.round(zoom * 100) })}</span>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.zoomIn")} title={t("viewer.zoomInTip")} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>
           <Plus aria-hidden />
         </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Ajustar al visor" title="Ajustar (0)" disabled={zoom === 1} onClick={() => onZoom(1)}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.fit")} title={t("viewer.fitTip")} disabled={zoom === 1} onClick={() => onZoom(1)}>
           <Maximize aria-hidden />
         </Button>
       </div>
@@ -198,6 +202,7 @@ function ViewerBar({ index, total, zoom, onZoom, onGo }: { index: number; total:
 
 /** Miniatura ampliada (spec §5.15): visor de la página 1 con zoom y navegación, e información agrupada a un lado. */
 export function DocPreview({ docs, target, onTarget, onClose, passwordFor, onUnlock, onRemove, placementFor, isDuplicate }: DocPreviewProps) {
+  const { t } = useLocale();
   // Se recuerda el último documento visto para devolver el foco a su botón al cerrar, aunque `target` ya sea null.
   const last = useRef<string | null>(null);
   if (target) last.current = target.path;
@@ -260,7 +265,7 @@ export function DocPreview({ docs, target, onTarget, onClose, passwordFor, onUnl
                 <div className="flex min-h-48 flex-1 flex-col items-center gap-3 overflow-auto rounded-lg bg-muted p-4 [scrollbar-width:thin]">
                   <div className="flex flex-col items-center gap-3 " style={{ zoom }}>
                     <div className="shadow-lg">
-                      <DocThumb key={doc.path} doc={doc} variant="zoom" password={password} alt={`Página 1 de ${doc.name}`} />
+                      <DocThumb key={doc.path} doc={doc} variant="zoom" password={password} alt={t("viewer.pageAlt", { name: doc.name })} />
                     </div>
                   </div>
                   {protectedDoc && (
@@ -268,13 +273,13 @@ export function DocPreview({ docs, target, onTarget, onClose, passwordFor, onUnl
                       {onUnlock ? (
                         <UnlockField doc={doc} onUnlock={(p) => onUnlock(doc.path, p)} />
                       ) : (
-                        <p className="text-center text-sm text-muted-foreground">Protegido con contraseña: escríbela en la lista y la página 1 aparecerá aquí.</p>
+                        <p className="text-center text-sm text-muted-foreground">{t("viewer.unlockInList")}</p>
                       )}
                     </div>
                   )}
                   {BROKEN.includes(doc.status) && (
                     <p className="w-full text-center text-sm text-muted-foreground">
-                      Este documento no se pudo leer (dañado o vacío), así que no hay página que mostrar y no se unirá.
+                      {t("viewer.broken")}
                     </p>
                   )}
                 </div>

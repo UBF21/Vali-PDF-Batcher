@@ -66,10 +66,10 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
   if (results.length === 0) return null;
   const groups = recutGroups(results);
   return (
-    <ul aria-label="Lotes generados" className="flex max-h-72 min-h-0 flex-col gap-2 overflow-y-auto pr-1 max-[900px]:max-h-64">
+    <ul aria-label={t("result.generated")} className="flex max-h-72 min-h-0 flex-col gap-2 overflow-y-auto pr-1 max-[900px]:max-h-64">
       {results.map((r) => {
         const sealed = r.status === "sealed";
-        const name = r.file ?? `Lote ${lotLabel(r.n, r.part)}`;
+        const name = r.file ?? t("result.lotName", { label: lotLabel(r.n, r.part) });
         const group = groups.find((g) => g.n === r.n);
         const warning = warningText(r);
         const item = (
@@ -82,13 +82,13 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
                 {name}
               </p>
               <p className="truncate text-xs text-muted-foreground tabular-nums">
-                {sealed ? `${formatPages(r.pages)} · ${formatBytes(r.bytes)}` : (errorText(r) ?? "No se pudo sellar")}
+                {sealed ? `${formatPages(r.pages)} · ${formatBytes(r.bytes)}` : (errorText(r) ?? t("result.noSeal"))}
               </p>
               {group && r.recut && <RecutNote r={r} group={group} />}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <Badge variant={sealed ? (warning ? "outline" : "secondary") : "destructive"}>
-                {sealed ? (warning ? "Con aviso" : "Sellado") : "Falló"}
+                {sealed ? (warning ? t("result.badge.warn") : t("result.badge.sealed")) : t("result.badge.failed")}
               </Badge>
               {r.recut && (
                 <Badge variant="outline" className="gap-1 border-primary/40 text-primary" title={t("result.recut.title", { real: fmt.bytes(r.recut.firstBytes), max: fmt.bytes(r.recut.limitBytes) })}>
@@ -98,7 +98,7 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
               )}
             </div>
             {sealed && r.output && (
-              <IconAction label="Abrir ubicación" onClick={() => onReveal(r.output as string)}>
+              <IconAction label={t("result.openLocation")} onClick={() => onReveal(r.output as string)}>
                 <FolderSearch aria-hidden />
               </IconAction>
             )}

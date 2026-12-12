@@ -1,5 +1,6 @@
 import { Check, Copy, Pencil, RefreshCw, Trash2, Wand2, X } from "lucide-react";
 import { useState } from "react";
+import { useLocale } from "./i18n/useLocale";
 import { summarizeRules } from "./profileSummary";
 import { sameRules, type Profile, type ProfileRules } from "./profiles";
 import type { Profiles } from "./useProfiles";
@@ -28,6 +29,7 @@ interface Props {
 }
 
 function RenameForm({ profile, rename, onDone }: { profile: Profile; rename: Profiles["rename"]; onDone: () => void }) {
+  const { t } = useLocale();
   const [name, setName] = useState(profile.name);
   const [error, setError] = useState<string | null>(null);
   const save = () => {
@@ -44,14 +46,14 @@ function RenameForm({ profile, rename, onDone }: { profile: Profile; rename: Pro
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Input aria-label="Nuevo nombre" className="h-10 max-w-xs flex-1" value={name} aria-invalid={error !== null} autoFocus onChange={(e) => setName(e.target.value)} />
+        <Input aria-label={t("profiles.renameLabel")} className="h-10 max-w-xs flex-1" value={name} aria-invalid={error !== null} autoFocus onChange={(e) => setName(e.target.value)} />
         <Button type="submit" size="lg">
           <Check aria-hidden />
-          Guardar nombre
+          {t("profiles.saveName")}
         </Button>
         <Button type="button" variant="outline" size="lg" onClick={onDone}>
           <X aria-hidden />
-          Cancelar
+          {t("common.cancel")}
         </Button>
       </div>
       {error && (
@@ -64,17 +66,18 @@ function RenameForm({ profile, rename, onDone }: { profile: Profile; rename: Pro
 }
 
 function ConfirmDelete({ name, open, onOpenChange, onConfirm }: { name: string; open: boolean; onOpenChange: (o: boolean) => void; onConfirm: () => void }) {
+  const { t } = useLocale();
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>¿Eliminar el perfil «{name}»?</AlertDialogTitle>
-          <AlertDialogDescription>Solo se borra el perfil. Las reglas que tienes ahora en el panel y tus archivos no cambian.</AlertDialogDescription>
+          <AlertDialogTitle>{t("profiles.deleteTitle", { name })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("profiles.deleteDesc")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Conservar</AlertDialogCancel>
+          <AlertDialogCancel>{t("profiles.keep")}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            Eliminar perfil
+            {t("profiles.deleteConfirm")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -83,8 +86,9 @@ function ConfirmDelete({ name, open, onOpenChange, onConfirm }: { name: string; 
 }
 
 function RulesList({ rules }: { rules: ProfileRules }) {
+  const { t } = useLocale();
   return (
-    <ul aria-label="Reglas del perfil" className="divide-y overflow-hidden rounded-xl border bg-card text-sm">
+    <ul aria-label={t("profiles.rulesList")} className="divide-y overflow-hidden rounded-xl border bg-card text-sm">
       {summarizeRules(rules).map((r) => (
         <li key={r.label} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5">
           <span className="text-muted-foreground">{r.label}</span>
@@ -96,30 +100,31 @@ function RulesList({ rules }: { rules: ProfileRules }) {
 }
 
 function Actions({ profile, profiles, current, running, onApply, onRename, onDelete }: Props & { onRename: () => void; onDelete: () => void }) {
+  const { t } = useLocale();
   const isDefault = profile.id === DEFAULT_PROFILE_ID;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" size="lg" disabled={running} onClick={() => onApply(profile.id)}>
         <Wand2 aria-hidden />
-        Aplicar al lote
+        {t("profiles.apply")}
       </Button>
       <Button type="button" variant="outline" size="lg" onClick={() => profiles.duplicate(profile.id)}>
         <Copy aria-hidden />
-        Duplicar
+        {t("profiles.duplicate")}
       </Button>
       {!isDefault && (
         <>
           <Button type="button" variant="outline" size="lg" onClick={onRename}>
             <Pencil aria-hidden />
-            Renombrar
+            {t("profiles.rename")}
           </Button>
           <Button type="button" variant="outline" size="lg" disabled={sameRules(profile.rules, current)} onClick={() => profiles.updateRules(profile.id, current)}>
             <RefreshCw aria-hidden />
-            Actualizar con las reglas actuales
+            {t("profiles.updateRules")}
           </Button>
           <Button type="button" variant="outline" size="lg" className="text-destructive" onClick={onDelete}>
             <Trash2 aria-hidden />
-            Eliminar
+            {t("profiles.delete")}
           </Button>
         </>
       )}
@@ -130,6 +135,7 @@ function Actions({ profile, profiles, current, running, onApply, onRename, onDel
 /** Detalle de un perfil: sus reglas y las acciones sobre él. */
 export function ProfileDetail(props: Props) {
   const { profile, profiles, running } = props;
+  const { t } = useLocale();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   return (
@@ -138,7 +144,7 @@ export function ProfileDetail(props: Props) {
         <div className="min-w-0">
           <h2 className="text-lg font-semibold break-words">{profile.name}</h2>
           <p className="text-sm text-muted-foreground">
-            {profile.id === DEFAULT_PROFILE_ID ? "Las reglas de fábrica: siempre disponible." : "Reglas guardadas. No incluyen contraseñas ni archivos."}
+            {profile.id === DEFAULT_PROFILE_ID ? t("profiles.defaultDesc") : t("profiles.userDesc")}
           </p>
         </div>
         {renaming ? (
@@ -146,7 +152,7 @@ export function ProfileDetail(props: Props) {
         ) : (
           <Actions {...props} onRename={() => setRenaming(true)} onDelete={() => setDeleting(true)} />
         )}
-        {running && <p className="text-sm text-muted-foreground">Espera a que termine la unión para aplicar un perfil.</p>}
+        {running && <p className="text-sm text-muted-foreground">{t("profiles.waitRun")}</p>}
         <RulesList rules={profile.rules} />
       </div>
       <ConfirmDelete

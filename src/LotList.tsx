@@ -100,13 +100,14 @@ type Virtual = ReturnType<typeof useVirtualRows>;
 
 /** Lista virtualizada: una caja de la altura total con solo las filas visibles, cada una en su sitio. */
 function VirtualUl({ rows, props, v, onJump }: { rows: Row[]; props: LotListProps; v: Virtual; onJump: (e: KeyboardEvent<HTMLElement>) => boolean }) {
+  const { t } = useTranslation();
   const { listRef, virtualizer, margin } = v;
   return (
     <ul
       ref={listRef}
       data-row-list
       data-virtual=""
-      aria-label="Documentos por lote"
+      aria-label={t("grid.list")}
       style={{ height: virtualizer.getTotalSize(), position: "relative" }}
       className="overflow-hidden rounded-xl border bg-card shadow-xs"
     >
@@ -123,6 +124,7 @@ function VirtualUl({ rows, props, v, onJump }: { rows: Row[]; props: LotListProp
  * `ScrollArea` que la contiene (spec §12.8); con pocas se pintan todas.
  */
 export function LotList(props: LotListProps) {
+  const { t } = useTranslation();
   const rows = buildRows(props.docs, props.plan);
   const v = useVirtualRows(rows.length, estimateRow(rows));
   // Las filas reciben siempre la misma función (para que `memo` las respete) que lee las últimas filas.
@@ -137,7 +139,7 @@ export function LotList(props: LotListProps) {
   const onJump = useCallback((e: KeyboardEvent<HTMLElement>) => jumpToEnd(e, rowsRef.current, virtualizer), [virtualizer]);
   if (v.virtual) return <VirtualUl rows={rows} props={props} v={v} onJump={onJump} />;
   return (
-    <ul ref={v.listRef} data-row-list className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label="Documentos por lote">
+    <ul ref={v.listRef} data-row-list className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label={t("grid.list")}>
       {rows.map((r, i) => (
         <ListRow key={rowKey(r, i)} row={r} index={i} props={props} />
       ))}

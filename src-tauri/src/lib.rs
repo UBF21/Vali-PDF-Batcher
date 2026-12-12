@@ -16,6 +16,7 @@ pub mod thumbs;
 pub mod scan;
 pub mod throttle;
 
+use i18n::{Locale, Msg};
 use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader, Secret};
 use merge::{LotResult, MergeRequest};
 use models::{DocInfo, Plan, PlanConfig};
@@ -57,7 +58,7 @@ const STORES: [&str; 3] = ["history", "profiles", "settings"];
 
 fn store_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     if !STORES.contains(&name) {
-        return Err(format!("Almacén desconocido: {name}"));
+        return Err(Msg::new("engine.cmd.unknownStore").with("name", name).ipc());
     }
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -71,7 +72,7 @@ fn load_store(app: AppHandle, name: String) -> Result<Value, String> {
         return Ok(Value::Null);
     }
     let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| format!("{name}.json está dañado: {e}"))
+    serde_json::from_str(&text).map_err(|e| Msg::new("engine.cmd.storeCorrupt").with("name", &name).with("detail", e).ipc())
 }
 
 #[tauri::command]
@@ -158,7 +159,7 @@ async fn thumbnail(
     password: Option<Secret>,
 ) -> Result<tauri::ipc::Response, String> {
     if cloud::is_cloud_only(Path::new(&path)) {
-        return Err(cloud::CLOUD_HINT.into());
+        return Err(cloud::hint_ipc());
     }
     let reader = engines.get()?.reader;
     let cache = Arc::clone(&cache);
@@ -167,7 +168,7 @@ async fn thumbnail(
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.msg().ipc())?;
     Ok(tauri::ipc::Response::new(png))
 }
 
@@ -175,13 +176,13 @@ async fn thumbnail(
 #[tauri::command]
 async fn document_details(engines: State<'_, Engines>, path: String, password: Option<Secret>) -> Result<thumbs::DocumentDetails, String> {
     if cloud::is_cloud_only(Path::new(&path)) {
-        return Err(cloud::CLOUD_HINT.into());
+        return Err(cloud::hint_ipc());
     }
     let reader = engines.get()?.reader;
     tauri::async_runtime::spawn_blocking(move || thumbs::document_details(reader.as_ref(), Path::new(&path), password.as_ref().map(Secret::expose)))
         .await
         .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.msg().ipc())
 }
 
 /// Contadores de la caché de miniaturas (dibujadas, aciertos, archivos y bytes en disco).
@@ -251,7 +252,7 @@ fn run_guarded_at(
             let cancelled = cancel.load(Ordering::SeqCst) && !complete;
             (cancelled, None, !cancelled)
         }
-        Err(_) => (false, Some("La unión se interrumpió por un error interno.".to_owned()), false),
+        Err(_) => (false, Some(Msg::new("engine.cmd.mergeInterrupted").render(Locale::parse(&request.extras.locale))), false),
     };
     // Las huellas se leen ANTES de mover los originales; un fallo inesperado aquí no debe impedir que la interfaz
     // reciba el resultado de los lotes.
@@ -279,49 +280,50 @@ fn run_guarded_at(
         on(merge::progress_after(request, &results, "reports"));
     }
     let reports = std::panic::catch_unwind(AssertUnwindSafe(|| report::write_reports(request, &results, elapsed, &now)))
-        .unwrap_or_else(|_| Some(report::Reports { errors: vec!["No se pudieron escribir los reportes por un error interno.".into()], ..Default::default() }));
+        .unwrap_or_else(|_| Some(report::Reports { errors: vec![Msg::new("engine.cmd.reportsInternal").render(Locale::parse(&request.extras.locale))], ..Default::default() }));
     Finished { results, cancelled, error, originals, reports }
 }
 
 /// La carpeta de destino debe ser una ruta absoluta no vacía.
-fn check_dest(dest: &Path) -> Result<(), String> {
+fn check_dest(dest: &Path) -> Result<(), Msg> {
     if dest.as_os_str().is_empty() {
-        return Err("Elige una carpeta en «Guardar en».".into());
+        return Err(Msg::new("engine.cmd.destEmpty"));
     }
     if !dest.is_absolute() {
-        return Err("La carpeta de destino debe ser una ruta completa.".into());
+        return Err(Msg::new("engine.cmd.destRelative"));
     }
     // Recursos de red y rutas de dispositivo (`\\srv\x`, `//srv/x`, `\\.\`, `\\?\UNC\`) quedan fuera:
     // solo carpetas locales (spec §14). `\\?\C:\...` es una ruta local con prefijo verbatim.
     let text = dest.to_string_lossy();
     let verbatim_local = text.strip_prefix(r"\\?\").is_some_and(|rest| !rest.to_ascii_uppercase().starts_with("UNC\\"));
     if (text.starts_with("\\\\") || text.starts_with("//")) && !verbatim_local {
-        return Err("Solo se puede guardar en una carpeta local.".into());
+        return Err(Msg::new("engine.cmd.destRemote"));
     }
     Ok(())
 }
 
 /// Valida la petición completa antes de lanzar el hilo: el frontend no es de fiar para rutas ni recuentos.
 fn check_request(req: &MergeRequest) -> Result<(), String> {
-    check_dest(&req.dest)?;
+    let l = Locale::parse(&req.extras.locale);
+    check_dest(&req.dest).map_err(|m| m.to_ipc(l))?;
     if req.lots.is_empty() || req.lots.iter().any(|l| l.inputs.is_empty()) {
-        return Err("No hay lotes que unir.".into());
+        return Err(Msg::new("engine.cmd.noLots").to_ipc(l));
     }
     for input in req.lots.iter().flat_map(|l| l.inputs.iter()) {
         // Una ruta relativa que empiece por «-» o «@» qpdf la leería como opción o archivo de argumentos.
         if !input.path.is_absolute() {
-            return Err("Los documentos deben indicarse con su ruta completa.".into());
+            return Err(Msg::new("engine.cmd.docRelative").to_ipc(l));
         }
         // Un archivo que desapareció pero del que se conoce tamaño y fecha lo revalida el motor: se excluye con aviso
         // (spec §13) en vez de rechazar toda la unión. Una carpeta o un archivo sin forma de revalidarlo, no.
         let revalidated = input.size.is_some() || input.modified.is_some();
         if !input.path.is_file() && (input.path.exists() || !revalidated) {
-            return Err(format!("El documento ya no está: {}", input.path.display()));
+            return Err(Msg::new("engine.cmd.docGone").with("path", input.path.display()).to_ipc(l));
         }
     }
     // La carpeta de originales solo importa si se van a copiar o mover.
     if req.originals != merge::OriginalsMode::Keep && !req.originals_dir.trim().is_empty() {
-        check_dest(Path::new(req.originals_dir.trim())).map_err(|e| format!("Carpeta de originales: {e}"))?;
+        check_dest(Path::new(req.originals_dir.trim())).map_err(|e| Msg::new("engine.cmd.originalsDir").with("detail", e.render(l)).to_ipc(l))?;
     }
     Ok(())
 }
@@ -331,7 +333,7 @@ fn check_qpdf(exe: &Path) -> Result<(), String> {
     if exe.is_file() {
         Ok(())
     } else {
-        Err("Falta qpdf: consulta docs/spike-motor-pdf.md".into())
+        Err(Msg::new("engine.cmd.missingQpdf").ipc())
     }
 }
 
@@ -339,11 +341,11 @@ fn check_qpdf(exe: &Path) -> Result<(), String> {
 fn check_export_path(path: &str) -> Result<(), String> {
     let p = path.trim();
     if p.starts_with("\\\\") || p.starts_with("//") {
-        return Err("Solo se puede guardar el reporte en una carpeta local.".into());
+        return Err(Msg::new("engine.cmd.exportRemote").ipc());
     }
     let is_csv = Path::new(p).extension().is_some_and(|e| e.eq_ignore_ascii_case("csv"));
     if !is_csv {
-        return Err("El reporte debe guardarse como archivo .csv.".into());
+        return Err(Msg::new("engine.cmd.exportCsv").ipc());
     }
     Ok(())
 }
@@ -362,7 +364,7 @@ fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, re
     check_qpdf(&set.qpdf)?;
     let merger = set.merger;
     if state.running.swap(true, Ordering::SeqCst) {
-        return Err("Ya hay una unión en curso".into());
+        return Err(Msg::new("engine.cmd.mergeRunning").to_ipc(Locale::parse(&request.extras.locale)));
     }
     state.cancel.store(false, Ordering::SeqCst);
     state.pause.store(false, Ordering::SeqCst);
@@ -409,16 +411,16 @@ fn export_text(path: String, content: String) -> Result<(), String> {
 fn local_canonical(p: &str, exists_msg: &str, is_kind: impl Fn(&Path) -> bool) -> Result<PathBuf, String> {
     let p = p.trim();
     if p.starts_with("\\\\") || p.starts_with("//") || p.contains("://") {
-        return Err("Solo se pueden abrir rutas locales".into());
+        return Err(Msg::new("engine.cmd.openRemote").ipc());
     }
     let path = Path::new(p);
     if !is_kind(path) {
-        return Err(exists_msg.into());
+        return Err(Msg::new(exists_msg).ipc());
     }
     let canon = path.canonicalize().map_err(|e| e.to_string())?;
     let text = canon.to_string_lossy();
     if text.starts_with(r"\\?\UNC\") {
-        return Err("Solo se pueden abrir rutas locales".into());
+        return Err(Msg::new("engine.cmd.openRemote").ipc());
     }
     Ok(match text.strip_prefix(r"\\?\") {
         Some(rest) => PathBuf::from(rest),
@@ -428,22 +430,22 @@ fn local_canonical(p: &str, exists_msg: &str, is_kind: impl Fn(&Path) -> bool) -
 
 /// Valida que `path` sea una carpeta local existente y devuelve su ruta canónica sin prefijo verbatim.
 fn check_open_path(path: &str) -> Result<PathBuf, String> {
-    local_canonical(path, "La carpeta ya no existe", |p| p.is_dir())
+    local_canonical(path, "engine.cmd.folderGone", |p| p.is_dir())
 }
 
 /// Valida que `path` sea un archivo local existente (para mostrarlo en el Explorador).
 fn check_reveal_path(path: &str) -> Result<PathBuf, String> {
-    local_canonical(path, "El archivo ya no existe", |p| p.is_file())
+    local_canonical(path, "engine.cmd.fileGone", |p| p.is_file())
 }
 
 /// Valida que `path` sea un PDF local existente (para abrirlo con la aplicación predeterminada) y devuelve su ruta canónica.
 fn check_open_document(path: &str) -> Result<PathBuf, String> {
-    let file = local_canonical(path, "El archivo ya no existe", |p| p.is_file())?;
+    let file = local_canonical(path, "engine.cmd.fileGone", |p| p.is_file())?;
     let is_pdf = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
     if is_pdf {
         Ok(file)
     } else {
-        Err("Solo se pueden abrir PDF locales".into())
+        Err(Msg::new("engine.cmd.onlyPdf").ipc())
     }
 }
 
@@ -503,12 +505,12 @@ fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
     let res = app
         .path()
         .resource_dir()
-        .map_err(|e| format!("No se encontró la carpeta de recursos: {e}"))?
+        .map_err(|e| Msg::new("engine.cmd.resourcesDir").with("detail", e).ipc())?
         .join("resources");
     let reader = PdfiumReader::new(&res)
-        .map_err(|e| format!("Falta pdfium.dll: consulta docs/spike-motor-pdf.md ({e})"))?;
+        .map_err(|e| Msg::new("engine.cmd.missingPdfium").with("detail", e).ipc())?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let qpdf = exe.parent().ok_or("sin carpeta del ejecutable")?.join("qpdf.exe");
+    let qpdf = exe.parent().ok_or_else(|| Msg::new("engine.cmd.noExeDir").ipc())?.join("qpdf.exe");
     let reader = engine::qpdf::WithRestrictions::new(reader, qpdf.clone());
     Ok(EngineSet { reader: Arc::new(reader), merger: Arc::new(QpdfMerger::new(qpdf.clone())), qpdf })
 }
@@ -545,6 +547,10 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// El texto en español de un error de comando (viaja como JSON con código).
+    fn es(e: String) -> String {
+        Msg::from_err(e).render(Locale::Es)
+    }
     use crate::engine::{EngineError, FakeMerger, MergeInput};
     use crate::merge::{Conflict, LotJob, Layout};
 
@@ -595,6 +601,20 @@ mod tests {
     fn check_request_accepts_a_valid_request() {
         let t = tempfile::tempdir().unwrap();
         assert_eq!(check_request(&valid_request(t.path())), Ok(()));
+    }
+
+    #[test]
+    fn a_rejected_request_travels_as_a_code_and_its_text_follows_the_language_of_the_request() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.lots.clear();
+        let v: serde_json::Value = serde_json::from_str(&check_request(&r).unwrap_err()).unwrap();
+        assert_eq!((v["code"].as_str(), v["text"].as_str()), (Some("engine.cmd.noLots"), Some("No hay lotes que unir.")));
+        r.extras.locale = "en".into();
+        let v: serde_json::Value = serde_json::from_str(&check_request(&r).unwrap_err()).unwrap();
+        assert_eq!(v["text"], "There are no batches to merge.");
+        r.dest = PathBuf::new();
+        assert!(check_request(&r).unwrap_err().contains("Choose a folder under"));
     }
 
     #[test]
@@ -991,16 +1011,16 @@ mod tests {
 
     #[test]
     fn open_document_rejects_unc_urls_folders_non_pdf_and_missing() {
-        assert_eq!(check_open_document(r"\\servidor\share\a.pdf").unwrap_err(), "Solo se pueden abrir rutas locales");
+        assert_eq!(es(check_open_document(r"\\servidor\share\a.pdf").unwrap_err()), "Solo se pueden abrir rutas locales");
         assert!(check_open_document("//servidor/share/a.pdf").is_err());
         assert!(check_open_document("https://ejemplo.com/a.pdf").is_err());
         assert!(check_open_document("file:///C:/a.pdf").is_err());
         let t = tempfile::tempdir().unwrap();
         assert!(check_open_document(&t.path().to_string_lossy()).is_err(), "una carpeta no es un PDF");
-        assert_eq!(check_open_document(&t.path().join("no-existe.pdf").to_string_lossy()).unwrap_err(), "El archivo ya no existe");
+        assert_eq!(es(check_open_document(&t.path().join("no-existe.pdf").to_string_lossy()).unwrap_err()), "El archivo ya no existe");
         let exe = t.path().join("programa.exe");
         fs::write(&exe, b"MZ").unwrap();
-        assert_eq!(check_open_document(&exe.to_string_lossy()).unwrap_err(), "Solo se pueden abrir PDF locales");
+        assert_eq!(es(check_open_document(&exe.to_string_lossy()).unwrap_err()), "Solo se pueden abrir PDF locales");
         let sin = t.path().join("sinextension");
         fs::write(&sin, b"x").unwrap();
         assert!(check_open_document(&sin.to_string_lossy()).is_err());
@@ -1040,7 +1060,7 @@ mod tests {
                     assert!(p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")));
                 }
             } else {
-                assert_eq!(r.unwrap_err(), "Solo se pueden abrir PDF locales", "{name} debe rechazarse");
+                assert_eq!(es(r.unwrap_err()), "Solo se pueden abrir PDF locales", "{name} debe rechazarse");
             }
         }
         // La extensión que cuenta es la última, tras canonizar: un flujo alterno o un nombre corto no la cambian.
@@ -1066,7 +1086,7 @@ mod tests {
         fs::write(&target, b"x").unwrap();
         let link = t.path().join("enlace.pdf");
         if std::os::windows::fs::symlink_file(&target, &link).is_ok() {
-            assert_eq!(check_open_document(&link.to_string_lossy()).unwrap_err(), "Solo se pueden abrir PDF locales");
+            assert_eq!(es(check_open_document(&link.to_string_lossy()).unwrap_err()), "Solo se pueden abrir PDF locales");
         }
     }
 
@@ -1080,7 +1100,7 @@ mod tests {
         assert!(check_open_path(&t.path().to_string_lossy()).is_ok());
         assert!(check_open_path(&f.to_string_lossy()).is_err());
         assert!(check_reveal_path(&t.path().to_string_lossy()).is_err());
-        assert_eq!(check_open_path(&t.path().join("no-hay").to_string_lossy()).unwrap_err(), "La carpeta ya no existe");
-        assert_eq!(check_reveal_path(&t.path().join("no-hay.pdf").to_string_lossy()).unwrap_err(), "El archivo ya no existe");
+        assert_eq!(es(check_open_path(&t.path().join("no-hay").to_string_lossy()).unwrap_err()), "La carpeta ya no existe");
+        assert_eq!(es(check_reveal_path(&t.path().join("no-hay.pdf").to_string_lossy()).unwrap_err()), "El archivo ya no existe");
     }
 }

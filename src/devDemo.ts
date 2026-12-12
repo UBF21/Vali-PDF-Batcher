@@ -1,3 +1,4 @@
+import i18next from "i18next";
 /**
  * MODO DEMOSTRACIÓN solo para desarrollo: permite ver la app completa en un navegador (pnpm dev → http://localhost:1420),
  * donde no existe el puente de Tauri. Simula los comandos del motor, los eventos y los diálogos.
@@ -85,7 +86,7 @@ export function failsLot(mode: string, n: number): boolean {
   return mode === "fallo-total" || (mode === "fallo" && n >= 2) || (mode === "fallo-medio" && n === 2);
 }
 
-const SINGLE_TEXT = "Pesa 12,0 MB y el límite es 10,0 MB, pero tiene un solo documento y no se parte.";
+const singleText = (): string => i18next.t("engine.recut.singleDoc", { real: Math.round(DEMO_LIMIT_BYTES * 1.2), max: DEMO_LIMIT_BYTES });
 
 /** ¿Este lote se re-corta por peso en la variante? (solo con 2 documentos o más: uno solo no se parte). */
 export function recutsLot(mode: string, n: number, docs: number): boolean {
@@ -104,7 +105,7 @@ export function recutParts(n: number, docs: LotResult["docs"] & object, dest: st
       n,
       part: i + 1,
       file,
-      output: `${dest}\${file}`,
+      output: `${dest}\\${file}`,
       pages,
       bytes: Math.round(i === 0 ? limit * 0.64 : limit * 0.46),
       status: "sealed" as const,
@@ -265,8 +266,8 @@ export function installDevDemo(): boolean {
     },
     check_template: (_c, a) => {
       const t = String(a.template ?? "");
-      if (!t.trim()) throw "La plantilla no puede estar vacía.";
-      if (/[<>:"/\\|?*]/.test(t.replace(/\{[^}]*\}/g, ""))) throw "La plantilla tiene caracteres no válidos para un nombre de archivo.";
+      if (!t.trim()) throw i18next.t("data.demo.templateEmpty");
+      if (/[<>:"/\\|?*]/.test(t.replace(/\{[^}]*\}/g, ""))) throw i18next.t("data.demo.templateChars");
       return null;
     },
     find_duplicates: (_c, a) => {
@@ -286,15 +287,15 @@ export function installDevDemo(): boolean {
       const p = String(a.path);
       const e = byPath.get(p);
       const locked = e?.kind === "encrypted" && !a.password && !unlocked.has(p);
-      if (e?.kind === "corrupt") throw "No se pudo leer el PDF (dañado).";
+      if (e?.kind === "corrupt") throw i18next.t("data.demo.thumbCorrupt");
       await sleep(60 + Math.random() * 120);
       return drawInvoice(e?.info.name ?? p, Number(a.width) || 160, !!locked);
     },
     document_details: (_c, a): DocumentDetails => {
       const e = byPath.get(String(a.path));
       const base = { pageWidthPt: null, pageHeightPt: null, pageFormat: null, pdfVersion: null, size: e?.info.size ?? 0, modified: e?.info.modified ?? 0 };
-      if (!e) return { ...base, pages: null, encrypted: false, encryption: null, locked: false, problem: "No se encontró el archivo." };
-      if (e.kind === "corrupt") return { ...base, pages: null, encrypted: false, encryption: null, locked: false, problem: "El PDF está dañado y no se puede leer." };
+      if (!e) return { ...base, pages: null, encrypted: false, encryption: null, locked: false, problem: i18next.t("data.demo.notFound") };
+      if (e.kind === "corrupt") return { ...base, pages: null, encrypted: false, encryption: null, locked: false, problem: i18next.t("data.demo.corrupt") };
       if (e.kind === "encrypted" && a.password !== DEMO_PASSWORD)
         return { ...base, pages: null, encrypted: true, encryption: "AES-256", locked: true, problem: null };
       return { ...base, pages: e.info.pages ?? e.hiddenPages ?? 1, pageWidthPt: 595.3, pageHeightPt: 841.9, pageFormat: "A4", pdfVersion: "1.7", encrypted: e.kind === "encrypted", encryption: e.kind === "encrypted" ? "AES-256" : null, locked: false, problem: null };
@@ -409,7 +410,7 @@ export function installDevDemo(): boolean {
         continue;
       }
       if (failsLot(mode, lot.n)) {
-        results.push({ n: lot.n, file: null, pages: 0, bytes: 0, status: "failed", error: `No se pudo escribir en ${dest}: el disco está lleno (demostración de error).`, docs: [] });
+        results.push({ n: lot.n, file: null, pages: 0, bytes: 0, status: "failed", error: i18next.t("data.demo.diskFull", { dest }), errorMsg: { code: "data.demo.diskFull", params: { dest } }, docs: [] });
         progress("seal", lot.n);
         continue;
       }
@@ -425,8 +426,8 @@ export function installDevDemo(): boolean {
         bytes: Math.round(lot.inputs.reduce((s, i) => s + i.size, 0) * 0.97),
         status: "sealed",
         error: null,
-        warning: withWarning ? "Sellado sin marcadores para 1 documento (demostración de aviso)." : singleWarn ? SINGLE_TEXT : null,
-        warningMsgs: singleWarn ? [{ code: "engine.recut.singleDoc", params: { real: String(Math.round(DEMO_LIMIT_BYTES * 1.2)), max: String(DEMO_LIMIT_BYTES) } }] : [],
+        warning: withWarning ? i18next.t("data.demo.noBookmarks") : singleWarn ? singleText() : null,
+        warningMsgs: withWarning ? [{ code: "data.demo.noBookmarks", params: {} }] : singleWarn ? [{ code: "engine.recut.singleDoc", params: { real: String(Math.round(DEMO_LIMIT_BYTES * 1.2)), max: String(DEMO_LIMIT_BYTES) } }] : [],
         exceeds: req.extras.exceeds.includes(lot.n),
         docs,
       });
@@ -448,7 +449,7 @@ export function installDevDemo(): boolean {
     const finished: Finished = {
       results,
       cancelled,
-      error: mode === "fallo-total" ? `No se pudo escribir en ${dest}: el disco está lleno (demostración de error).` : null,
+      error: mode === "fallo-total" ? i18next.t("data.demo.diskFull", { dest }) : null,
       originals: req.originals === "keep" || results.length === 0 ? null : { mode: req.originals, dir: req.originalsDir || `${dest}\\Procesados` },
       reports: results.length
         ? {

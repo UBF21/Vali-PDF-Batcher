@@ -1,4 +1,5 @@
 import { memo, type ComponentProps, type KeyboardEvent, type Ref } from "react";
+import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
 import { DocThumb } from "./DocThumb";
@@ -95,6 +96,7 @@ function rowKeyHandler(p: DocRowProps) {
  * conservan sus propiedades y no se vuelven a renderizar (lo que mantiene los 60 fps con 500 documentos).
  */
 export const DocRow = memo(function DocRow(props: DocRowProps) {
+  const { t } = useTranslation();
   const { doc: d, pending, duplicate, checked, password, slot, onToggle, onPreview, onTryPassword } = props;
   return (
     <li
@@ -108,7 +110,7 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       // Solo con la fila enfocada: dentro del campo de contraseña las teclas editan el texto.
       onKeyDown={rowKeyHandler(props)}
     >
-      {onToggle && <Checkbox aria-label={`Seleccionar ${d.name}`} checked={checked} onCheckedChange={() => onToggle(d.path)} />}
+      {onToggle && <Checkbox aria-label={t("row.select", { name: d.name })} checked={checked} onCheckedChange={() => onToggle(d.path)} />}
       <PreviewTrigger doc={d} onPreview={onPreview}>
         <DocThumb doc={d} variant="row" password={password} />
       </PreviewTrigger>

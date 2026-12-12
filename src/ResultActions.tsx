@@ -1,4 +1,5 @@
 import { CircleAlert, FileText, FolderOpen, RotateCcw } from "lucide-react";
+import { useLocale } from "./i18n/useLocale";
 import { Button } from "@/components/ui/button";
 
 interface Props {
@@ -13,7 +14,8 @@ interface Props {
 }
 
 /** Barra de acciones: «Nuevo lote» es la primaria; el resto, secundarias con icono. */
-export function ResultActions({ actionError, hasResults, canRetry, retryLabel = "Reintentar pendientes", onNew, onRetry, onReport, onOpenFolder }: Props) {
+export function ResultActions({ actionError, hasResults, canRetry, retryLabel, onNew, onRetry, onReport, onOpenFolder }: Props) {
+  const { t } = useLocale();
   return (
     <footer className="flex flex-wrap items-center gap-2 px-6 py-4 max-[900px]:px-4">
       <p aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground empty:hidden">
@@ -27,18 +29,18 @@ export function ResultActions({ actionError, hasResults, canRetry, retryLabel = 
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-[900px]:w-full">
         {canRetry && (
           <Button type="button" variant="outline" size="lg" onClick={onRetry}>
-            <RotateCcw aria-hidden />{retryLabel}
+            <RotateCcw aria-hidden />{retryLabel ?? t("result.retry.pending")}
           </Button>
         )}
         {hasResults && (
           <Button type="button" variant="outline" size="lg" onClick={onReport}>
-            <FileText aria-hidden />Reporte
+            <FileText aria-hidden />{t("result.act.report")}
           </Button>
         )}
         <Button type="button" variant="outline" size="lg" onClick={onOpenFolder}>
-          <FolderOpen aria-hidden />Abrir carpeta
+          <FolderOpen aria-hidden />{t("result.act.openFolder")}
         </Button>
-        <Button type="button" size="lg" className="px-6 font-semibold" onClick={onNew}>Nuevo lote</Button>
+        <Button type="button" size="lg" className="px-6 font-semibold" onClick={onNew}>{t("result.act.new")}</Button>
       </div>
     </footer>
   );

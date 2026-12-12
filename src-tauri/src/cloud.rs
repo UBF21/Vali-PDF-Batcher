@@ -28,8 +28,13 @@ pub fn is_cloud_only(path: &Path) -> bool {
     }
 }
 
-/// Aviso para el usuario: qué hacer con un archivo solo en la nube.
+/// Aviso para el usuario (mismo texto que `engine.cloud.hint`): qué hacer con un archivo solo en la nube.
 pub const CLOUD_HINT: &str = "Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo.";
+
+/// El aviso como error de comando (la interfaz lo traduce por su código).
+pub fn hint_ipc() -> String {
+    crate::i18n::Msg::new("engine.cloud.hint").ipc()
+}
 
 #[cfg(test)]
 mod tests {

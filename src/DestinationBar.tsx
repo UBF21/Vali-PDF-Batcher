@@ -1,5 +1,7 @@
 import { FolderOpen, FolderSearch, SlidersHorizontal, Tag } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, pickFolder } from "./api";
+import { describeError } from "./errors";
 import type { Settings } from "./types";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -19,6 +21,7 @@ interface Props {
 }
 
 function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "settings" | "onSettings" | "disabled">) {
+  const { t } = useTranslation();
   const empty = settings.destination.trim() === "";
   const choose = async () => {
     const dir = await pickFolder();
@@ -37,10 +40,10 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
         <FolderOpen className="size-4" aria-hidden />
       </span>
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="text-xs text-muted-foreground">Guardar en</span>
-        <span className="truncate font-medium">{empty ? "Elegir carpeta…" : settings.destination}</span>
+        <span className="text-xs text-muted-foreground">{t("dest.saveTo")}</span>
+        <span className="truncate font-medium">{empty ? t("dest.choose") : settings.destination}</span>
       </span>
-      {!empty && <span className="text-xs font-medium text-[var(--brand-text)]">Cambiar</span>}
+      {!empty && <span className="text-xs font-medium text-[var(--brand-text)]">{t("dest.change")}</span>}
     </Button>
   );
 }
@@ -51,8 +54,9 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
  * El destino y el nombre viven solo aquí: la sección «Salida» del panel no los repite (conserva la edición del nombre).
  */
 export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onToggleRules, onEditName, onError }: Props) {
+  const { t } = useTranslation();
   const hasDest = settings.destination.trim() !== "";
-  const openDest = () => api.openPath(settings.destination).catch((e) => onError?.(`No se pudo abrir la carpeta: ${String(e)}`));
+  const openDest = () => api.openPath(settings.destination).catch((e) => onError?.(t("dest.openFailed", { error: describeError(e) })));
   const editName = () => {
     onSettings({ ...settings, rulesPanelOpen: true, rulesOpen: ["output"] });
     onEditName?.();
@@ -63,32 +67,32 @@ export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onTo
       {hasDest && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button type="button" variant="outline" size="icon-lg" className="size-12 rounded-xl short:size-10" aria-label="Abrir la carpeta de destino" onClick={openDest}>
+            <Button type="button" variant="outline" size="icon-lg" className="size-12 rounded-xl short:size-10" aria-label={t("dest.open")} onClick={openDest}>
               <FolderSearch aria-hidden />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Abrir la carpeta de destino</TooltipContent>
+          <TooltipContent>{t("dest.open")}</TooltipContent>
         </Tooltip>
       )}
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button type="button" variant="outline" disabled={disabled} onClick={editName} aria-label={`Cómo se llaman los lotes: ${settings.template}`} className="h-12 short:h-10 min-w-44 max-w-72 justify-start gap-3 rounded-xl bg-card px-3 text-left font-normal max-[1100px]:max-w-52">
+          <Button type="button" variant="outline" disabled={disabled} onClick={editName} aria-label={t("dest.nameAria", { template: settings.template })} className="h-12 short:h-10 min-w-44 max-w-72 justify-start gap-3 rounded-xl bg-card px-3 text-left font-normal max-[1100px]:max-w-52">
             <Tag className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="text-xs text-muted-foreground">Nombre del lote</span>
+              <span className="text-xs text-muted-foreground">{t("dest.name")}</span>
               <span className="truncate font-mono text-xs">{settings.template}</span>
             </span>
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Editar el nombre en Reglas · Salida</TooltipContent>
+        <TooltipContent>{t("dest.nameTip")}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button type="button" variant={rulesOpen ? "secondary" : "outline"} className="h-12 rounded-xl px-4 short:h-10" aria-pressed={rulesOpen} aria-controls="reglas-cuerpo" aria-label="Mostrar u ocultar las reglas" onClick={onToggleRules}>
-            <SlidersHorizontal aria-hidden /> Reglas
+          <Button type="button" variant={rulesOpen ? "secondary" : "outline"} className="h-12 rounded-xl px-4 short:h-10" aria-pressed={rulesOpen} aria-controls="reglas-cuerpo" aria-label={t("dest.rulesAria")} onClick={onToggleRules}>
+            <SlidersHorizontal aria-hidden /> {t("dest.rules")}
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{rulesOpen ? "Ocultar las reglas" : "Mostrar las reglas"}</TooltipContent>
+        <TooltipContent>{rulesOpen ? t("dest.hideRules") : t("dest.showRules")}</TooltipContent>
       </Tooltip>
     </div>
   );
