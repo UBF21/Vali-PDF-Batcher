@@ -33,7 +33,7 @@ const orderedOf = (docs: DocInfo[]): OrderedPlan => ({
     stats: { lots: 1, pages: docs.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
   },
 });
-const progress: Progress = { phase: "merge", lot: 1, lotsTotal: 1, pdfsDone: 1, pagesDone: 10, lotsSealed: 0, pct: 0.4 };
+const progress: Progress = { phase: "merge", lot: 1, lotsTotal: 1, pdfsDone: 1, pagesDone: 10, lotsSealed: 0, pct: 0.4, outcomes: [] };
 const finished: Finished = { results: [], cancelled: false, error: null };
 
 let emitProgress: (p: Progress) => void;

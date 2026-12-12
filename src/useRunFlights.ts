@@ -8,7 +8,8 @@ type Ref = RefObject<HTMLDivElement | null>;
 function flyDoc(root: HTMLElement, overlay: HTMLElement, index: number) {
   const tile = root.querySelector(`[data-doc="${index}"]`);
   const sheets = root.querySelectorAll('[data-testid="run-sheet"]');
-  const target = sheets[sheets.length - 1];
+  // En el avance real un lote entra de una vez y se sella: sin hojas apiladas, la hoja vuela al cuadernillo o al montón.
+  const target = sheets[sheets.length - 1] ?? root.querySelector('[data-testid="run-booklet"]') ?? root.querySelector('[data-testid="run-stack"]');
   if (!tile || !target) return;
   const from = boxIn(tile, root);
   const to = boxIn(target, root);
@@ -43,13 +44,14 @@ export function useRunFlights(root: Ref, overlay: Ref, model: RunModel, reduced:
   const seen = useRef({ docs: model.docsDone, sealed: model.sealed });
   const { docsDone, sealed, current } = model;
   const lot = current?.n ?? sealed;
+  const lotFailed = current?.status === "failed" || current?.status === "skipped";
   useEffect(() => {
     const prev = seen.current;
     seen.current = { docs: docsDone, sealed };
     const r = root.current;
     const o = overlay.current;
     if (reduced || !r || !o) return;
-    if (docsDone > prev.docs) flyDoc(r, o, docsDone - 1);
+    if (docsDone > prev.docs && !lotFailed) flyDoc(r, o, docsDone - 1);
     if (sealed > prev.sealed) flySealed(r, o, lot);
-  }, [docsDone, sealed, lot, reduced, root, overlay]);
+  }, [docsDone, sealed, lot, lotFailed, reduced, root, overlay]);
 }

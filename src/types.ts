@@ -105,6 +105,14 @@ export interface AnalyzeProgress {
   done: number;
   total: number;
 }
+export interface LotMark {
+  n: number;
+  status: LotStatus;
+}
+/**
+ * Progreso real de la unión. `phase` es lo que el motor anuncia: analyze, group, merge (un lote empieza), index (hoja índice),
+ * seal (un lote terminó) y, ya sin lotes, save, originals y reports. `outcomes` dice qué pasó con cada lote ya tratado.
+ */
 export interface Progress {
   phase: string;
   lot: number;
@@ -113,6 +121,7 @@ export interface Progress {
   pagesDone: number;
   lotsSealed: number;
   pct: number;
+  outcomes: LotMark[];
 }
 export type LotStatus = "sealed" | "skipped" | "failed";
 /** Lo que pasó con el original de un documento: su nuevo lugar si se copió o movió, o el motivo si no. */

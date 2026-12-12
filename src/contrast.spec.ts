@@ -41,4 +41,13 @@ describe("contraste de los tokens de texto (WCAG AA 4,5:1)", () => {
       expect(contrast(token(block, "faint"), bg)).toBeLessThan(contrast(token(block, "muted-foreground"), bg));
     }
   });
+
+  it("el contorno de foco por teclado se distingue (3:1) de todas las superficies (WCAG 1.4.11)", () => {
+    for (const block of [":root", ".dark"] as const) {
+      for (const surface of ["background", "card", "muted"]) {
+        const ratio = contrast(token(block, "focus-ring"), token(block, surface));
+        expect(ratio, `--focus-ring sobre --${surface} (${block}) = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
 });

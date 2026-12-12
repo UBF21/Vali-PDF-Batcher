@@ -255,8 +255,8 @@ export function DocPreview({ docs, target, onTarget, onClose, passwordFor, onUnl
               onRemove={onRemove ? () => onRemove(doc.path) : undefined}
               onClose={onClose}
             />
-            <div className={`grid min-h-0 flex-1 gap-3 ${showDetails ? "min-[900px]:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
-              <div className="flex min-h-0 min-w-0 flex-col gap-2">
+            <div className={`grid min-h-0 flex-1 content-start gap-3 overflow-y-auto min-[900px]:overflow-visible ${showDetails ? "min-[900px]:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
+              <div className="flex min-h-0 min-w-0 shrink-0 flex-col gap-2 max-[899px]:h-[19rem] min-[900px]:shrink">
                 <div className="flex min-h-48 flex-1 flex-col items-center gap-3 overflow-auto rounded-lg bg-muted p-4 [scrollbar-width:thin]">
                   <div className="flex flex-col items-center gap-3 " style={{ zoom }}>
                     <div className="shadow-lg">
@@ -281,7 +281,7 @@ export function DocPreview({ docs, target, onTarget, onClose, passwordFor, onUnl
                 <ViewerBar index={index} total={docs.length} zoom={zoom} onZoom={setZoom} onGo={go} />
               </div>
               {showDetails && (
-                <ScrollArea id="doc-details" className="min-h-0 max-h-72 min-w-0 min-[900px]:max-h-none">
+                <ScrollArea id="doc-details" className="min-h-0 min-w-0 shrink-0 min-[900px]:shrink">
                   <div className="pr-3">
                     <DetailsPanel doc={doc} password={password} placement={placementFor?.(doc.path)} onReveal={() => void api.revealPath?.(doc.path)} />
                   </div>

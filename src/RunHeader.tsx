@@ -2,7 +2,7 @@ import NumberFlow from "@number-flow/react";
 import { Merge, Pause } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPages } from "./format";
-import type { RunModel } from "./runModel";
+import { stageLine, type RunModel } from "./runModel";
 import type { Progress } from "./types";
 
 interface Props {
@@ -31,8 +31,8 @@ export function RunHeader({ progress, model, paused, pct }: Props) {
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight">Uniendo los lotes</h2>
           <p id="run-lot-line" role="status" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            {progress ? <span>{`Lote ${progress.lot} de ${progress.lotsTotal}`}</span> : <span>Preparando…</span>}
-            {progress && cur && <span>{` · ${model.pagesInLot} de ${formatPages(cur.pages)}`}</span>}
+            <span>{stageLine(progress, model)}</span>
+            {progress && cur && model.stage === "merge" && <span>{` · ${model.pagesInLot} de ${formatPages(cur.pages)}`}</span>}
             {paused && <span>{" · En pausa"}</span>}
           </p>
         </div>

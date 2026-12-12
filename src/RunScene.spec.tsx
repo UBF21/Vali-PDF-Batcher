@@ -50,6 +50,7 @@ describe("RunRail", () => {
     expect(rail.getAttribute("aria-hidden")).toBe("true");
     expect([...rail.querySelectorAll("[data-lot]")].map((e) => e.getAttribute("data-status"))).toEqual(["sealed", "active", "pending", "failed"]);
     expect(screen.getByText("1 de 4 sellados")).toBeTruthy();
+    expect(screen.getByText("1 con fallo")).toBeTruthy();
   });
 });
 
@@ -59,6 +60,15 @@ describe("RunPhases", () => {
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(4);
     expect(items.map((i) => i.getAttribute("aria-current"))).toEqual([null, null, "step", null]);
+    expect(items.map((i) => i.getAttribute("data-state"))).toEqual(["done", "done", "active", "pending"]);
+  });
+  it("sin noticias del motor todo está pendiente; no se da nada por hecho", () => {
+    render(<RunPhases current={-1} paused={false} />);
+    expect(screen.getAllByRole("listitem").map((i) => i.getAttribute("data-state"))).toEqual(["pending", "pending", "pending", "pending"]);
+  });
+  it("con la fase de guardado todo lo anterior está hecho", () => {
+    render(<RunPhases current={3} paused={false} />);
+    expect(screen.getAllByRole("listitem").map((i) => i.getAttribute("data-state"))).toEqual(["done", "done", "done", "active"]);
   });
 });
 
@@ -73,15 +83,16 @@ describe("deriveRun · escena", () => {
   };
   const docs = [2, 3, 3].map((pages, i) => ({ path: `${i}`, name: `${i}`, size: 1, pages, status: "ok" as const, modified: 0, created: 0 }));
   it("expone documentos hechos, pendientes y páginas por documento", () => {
-    const p: Progress = { phase: "merge", lot: 1, lotsTotal: 2, pdfsDone: 1, pagesDone: 2, lotsSealed: 0, pct: 0.2 };
+    const p: Progress = { phase: "merge", lot: 1, lotsTotal: 2, pdfsDone: 1, pagesDone: 2, lotsSealed: 0, pct: 0.2, outcomes: [] };
     const m = deriveRun(p, plan, false, docs);
     expect(m.docsDone).toBe(1);
     expect(m.pending).toBe(1);
     expect(m.lots[0].docPages).toEqual([2, 3]);
     expect(phaseOf(m)).toBe(2);
   });
-  it("pasa a Guardar cuando todos los lotes están resueltos", () => {
-    const p: Progress = { phase: "seal", lot: 2, lotsTotal: 2, pdfsDone: 3, pagesDone: 8, lotsSealed: 2, pct: 1 };
-    expect(phaseOf(deriveRun(p, plan, false))).toBe(3);
+  it("pasa a Guardar solo cuando el motor anuncia que guarda", () => {
+    const sealed: Progress = { phase: "seal", lot: 2, lotsTotal: 2, pdfsDone: 3, pagesDone: 8, lotsSealed: 2, pct: 1, outcomes: [{ n: 1, status: "sealed" }, { n: 2, status: "sealed" }] };
+    expect(phaseOf(deriveRun(sealed, plan, false))).toBe(2);
+    expect(phaseOf(deriveRun({ ...sealed, phase: "reports" }, plan, false))).toBe(3);
   });
 });

@@ -85,7 +85,7 @@ function RunBody({ model, paused, docsDone, pagesDone, elapsed, pct01 }: BodyPro
       </div>
       <div className="flex min-h-[220px] min-w-0 flex-col gap-3">
         <RunStats model={model} docsDone={docsDone} pagesDone={pagesDone} elapsed={elapsed} pct01={pct01} />
-        <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border border-dashed p-3">
+        <div className="flex min-h-0 flex-initial flex-col gap-2 rounded-xl border border-dashed p-3">
           <h3 className="flex items-baseline justify-between text-xs font-medium text-muted-foreground">
             <span>Lotes</span>
             <b className="text-sm text-foreground tabular-nums">{model.sealed}</b>
@@ -126,7 +126,7 @@ export function RunPanel({
         <RunPhases current={phaseOf(model)} paused={ctl.paused} />
         <ProgressBar value={pct} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-labelledby="run-lot-line" className="h-3 min-w-48 flex-1" />
       </div>
-      <RunBody model={model} paused={ctl.paused} docsDone={progress?.pdfsDone ?? 0} pagesDone={progress?.pagesDone ?? 0} elapsed={elapsed} pct01={pct01} />
+      <RunBody model={model} paused={ctl.paused} docsDone={model.docsJoined} pagesDone={model.pagesJoined} elapsed={elapsed} pct01={pct01} />
       <Separator />
       <RunActions
         originals={originalsMode}

@@ -68,8 +68,10 @@ function Stats({ finished, leftOutCount }: { finished: Finished; leftOutCount: n
   const pages = sealed.reduce((a, r) => a + r.pages, 0);
   const docs = sealed.reduce((a, r) => a + (r.docs?.length ?? 0), 0);
   const weight = splitBytes(sealed.reduce((a, r) => a + r.bytes, 0));
+  const count = 3 + Number(docs > 0) + Number(failed > 0) + Number(leftOutCount > 0);
+  // Ventana estrecha: una sola fila (hasta 4 cifras) o tres columnas, para que la cabecera no se coma el alto.
   return (
-    <div className="grid w-full grid-cols-2 gap-3 min-[1100px]:w-auto min-[1100px]:auto-cols-fr min-[1100px]:grid-flow-col">
+    <div className={cn("grid w-full gap-2 min-[1100px]:w-auto min-[1100px]:auto-cols-fr min-[1100px]:grid-flow-col min-[1100px]:gap-3", count <= 4 ? "auto-cols-fr grid-flow-col" : "grid-cols-3")}>
       <Stat value={sealed.length} label={plural(sealed.length, "Lote sellado", "Lotes sellados")} />
       {docs > 0 && <Stat value={docs} label={plural(docs, "Documento unido", "Documentos unidos")} />}
       <Stat value={pages} label={plural(pages, "Página", "Páginas")} />

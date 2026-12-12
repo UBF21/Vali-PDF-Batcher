@@ -39,7 +39,7 @@ impl Throttle {
 #[derive(Debug)]
 pub struct MergeGate {
     throttle: Throttle,
-    last: Option<(String, u32, u32)>,
+    last: Option<(String, u32, u32, usize)>,
 }
 
 impl MergeGate {
@@ -48,9 +48,9 @@ impl MergeGate {
     }
 
     pub fn allow(&mut self, now: Instant, p: &crate::merge::Progress) -> bool {
-        let key = (p.phase.clone(), p.lot, p.lots_sealed);
+        let key = (p.phase.clone(), p.lot, p.lots_sealed, p.outcomes.len());
         let changed = self.last.as_ref() != Some(&key);
-        let ok = self.throttle.allow(now, changed || p.pct >= 100.0);
+        let ok = self.throttle.allow(now, changed || p.pct >= 1.0);
         if ok {
             self.last = Some(key);
         }
@@ -128,18 +128,18 @@ mod tests {
     }
 
     fn progress(phase: &str, lot: u32, sealed: u32, pct: f64) -> crate::merge::Progress {
-        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, pdfs_done: 0, pages_done: 0, lots_sealed: sealed, pct }
+        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, pdfs_done: 0, pages_done: 0, lots_sealed: sealed, pct, outcomes: Vec::new() }
     }
 
     #[test]
     fn merge_gate_drops_repeats_but_keeps_lot_changes_and_the_end() {
         let base = Instant::now();
         let mut g = MergeGate::new();
-        assert!(g.allow(base, &progress("merging", 1, 0, 1.0)));
-        assert!(!g.allow(ms(base, 3), &progress("merging", 1, 0, 2.0)));
-        assert!(g.allow(ms(base, 4), &progress("merging", 2, 1, 40.0)), "cambio de lote");
-        assert!(!g.allow(ms(base, 5), &progress("merging", 2, 1, 41.0)));
-        assert!(g.allow(ms(base, 6), &progress("merging", 2, 1, 100.0)), "100 %");
+        assert!(g.allow(base, &progress("merging", 1, 0, 0.01)));
+        assert!(!g.allow(ms(base, 3), &progress("merging", 1, 0, 0.02)));
+        assert!(g.allow(ms(base, 4), &progress("merging", 2, 1, 0.4)), "cambio de lote");
+        assert!(!g.allow(ms(base, 5), &progress("merging", 2, 1, 0.41)));
+        assert!(g.allow(ms(base, 6), &progress("merging", 2, 1, 1.0)), "100 %");
     }
 
     #[test]

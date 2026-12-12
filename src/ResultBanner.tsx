@@ -52,7 +52,7 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
         <ResultHeader state={state} finished={finished} leftOutCount={leftOut.length} />
         <Separator />
         {(hasResults || hasSide) && (
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 overflow-y-auto p-6 max-[900px]:grid-cols-1 max-[900px]:p-4">
+          <div data-slot="result-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-6 overflow-y-auto p-6 max-[900px]:grid-cols-1 max-[900px]:p-4">
             {hasResults && (
               <div className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-semibold">Lotes generados</h3>

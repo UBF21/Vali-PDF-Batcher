@@ -2,6 +2,8 @@
 // todo en la ventana real con facturas reales. La unión se detiene con «Pausar» (la pausa se aplica entre lotes) para
 // poder medir la escena con el progreso real congelado.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { joinButton, page, resetApp, shot, sleep, useApp, waitFor, corpusPdfs } from "./harness.mjs";
 import { lowContrast } from "./contraste.mjs";
@@ -87,6 +89,79 @@ describe("escena de «uniendo»", { skip }, () => {
     assert.ok((await count("[data-testid=run-wall] [data-state=done]")) >= 1, "el avance sigue visible (estático)");
     await shot("268-uniendo-escena-sin-movimiento");
     await finish();
+  });
+});
+
+describe("lote fallido en vivo", { skip }, () => {
+  it("un lote del medio falla (PDF roto sin cambiar de tamaño ni fecha) y la escena marca ESE lote; los demás se sellan", async () => {
+    await viewport(1200, 780);
+    await resetApp();
+    const files = await loadMany(TOTAL);
+    await page.getByLabel("Máx. páginas por lote").fill("1");
+    await page.getByText(new RegExp(`Lote ${TOTAL} ·`)).waitFor();
+    // Misma longitud y misma fecha: el análisis sigue creyendo que no cambió, pero qpdf ya no puede leerlo.
+    const victim = files[1];
+    const { atime, mtime } = fs.statSync(victim);
+    const bytes = fs.readFileSync(victim);
+    bytes.fill(0, bytes.length - 1024);
+    fs.writeFileSync(victim, bytes);
+    fs.utimesSync(victim, atime, mtime);
+    await joinButton().click();
+    // Se pausa y se reanuda a golpes hasta ver, con la unión detenida, el fallo del lote 2 y lotes posteriores sin tratar.
+    let seen = null;
+    for (let i = 0; i < 40 && !seen; i++) {
+      const pause = page.getByRole("button", { name: "Pausar" });
+      if (!(await pause.count())) break;
+      await pause.click();
+      await page.getByText(/En pausa/).waitFor();
+      await sleep(900);
+      const st = await page.evaluate(() => [...document.querySelectorAll("[data-testid=run-rail] [data-lot]")].map((e) => [Number(e.getAttribute("data-lot")), e.getAttribute("data-status")]));
+      if (st.some(([, s]) => s === "failed") && st.some(([, s]) => s === "pending")) seen = st;
+      else await page.getByRole("button", { name: "Reanudar" }).click();
+      await sleep(120);
+    }
+    assert.ok(seen, "se vio el lote fallido con la unión detenida a mitad");
+    const failed = seen.filter(([, s]) => s === "failed").map(([n]) => n);
+    assert.deepEqual(failed, [2], "solo el lote 2 consta como fallido");
+    assert.equal(seen.find(([n]) => n === 1)[1], "sealed", "el lote anterior sigue sellado");
+    assert.equal(seen.find(([n]) => n === 3)[1], "sealed", "el lote posterior se selló pese al fallo");
+    // La lista, el muro y la franja coinciden en cuál falló.
+    assert.equal(await page.locator("ul[aria-label='Lotes de la unión'] li[data-status=failed]").count(), 1);
+    assert.match(await page.locator("ul[aria-label='Lotes de la unión'] li[data-status=failed]").innerText(), /Lote 2\b/);
+    assert.equal(await page.locator("[data-testid=run-wall] li[data-status=failed]").getAttribute("data-lot"), "2");
+    assert.match(await page.locator("[data-testid=run-rail]").innerText(), /1 con fallo/);
+    const sc = await pageScroll();
+    assert.ok(sc.sh <= sc.ch && sc.sw <= sc.cw, "sin scroll global");
+    await shot("273-uniendo-lote-fallido-en-vivo");
+    await finish();
+    await page.getByText(path.basename(victim)).first().waitFor();
+  });
+});
+
+describe("fases reales de la unión", { skip }, () => {
+  it("Analizar, Agrupar, Unir y Guardar se encienden con lo que anuncia el motor, en ese orden", async () => {
+    await viewport(1200, 780);
+    await resetApp();
+    await loadMany(12);
+    await page.getByLabel("Máx. páginas por lote").fill("1");
+    await page.getByText(/Lote 12 ·/).waitFor();
+    await page.evaluate(() => {
+      window.__steps = [];
+      const read = () => {
+        const s = [...document.querySelectorAll("ol[aria-label='Fases de la unión'] li")].map((l) => l.getAttribute("data-state")[0]).join("");
+        if (s && window.__steps.at(-1) !== s) window.__steps.push(s);
+      };
+      new MutationObserver(read).observe(document.body, { subtree: true, attributes: true, childList: true });
+    });
+    await joinButton().click();
+    await page.getByRole("button", { name: "Nuevo lote" }).waitFor({ timeout: 120000 });
+    const steps = await page.evaluate(() => window.__steps);
+    const rank = (s) => [...s].reduce((a, c, k) => (c === "a" ? k : a), -1);
+    assert.ok(steps.length >= 2, `se observaron varias fases (${steps.join(" ")})`);
+    const ranks = steps.map(rank);
+    assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), `las fases nunca retroceden (${steps.join(" ")})`);
+    assert.ok(steps.some((s) => s[2] === "a"), "Unir estuvo activa");
+    assert.ok(steps.every((s) => s[0] !== "d" || s[1] !== "p"), "nunca Analizar hecha con Agrupar pendiente");
   });
 });
 

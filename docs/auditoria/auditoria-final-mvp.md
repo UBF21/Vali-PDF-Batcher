@@ -230,3 +230,19 @@ Re-corte por peso real (diferido por spec, M3), menú contextual por fila, virtu
 ## No verificable aquí
 
 Bitdefender, diálogos nativos reales, Explorador real, instalador NSIS firmado, lector de pantalla, memoria con PDFs de 100 MB, la atribución del aviso de Windows con la app instalada (solo comprobada en el script del instalador), la X de la barra de título y la impresión humana de fluidez con la app instalada: pasos en `docs/verificacion-manual-m1.md`, secciones 7.1 a 7.7.
+
+## Lote G (lote fallido en vivo, fases reales, escena adaptable y revisión visual)
+
+**A. Lote fallido en vivo.** `merge-progress` lleva ahora `outcomes: [{n, status}]` (sealed | skipped | failed), emitido desde `merge.rs` en el instante en que cada lote termina. `deriveRun`, `RunLots`, `RunWall` y `RunRail` leen esa lista; la inferencia por orden se eliminó. Un lote omitido por «Conflict::Skip» es ahora `skipped`, ya no se confunde con fallo. `#[serde(default)]` mantiene compatible el contrato anterior. Pruebas: cargo (fallo en el lote del medio, omitido, deserialización antigua), vitest (modelo, lotes, muro, riel, demo `?demo=fallo-medio`) y e2e real `escena-union` («lote fallido en vivo»: PDF roto sin cambiar tamaño ni fecha, se marca ESE lote, los demás se sellan; captura 273).
+
+**B. Fases reales.** El motor anuncia `analyze`, `group`, `merge`, `index`, `seal`, `save`, `originals`, `reports`. `RunPhases` se enciende con ellas (`data-state`), sin simulación.
+- Analizar = repaso por documento al empezar la unión (comprueba que cada archivo no cambió desde el análisis). El análisis profundo real ocurre antes, en `analyze-progress`.
+- Agrupar = fijar el plan y los totales al empezar; la agrupación real se calcula antes de pulsar Unir (plan.rs), por eso es breve.
+- Unir = lotes (qpdf une cada lote de forma atómica: no hay avance por documento dentro de un lote; los documentos se cuentan al sellar el lote).
+- Guardar = guardar, mover originales y escribir reportes. Su estado «hecho» casi nunca se ve: el panel se sustituye por el resultado al terminar. La referencia 02 dibuja estos cuatro pasos solo como adorno (clases `.on`, sin lógica); aquí se vinculan a eventos reales, no hay fase de la referencia sin correspondencia.
+
+**C. Escena para pantallas grandes.** `wallLayout` elige el recuadro más grande que cabe (subcolumnas para lotes con muchos documentos, densidad adaptable, sin números si no caben), `useBoxSize` mide el contenedor y la tarjeta pasa a la derecha con contenedor ≥ 860 px. Verificado visualmente con 1, 2, 5 y 30 lotes y de 3 a 500 documentos, sin scroll global.
+
+**D. Revisión visual real.** El `resize_window` de Chrome MCP no cambia el tamaño real de la ventana; se usó `playwright-core` sobre Chrome real con emulación CDP (`Emulation.setDeviceMetricsOverride`) a 1600/1200/900/720, claro y oscuro, y `reducedMotion`. No es un iframe. Correcciones hechas: resultados a 720×560 (estadísticas compactas, acciones siempre visibles), visor de PDF a <900 px (la vista previa y el detalle ya no se tapan; el zoom funciona) y **foco por teclado** (contorno de 2 px con `--focus-ring`, ≥3:1 en claro y oscuro, comprobado en `contrast.spec.ts`). Capturas finales 274-298 en `docs/design/screenshots/` (`NNN-revision-*`).
+
+Límites: no se abrió una a una cada combinación oscuro × cada ancho (se abrieron representativas); la emulación de reducir movimiento la cubre el e2e existente, no una captura propia nueva.

@@ -18,7 +18,7 @@ const SIZES = [
 ];
 
 /** Pasan: el visor de la lista (ScrollArea), el cuerpo del panel de Reglas y la lista de lotes del resultado. */
-const allowed = (s) => s.slot === "scroll-area-viewport" || s.slot === "run-body" || s.slot === "run-lots" || s.id === "reglas-cuerpo" || s.inRules;
+const allowed = (s) => s.slot === "scroll-area-viewport" || s.slot === "run-body" || s.slot === "run-lots" || s.slot === "result-body" || s.id === "reglas-cuerpo" || s.inRules;
 
 async function check(label) {
   const sc = await pageScroll();

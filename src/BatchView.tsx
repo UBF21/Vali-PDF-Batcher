@@ -230,7 +230,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
   const showBanners = !!batch.error || phase === "running" || (phase === "finished" && !!batch.finished);
 
   const bannerNode = showBanners ? (
-    <div aria-live="polite" className={cn("flex flex-col gap-3", phase === "running" && "min-h-0 flex-1")}>
+    <div aria-live="polite" className={cn("flex flex-col gap-3", (phase === "running" || phase === "finished") && "min-h-0 flex-1")}>
       {batch.error && !(phase === "finished" && batch.finished?.error === batch.error) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
           <p className="flex min-w-0 flex-1 items-start gap-2">
@@ -276,13 +276,10 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles }:
           <DestinationBar settings={settings} onSettings={onSettings} disabled={false} rulesOpen={rulesOpen} onToggleRules={toggleRules} onEditName={() => setSheetOpen(true)} onError={setListError} />
         )}
         <div data-testid="batch-layout" className="flex min-h-0 flex-1 border-t">
-        {phase === "running" ? (
-          // La unión en curso ocupa todo el alto disponible: su cuerpo se adapta y solo él desplaza si la ventana es muy baja.
+        {busy ? (
+          // La unión en curso y su resultado ocupan todo el alto disponible: solo su cuerpo desplaza si la ventana es muy baja
+          // y las acciones (Nuevo lote, Reporte…) quedan siempre a la vista.
           <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6 py-4 max-[900px]:px-4">{bannerNode}</div>
-        ) : busy ? (
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="flex min-w-0 flex-col gap-3 px-6 py-4 max-[900px]:px-4">{bannerNode}</div>
-          </ScrollArea>
         ) : (
         <ResizablePanelGroup key={`${docked}`} orientation="horizontal" className="min-h-0 flex-1">
           <ResizablePanel defaultSize={docked ? `${100 - settings.rulesPanelSize}%` : "100%"} minSize="40%" className="flex min-h-0 flex-col">

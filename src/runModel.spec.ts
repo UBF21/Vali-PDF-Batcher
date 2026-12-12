@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, deriveRun, etaSeconds } from "./runModel";
+import { clock, deriveRun, etaSeconds, phaseOf, stageLine } from "./runModel";
 import type { Plan, Progress } from "./types";
 
 const plan: Plan = {
@@ -11,35 +11,104 @@ const plan: Plan = {
   pending: [],
   stats: { lots: 3, pages: 55, fill: 1, estBytes: 30, low: 0, exceeds: 0 },
 };
-const prog = (o: Partial<Progress>): Progress => ({ phase: "merge", lot: 1, lotsTotal: 3, pdfsDone: 0, pagesDone: 0, lotsSealed: 0, pct: 0, ...o });
+const prog = (o: Partial<Progress>): Progress => ({ phase: "merge", lot: 1, lotsTotal: 3, pdfsDone: 0, pagesDone: 0, lotsSealed: 0, pct: 0, outcomes: [], ...o });
+
+const sealed = (n: number) => ({ n, status: "sealed" as const });
+const failed = (n: number) => ({ n, status: "failed" as const });
 
 describe("deriveRun", () => {
-  it("sin progreso todo está pendiente", () => {
+  it("sin progreso todo está pendiente y no hay fase", () => {
     const m = deriveRun(null, plan, false);
     expect(m.lots.every((l) => l.status === "pending")).toBe(true);
     expect(m.current).toBeNull();
+    expect(m.stage).toBe("waiting");
+    expect(phaseOf(m)).toBe(-1);
     expect(m.totalPages).toBe(55);
     expect(m.totalDocs).toBe(5);
   });
   it("reparte sellados, en curso y pendientes y calcula lo hecho dentro del lote", () => {
-    const m = deriveRun(prog({ lot: 2, lotsSealed: 1, pdfsDone: 3, pagesDone: 35 }), plan, false);
+    const m = deriveRun(prog({ lot: 2, lotsSealed: 1, outcomes: [sealed(1)], pdfsDone: 3, pagesDone: 35 }), plan, false);
     expect(m.lots.map((l) => l.status)).toEqual(["sealed", "active", "pending"]);
     expect(m.docsInLot).toBe(1);
     expect(m.pagesInLot).toBe(15);
+    expect(m.docsJoined).toBe(3);
+    expect(m.pagesJoined).toBe(35);
   });
   it("en pausa el lote en curso queda pausado", () => {
     expect(deriveRun(prog({ lot: 1 }), plan, true).lots[0].status).toBe("paused");
   });
-  it("cuenta como fallidos los lotes que quedaron atrás sin sellar", () => {
-    const m = deriveRun(prog({ lot: 3, lotsSealed: 1 }), plan, false);
+  it("marca fallido el lote que el motor dice que falló, sea cual sea su posición", () => {
+    const m = deriveRun(prog({ phase: "merge", lot: 3, lotsSealed: 1, outcomes: [sealed(1), failed(2)], pdfsDone: 4, pagesDone: 50 }), plan, false);
     expect(m.failed).toBe(1);
     expect(m.lots.map((l) => l.status)).toEqual(["sealed", "failed", "active"]);
   });
-  it("en la fase seal el lote está completo", () => {
-    const m = deriveRun(prog({ phase: "seal", lot: 1, lotsSealed: 1, pdfsDone: 2, pagesDone: 20 }), plan, false);
+  it("un fallo intermitente no arrastra a los lotes sellados que lo rodean", () => {
+    const m = deriveRun(prog({ phase: "seal", lot: 3, lotsSealed: 2, outcomes: [sealed(1), failed(2), sealed(3)], pdfsDone: 5, pagesDone: 55, pct: 1 }), plan, false);
+    expect(m.lots.map((l) => l.status)).toEqual(["sealed", "failed", "sealed"]);
+    expect([m.sealed, m.failed]).toEqual([2, 1]);
+    expect(m.docsJoined).toBe(3);
+    expect(m.pagesJoined).toBe(25);
+    expect(m.docsDone).toBe(5);
+  });
+  it("un lote que falla no se presenta como sellándose ni con documentos unidos", () => {
+    const m = deriveRun(prog({ phase: "seal", lot: 2, lotsSealed: 1, outcomes: [sealed(1), failed(2)], pdfsDone: 4, pagesDone: 50 }), plan, false);
+    expect(m.current?.status).toBe("failed");
+    expect(m.sealing).toBe(false);
+    expect(m.docsInLot).toBe(0);
+    expect(m.pagesInLot).toBe(0);
+  });
+  it("un lote omitido por conflicto no cuenta como fallido", () => {
+    const m = deriveRun(prog({ phase: "seal", lot: 2, outcomes: [{ n: 1, status: "skipped" }, sealed(2)], lotsSealed: 1 }), plan, false);
+    expect(m.lots.map((l) => l.status)).toEqual(["skipped", "sealed", "pending"]);
+    expect([m.skipped, m.failed]).toEqual([1, 0]);
+  });
+  it("en la fase seal de un lote sellado el lote está completo", () => {
+    const m = deriveRun(prog({ phase: "seal", lot: 1, lotsSealed: 1, outcomes: [sealed(1)], pdfsDone: 2, pagesDone: 20 }), plan, false);
     expect(m.sealing).toBe(true);
     expect(m.lots[0].status).toBe("sealed");
     expect(m.pagesInLot).toBe(20);
+  });
+  it("en la hoja índice el lote sigue en curso", () => {
+    const m = deriveRun(prog({ phase: "index", lot: 1 }), plan, false);
+    expect(m.lots[0].status).toBe("active");
+    expect(m.phase).toBe("index");
+  });
+});
+
+describe("fases reales", () => {
+  const step = (p: Partial<Progress>) => phaseOf(deriveRun(prog(p), plan, false));
+  it("cada fase anunciada por el motor enciende su paso", () => {
+    expect(step({ phase: "analyze", lot: 0 })).toBe(0);
+    expect(step({ phase: "group", lot: 0 })).toBe(1);
+    expect(step({ phase: "merge", lot: 1 })).toBe(2);
+    expect(step({ phase: "index", lot: 1 })).toBe(2);
+    expect(step({ phase: "seal", lot: 3, lotsSealed: 3, outcomes: [sealed(1), sealed(2), sealed(3)] })).toBe(2);
+    expect(step({ phase: "save", lot: 3 })).toBe(3);
+    expect(step({ phase: "originals", lot: 3 })).toBe(3);
+    expect(step({ phase: "reports", lot: 3 })).toBe(3);
+  });
+  it("mientras se verifica o agrupa no hay lote en curso ni documentos unidos", () => {
+    const m = deriveRun(prog({ phase: "analyze", lot: 0, pdfsDone: 3 }), plan, false);
+    expect(m.current).toBeNull();
+    expect(m.docsDone).toBe(0);
+    expect(m.lots.every((l) => l.status === "pending")).toBe(true);
+  });
+  it("al guardar los lotes ya tratados conservan su desenlace y no hay lote en curso", () => {
+    const m = deriveRun(prog({ phase: "reports", lot: 3, lotsSealed: 2, outcomes: [sealed(1), failed(2), sealed(3)], pdfsDone: 5, pagesDone: 55 }), plan, false);
+    expect(m.current).toBeNull();
+    expect(m.lots.map((l) => l.status)).toEqual(["sealed", "failed", "sealed"]);
+  });
+  it("la línea de estado dice lo que hace el motor", () => {
+    const line = (p: Partial<Progress>) => {
+      const pr = prog(p);
+      return stageLine(pr, deriveRun(pr, plan, false));
+    };
+    expect(stageLine(null, deriveRun(null, plan, false))).toBe("Preparando…");
+    expect(line({ phase: "analyze", lot: 0, pdfsDone: 2 })).toBe("Verificando documentos · 2 de 5");
+    expect(line({ phase: "group", lot: 0 })).toBe("Fijando 3 lotes");
+    expect(line({ phase: "merge", lot: 2 })).toBe("Lote 2 de 3");
+    expect(line({ phase: "originals", lot: 3 })).toBe("Guardando · moviendo los originales");
+    expect(line({ phase: "reports", lot: 3 })).toBe("Guardando · escribiendo los reportes");
   });
 });
 

@@ -22,10 +22,13 @@ export function RunStage({ model, paused }: { model: RunModel; paused: boolean }
       data-testid="run-stage"
       data-paused={paused || undefined}
       data-reduced={reduced || undefined}
-      className="relative flex min-h-[240px] flex-1 min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/30"
+      className="@container relative flex min-h-[240px] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-muted/30"
     >
-      <RunWall lots={model.lots} docsDone={model.docsDone} pending={model.pending} />
-      <RunLotCard model={model} />
+      {/* Estrecho: el muro arriba y la tarjeta debajo; ancho: el muro a la izquierda y la tarjeta del lote a la derecha. */}
+      <div className="flex min-h-0 flex-1 flex-col @min-[860px]:flex-row">
+        <RunWall lots={model.lots} docsDone={model.docsDone} pending={model.pending} />
+        <RunLotCard model={model} />
+      </div>
       <div ref={overlay} aria-hidden className="pointer-events-none absolute inset-0 z-10" />
     </div>
   );

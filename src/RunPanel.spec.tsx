@@ -13,14 +13,14 @@ const plan: Plan = {
   pending: [],
   stats: { lots: 2, pages: 20, fill: 1, estBytes: 2, low: 0, exceeds: 0 },
 };
-const progress: Progress = { phase: "merge", lot: 2, lotsTotal: 2, pdfsDone: 1, pagesDone: 10, lotsSealed: 1, pct: 0.5 };
+const progress: Progress = { phase: "merge", lot: 2, lotsTotal: 2, pdfsDone: 1, pagesDone: 10, lotsSealed: 1, pct: 0.5, outcomes: [{ n: 1, status: "sealed" }] };
 
 afterEach(cleanup);
 
 describe("RunPanel", () => {
   it("sin progreso muestra «Preparando…» y el botón Cancelar activo", () => {
     render(<RunPanel progress={null} plan={plan} onCancel={() => undefined} />);
-    expect(screen.getByText("Preparando…")).toBeTruthy();
+    expect(screen.getAllByText("Preparando…").length).toBeGreaterThan(0);
     expect((screen.getByRole("button", { name: "Cancelar" }) as HTMLButtonElement).disabled).toBe(false);
   });
   it("con progreso muestra el lote actual y el avance accesible", () => {

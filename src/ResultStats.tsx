@@ -25,8 +25,8 @@ const TONE = { default: "text-foreground", warning: "text-warning", destructive:
 
 export function Stat({ value, label, suffix, tone = "default", decimals }: StatProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-xl border bg-background/60 px-4 py-3">
-      <strong className={`flex items-baseline gap-1 text-3xl leading-none font-semibold tabular-nums ${TONE[tone]}`}>
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-xl border bg-background/60 px-4 py-3 max-[1100px]:px-3 max-[1100px]:py-2">
+      <strong className={`flex items-baseline gap-1 text-3xl leading-none max-[1100px]:text-2xl font-semibold tabular-nums ${TONE[tone]}`}>
         <NumberFlow value={value} locales="es" format={decimals ? { maximumFractionDigits: 1 } : undefined} />
         {suffix && <span className="text-sm font-medium text-muted-foreground">{suffix}</span>}
       </strong>

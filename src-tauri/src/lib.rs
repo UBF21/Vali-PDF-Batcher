@@ -240,7 +240,7 @@ fn run_guarded_at(
     // Los resultados se acumulan fuera de `catch_unwind`: un pánico no pierde los lotes ya sellados.
     let mut results = Vec::new();
     let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        merge::run_merge_into(request, merger, cancel, pause, on, now, &mut results)
+        merge::run_merge_into(request, merger, cancel, pause, &mut *on, now, &mut results)
     }));
     let (cancelled, error, touch_originals) = match outcome {
         // Si se pidió cancelar pero ya estaban todos los lotes, no se canceló nada.
@@ -253,10 +253,16 @@ fn run_guarded_at(
     };
     // Las huellas se leen ANTES de mover los originales; un fallo inesperado aquí no debe impedir que la interfaz
     // reciba el resultado de los lotes.
+    if !results.is_empty() {
+        on(merge::progress_after(request, &results, "save"));
+    }
     if request.extras.hashes {
         let _ = std::panic::catch_unwind(AssertUnwindSafe(|| report::attach_hashes(&mut results)));
     }
     let originals = if touch_originals {
+        if request.originals != merge::OriginalsMode::Keep {
+            on(merge::progress_after(request, &results, "originals"));
+        }
         std::panic::catch_unwind(AssertUnwindSafe(|| originals::apply_originals(request, &mut results)))
             .ok()
             .flatten()
@@ -267,6 +273,9 @@ fn run_guarded_at(
     // Los reportes se escriben aunque se cancele o falle algo, siempre que haya al menos un lote sellado, y su
     // fallo es un aviso: nunca cambia el resultado de la unión.
     let elapsed = started.elapsed();
+    if !results.is_empty() {
+        on(merge::progress_after(request, &results, "reports"));
+    }
     let reports = std::panic::catch_unwind(AssertUnwindSafe(|| report::write_reports(request, &results, elapsed, &now)))
         .unwrap_or_else(|_| Some(report::Reports { errors: vec!["No se pudieron escribir los reportes por un error interno.".into()], ..Default::default() }));
     Finished { results, cancelled, error, originals, reports }
@@ -642,6 +651,15 @@ mod tests {
         let f = run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
         assert!(f.error.is_none());
         assert_eq!(f.results.len(), 1);
+    }
+
+    #[test]
+    fn a_finished_run_announces_the_closing_phases_after_the_last_lot() {
+        let t = tempfile::tempdir().unwrap();
+        let mut phases: Vec<String> = Vec::new();
+        run_guarded(&request(t.path()), &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |p| phases.push(p.phase));
+        phases.dedup();
+        assert_eq!(phases, ["analyze", "group", "merge", "seal", "save", "reports"]);
     }
 
     #[test]

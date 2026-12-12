@@ -11,7 +11,7 @@ const plan: Plan = {
   pending: [],
   stats: { lots: 1, pages: 50, fill: 1, estBytes: 1, low: 0, exceeds: 0 },
 };
-const progress: Progress = { phase: "merge", lot: 1, lotsTotal: 1, pdfsDone: 0, pagesDone: 38, lotsSealed: 0, pct: 0.4 };
+const progress: Progress = { phase: "merge", lot: 1, lotsTotal: 1, pdfsDone: 0, pagesDone: 38, lotsSealed: 0, pct: 0.4, outcomes: [] };
 
 describe("RunHeader", () => {
   it("anuncia el lote actual en una región viva y cortés", () => {

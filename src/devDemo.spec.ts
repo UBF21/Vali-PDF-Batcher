@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { autoRuns, buildDemoCatalog, failsLot, modeSettings, selectForMode, installDevDemo, naturalCmp, planDemo, sortDocs } from "./devDemo";
+import { autoRuns, buildDemoCatalog, failsLot, limitDocs, modeSettings, selectForMode, installDevDemo, naturalCmp, planDemo, sortDocs } from "./devDemo";
 import type { DocInfo, PlanConfig } from "./types";
 
 const cfg = (o: Partial<PlanConfig> = {}): PlanConfig => ({ maxPages: 10, maxBytes: null, slackPercent: 0, exceedsIgnoresSlack: true, ...o });
@@ -45,13 +45,24 @@ describe("variantes de ?demo", () => {
     expect(selectForMode("avisos", all)).toHaveLength(all.length);
     expect(selectForMode("resultado", all)).toHaveLength(all.length);
   });
+  it("?docs=N crea listas grandes o las acorta con documentos sanos", () => {
+    expect(buildDemoCatalog(40)).toHaveLength(40);
+    expect(buildDemoCatalog(40).slice(17).every((e) => e.kind === "ok")).toBe(true);
+    const few = limitDocs(all, 3);
+    expect(few).toHaveLength(3);
+    expect(few.every((e) => e.kind === "ok" && !e.info.readOnly)).toBe(true);
+    expect(limitDocs(all, 0)).toBe(all);
+  });
   it("vacío-resultado solo deja protegido y dañado", () => {
     expect(selectForMode("vacio-resultado", all).map((e) => e.kind).sort()).toEqual(["corrupt", "encrypted"]);
   });
   it("qué variantes pulsan Unir y cuáles fallan", () => {
-    expect(["exito", "avisos", "resultado", "danado", "fallo", "fallo-total", "cancelado"].every(autoRuns)).toBe(true);
+    expect(["exito", "avisos", "resultado", "danado", "fallo", "fallo-medio", "fallo-total", "cancelado"].every(autoRuns)).toBe(true);
     expect(["", "vacio", "vacio-resultado"].some(autoRuns)).toBe(false);
     expect([failsLot("fallo", 1), failsLot("fallo", 2), failsLot("fallo-total", 1), failsLot("exito", 3)]).toEqual([false, true, true, false]);
+    expect([1, 2, 3, 4].map((n) => failsLot("fallo-medio", n))).toEqual([false, true, false, false]);
+    expect(selectForMode("fallo-medio", all).every((e) => e.kind === "ok")).toBe(true);
+    expect(modeSettings("fallo-medio")).toMatchObject({ maxPages: 20 });
     expect(modeSettings("exito")).toMatchObject({ maxPages: 20, originals: "copy" });
     expect(modeSettings("avisos")).toEqual({});
   });

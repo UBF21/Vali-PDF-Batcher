@@ -10,6 +10,9 @@
  *   ?demo=avisos           (alias: ?demo=resultado) un protegido y un dañado quedan como pendientes
  *   ?demo=danado           sanos + un dañado (sin protegido): pendiente «Dañado»
  *   ?demo=fallo            el lote 1 se sella y los demás fallan al escribir (motivo legible, reintentar)
+ *   ?demo=fallo-medio      solo falla el lote 2 (fallo intermitente): los demás se sellan
+ *   ?docs=N  ?paginas=N    (con cualquier variante) N documentos y N páginas por lote como máximo (cuántos lotes salen)
+ *   &lento                 (con cualquier variante) cada documento tarda ~1 s: para verlo todo con calma
  *   ?demo=fallo-total      todos los lotes fallan y la unión devuelve un error
  *   ?demo=cancelado        se cancela tras el primer lote: «Unión cancelada», con lotes sellados
  *   ?demo=vacio-resultado  solo protegido y dañado: no se puede formar ningún lote (Unir desactivado)
@@ -42,20 +45,26 @@ const KB = 1024;
 const T0 = 1_735_689_600; // 2025-01-01 UTC
 
 /** Variantes de ?demo=… (ver la cabecera). «resultado» es alias de «avisos». */
-export type DemoMode = "" | "vacio" | "resultado" | "avisos" | "exito" | "danado" | "fallo" | "fallo-total" | "cancelado" | "vacio-resultado";
+export type DemoMode = "" | "vacio" | "resultado" | "avisos" | "exito" | "danado" | "fallo" | "fallo-medio" | "fallo-total" | "cancelado" | "vacio-resultado";
 
 /** Documentos que carga cada variante. */
 export function selectForMode(mode: string, all: Entry[]): Entry[] {
   const noDup = all.filter((e) => e.info.name === e.key && !e.info.readOnly);
-  if (mode === "exito" || mode === "fallo" || mode === "fallo-total" || mode === "cancelado") return noDup.filter((e) => e.kind === "ok");
+  if (mode === "exito" || mode === "fallo" || mode === "fallo-medio" || mode === "fallo-total" || mode === "cancelado") return noDup.filter((e) => e.kind === "ok");
   if (mode === "danado") return noDup.filter((e) => e.kind !== "encrypted");
   if (mode === "vacio-resultado") return all.filter((e) => e.kind !== "ok");
   return all;
 }
 
+/** Con ?docs=N menor que el catálogo, solo los N primeros documentos sanos y distintos. */
+export function limitDocs(all: Entry[], n: number): Entry[] {
+  if (!(n > 0) || n >= all.length) return all;
+  return all.filter((e) => e.kind === "ok" && e.info.name === e.key && !e.info.readOnly).slice(0, n);
+}
+
 /** Ajustes que fuerza la variante (varios lotes para que haya éxito/fallo/cancelación parciales). */
 export function modeSettings(mode: string): Record<string, unknown> {
-  if (["exito", "fallo", "fallo-total", "cancelado", "danado"].includes(mode)) return { maxPages: 20, ...(mode === "exito" ? { originals: "copy", summary: true } : {}) };
+  if (["exito", "fallo", "fallo-medio", "fallo-total", "cancelado", "danado"].includes(mode)) return { maxPages: 20, ...(mode === "exito" ? { originals: "copy", summary: true } : {}) };
   return {};
 }
 
@@ -64,13 +73,13 @@ export function autoRuns(mode: string): boolean {
   return !["", "vacio", "vacio-resultado"].includes(mode);
 }
 
-/** Un lote falla al escribirse: todos en «fallo-total», del segundo en adelante en «fallo». */
+/** Un lote falla al escribirse: todos en «fallo-total», del segundo en adelante en «fallo», solo el segundo en «fallo-medio». */
 export function failsLot(mode: string, n: number): boolean {
-  return mode === "fallo-total" || (mode === "fallo" && n >= 2);
+  return mode === "fallo-total" || (mode === "fallo" && n >= 2) || (mode === "fallo-medio" && n === 2);
 }
 
 /** Catálogo de documentos de demostración (determinista). */
-export function buildDemoCatalog(): Entry[] {
+export function buildDemoCatalog(total = 17): Entry[] {
   const r = rng(42);
   const out: Entry[] = [];
   const mk = (i: number, ruc: string, serie: string, kind: Entry["kind"], opts: Partial<DocInfo> = {}, key?: string) => {
@@ -102,6 +111,8 @@ export function buildDemoCatalog(): Entry[] {
   dup.info.size = third.info.size;
   mk(16, rucs[1], "F002-00006300", "ok");
   mk(17, rucs[2], "F002-00006311", "ok", { readOnly: true });
+  // Con ?docs=N mayor que 17 se añaden documentos sanos (para ver listas y escenas grandes).
+  for (let i = 18; i <= total; i++) mk(i, rucs[i % rucs.length], `F00${i % 3}-${String(6226 + i * 7).padStart(8, "0")}`, "ok");
   return out;
 }
 
@@ -147,7 +158,10 @@ export function installDevDemo(): boolean {
 
   // ?lento alarga la unión simulada (para ver la pantalla «uniendo» con calma).
   const slow = params.has("lento");
-  const catalog = selectForMode(mode, buildDemoCatalog());
+  // ?docs=N fija cuántos documentos hay; ?paginas=N, el máximo de páginas por lote (cuántos lotes salen).
+  const docsN = Number(params.get("docs")) || 0;
+  const pagesN = Number(params.get("paginas")) || 0;
+  const catalog = limitDocs(selectForMode(mode, buildDemoCatalog(Math.max(17, docsN))), docsN);
   const byPath = new Map(catalog.map((e) => [e.info.path, e]));
   const unlocked = new Set<string>();
   const memory = new Map<string, unknown>();
@@ -289,8 +303,30 @@ export function installDevDemo(): boolean {
     let pagesDone = 0;
     let pdfsDone = 0;
     const dest = req.dest || DEMO_DEST;
+    // Igual que el motor real: cada evento lleva el desenlace de los lotes ya tratados.
+    const progress = (phase: string, lot: number) =>
+      emit("merge-progress", {
+        phase,
+        lot,
+        lotsTotal: req.lots.length,
+        pdfsDone,
+        pagesDone,
+        lotsSealed: results.filter((r) => r.status === "sealed").length,
+        pct: pagesDone / total,
+        outcomes: results.map((r) => ({ n: r.n, status: r.status })),
+      });
+    // Analizar (verificar documentos) y Agrupar (fijar el plan), como los anuncia el motor al empezar.
+    const docsTotal = req.lots.reduce((s, l) => s + l.inputs.length, 0);
+    progress("analyze", 0);
+    await sleep(slow ? 1200 : 350);
+    emit("merge-progress", { phase: "analyze", lot: 0, lotsTotal: req.lots.length, pdfsDone: docsTotal, pagesDone: 0, lotsSealed: 0, pct: 0, outcomes: [] });
+    await sleep(slow ? 900 : 200);
+    progress("group", 0);
+    await sleep(slow ? 1200 : 350);
     for (const lot of req.lots) {
       if (cancelled) break;
+      while (paused && !cancelled) await sleep(150);
+      progress("merge", lot.n);
       let page = 1;
       const docs = [];
       for (const inp of lot.inputs) {
@@ -309,11 +345,12 @@ export function installDevDemo(): boolean {
           original: req.originals === "keep" ? null : { target: `${req.originalsDir || dest + "\\Procesados"}\\${inp.path.split(/[\\/]/).pop()}`, error: null },
         });
         page += inp.pages;
-        emit("merge-progress", { phase: "merge", lot: lot.n, lotsTotal: req.lots.length, pdfsDone, pagesDone, lotsSealed: results.length, pct: pagesDone / total });
+        progress("merge", lot.n);
       }
       if (cancelled) break;
       if (failsLot(mode, lot.n)) {
         results.push({ n: lot.n, file: null, pages: 0, bytes: 0, status: "failed", error: `No se pudo escribir en ${dest}: el disco está lleno (demostración de error).`, docs: [] });
+        progress("seal", lot.n);
         continue;
       }
       const pages = page - 1;
@@ -331,8 +368,20 @@ export function installDevDemo(): boolean {
         exceeds: req.extras.exceeds.includes(lot.n),
         docs,
       });
-      emit("merge-progress", { phase: "seal", lot: lot.n, lotsTotal: req.lots.length, pdfsDone, pagesDone, lotsSealed: results.length, pct: pagesDone / total });
+      progress("seal", lot.n);
       if (mode === "cancelado" && lot.n === 1) cancelled = true;
+    }
+    // Guardar: huellas, originales y reportes, solo si hay algo sellado (como el motor real).
+    if (results.length) {
+      const last = results[results.length - 1].n;
+      progress("save", last);
+      await sleep(slow ? 900 : 150);
+      if (!cancelled && req.originals !== "keep") {
+        progress("originals", last);
+        await sleep(slow ? 900 : 150);
+      }
+      progress("reports", last);
+      await sleep(slow ? 900 : 150);
     }
     const finished: Finished = {
       results,
@@ -363,7 +412,7 @@ export function installDevDemo(): boolean {
     }
     if (cmd === "load_store" && args.name === "settings") {
       const stored = (await h(cmd, args)) as object | null;
-      return { onboarded: true, destination: DEMO_DEST, ...(stored ?? {}), ...modeSettings(mode) };
+      return { onboarded: true, destination: DEMO_DEST, ...(stored ?? {}), ...modeSettings(mode), ...(pagesN > 0 ? { maxPages: pagesN } : {}) };
     }
     return h(cmd, args);
   };

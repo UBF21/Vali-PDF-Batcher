@@ -67,9 +67,12 @@ function PageRing({ done, total, sealing }: { done: number; total: number; seali
 }
 
 function caption(model: RunModel): string {
-  const { current, docsInLot, sealing } = model;
+  const { current, docsInLot, sealing, stage } = model;
   if (sealing) return "Lote sellado";
-  if (!current) return "Leyendo el plan";
+  if (current?.status === "failed") return "No se pudo sellar";
+  if (current?.status === "skipped") return "Ya existía; no se unió";
+  if (!current) return stage === "analyze" ? "Verificando los documentos" : stage === "group" ? "Fijando los lotes" : stage === "save" ? "Guardando el resultado" : "Preparando…";
+  if (model.phase === "index") return "Añadiendo la hoja índice";
   return `${docsInLot} de ${current.docs} ${current.docs === 1 ? "documento" : "documentos"}`;
 }
 
@@ -84,12 +87,12 @@ export function RunLotCard({ model }: { model: RunModel }) {
       data-testid="run-card"
       data-sealed={sealing || undefined}
       className={cn(
-        "relative z-[1] mx-auto mt-2 mb-3 flex w-[min(380px,calc(100%-24px))] shrink-0 flex-col gap-1 rounded-xl border bg-card px-4 py-2 shadow-md transition-colors duration-200",
+        "relative z-[1] mx-auto mt-2 mb-3 flex w-[min(380px,calc(100%-24px))] shrink-0 flex-col gap-1 rounded-xl border bg-card px-4 py-2 shadow-md transition-colors duration-200 @min-[860px]:m-auto @min-[860px]:mr-4 @min-[860px]:w-[340px] @min-[860px]:gap-2 @min-[860px]:py-4",
         sealing && "border-success/50",
       )}
     >
       <p className="flex items-baseline gap-2 text-sm">
-        <b>{current ? `Lote ${current.n}` : "Esperando el primer lote"}</b>
+        <b>{current ? `Lote ${current.n}` : model.stage === "save" ? "Guardando" : model.stage === "waiting" ? "Esperando el primer lote" : "Preparando la unión"}</b>
         <span className="truncate text-xs text-muted-foreground tabular-nums">{caption(model)}</span>
       </p>
       <div className="flex items-center justify-between gap-4">

@@ -58,13 +58,74 @@ pub struct MergeRequest {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
+    /// Qué está pasando de verdad: `analyze` (verificar los documentos al empezar), `group` (fijar el plan), `merge` (un lote
+    /// empieza), `index` (hoja índice del lote), `seal` (un lote terminó: sellado, omitido o fallido) y, ya sin lotes en
+    /// curso, `save` (huellas), `originals` y `reports`.
     pub phase: String,
+    /// Lote en curso (o el último tratado en las fases finales); 0 mientras no hay ninguno.
     pub lot: u32,
     pub lots_total: u32,
     pub pdfs_done: u32,
     pub pages_done: u32,
     pub lots_sealed: u32,
     pub pct: f64,
+    /// Qué pasó con cada lote ya tratado, en orden. Es el dato real: la interfaz no tiene que deducirlo del orden.
+    #[serde(default)]
+    pub outcomes: Vec<LotMark>,
+}
+
+/// El desenlace de un lote ya tratado dentro del progreso en vivo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LotMark {
+    pub n: u32,
+    pub status: LotStatus,
+}
+
+/// Contadores de una corrida; de aquí salen todos los eventos de progreso.
+struct Tally {
+    total: u32,
+    all_pages: u32,
+    pdfs_done: u32,
+    pages_done: u32,
+    sealed: u32,
+    outcomes: Vec<LotMark>,
+}
+
+impl Tally {
+    fn progress(&self, phase: &str, lot: u32) -> Progress {
+        Progress {
+            phase: phase.into(),
+            lot,
+            lots_total: self.total,
+            pdfs_done: self.pdfs_done,
+            pages_done: self.pages_done,
+            lots_sealed: self.sealed,
+            pct: if self.all_pages == 0 { 1.0 } else { f64::from(self.pages_done) / f64::from(self.all_pages) },
+            outcomes: self.outcomes.clone(),
+        }
+    }
+}
+
+/// Progreso de las fases finales (huellas, originales, reportes) a partir de los resultados ya reunidos.
+pub fn progress_after(req: &MergeRequest, results: &[LotResult], phase: &str) -> Progress {
+    let mut tally = Tally {
+        total: req.lots.len() as u32,
+        all_pages: req.lots.iter().flat_map(|l| l.inputs.iter()).map(|i| i.pages).sum(),
+        pdfs_done: 0,
+        pages_done: 0,
+        sealed: 0,
+        outcomes: Vec::new(),
+    };
+    for r in results {
+        if let Some(job) = req.lots.iter().find(|l| l.n == r.n) {
+            tally.pdfs_done += job.inputs.len() as u32;
+            tally.pages_done += job.inputs.iter().map(|i| i.pages).sum::<u32>();
+        }
+        tally.sealed += u32::from(r.status == LotStatus::Sealed);
+        tally.outcomes.push(LotMark { n: r.n, status: r.status });
+    }
+    tally.progress(phase, results.last().map_or(0, |r| r.n))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,6 +345,7 @@ impl Drop for PartGuard {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Sella un lote. Los documentos que desaparecieron o cambiaron desde el análisis se excluyen con un aviso (spec §13): el
 /// resto del lote se une con sus páginas reales. Si no queda ninguno, el lote falla con el motivo del primero.
 fn seal_one(
@@ -294,10 +356,11 @@ fn seal_one(
     now: &chrono::DateTime<chrono::Local>,
     sealed_now: &mut HashSet<PathBuf>,
     cancel: &AtomicBool,
+    step: &mut dyn FnMut(&str),
 ) -> Option<LotResult> {
     let notes: Vec<String> = job.inputs.iter().filter_map(changed_since_analysis).collect();
     if notes.is_empty() || notes.len() == job.inputs.len() {
-        return seal_checked(job, &[], total, req, merger, now, sealed_now, cancel);
+        return seal_checked(job, &[], total, req, merger, now, sealed_now, cancel, step);
     }
     let kept: Vec<MergeInput> = job.inputs.iter().filter(|i| changed_since_analysis(i).is_none()).cloned().collect();
     let stem = |i: &MergeInput| i.path.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -308,7 +371,7 @@ fn seal_one(
         ..job.clone()
     };
     let notes: Vec<String> = notes.into_iter().map(|n| format!("Se excluyó del lote: {n}")).collect();
-    seal_checked(&trimmed, &notes, total, req, merger, now, sealed_now, cancel)
+    seal_checked(&trimmed, &notes, total, req, merger, now, sealed_now, cancel, step)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -321,6 +384,7 @@ fn seal_checked(
     now: &chrono::DateTime<chrono::Local>,
     sealed_now: &mut HashSet<PathBuf>,
     cancel: &AtomicBool,
+    step: &mut dyn FnMut(&str),
 ) -> Option<LotResult> {
     let pages: u32 = job.inputs.iter().map(|i| i.pages).sum();
     let est: u64 = job
@@ -397,6 +461,7 @@ fn seal_checked(
             // Hoja índice (spec §5.7): va primero, porque anteponerla reconstruye el PDF y descartaría los marcadores. Si
             // no se puede generar, el lote se sella sin ella y nada se desplaza.
             if req.extras.index_sheet {
+                step("index");
                 let lot_name = target.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 let sheet = index_sheet(job, &lot_name);
                 match merger.add_index(&part, &sheet) {
@@ -493,11 +558,31 @@ pub fn run_merge_into(
     now: chrono::DateTime<chrono::Local>,
     results: &mut Vec<LotResult>,
 ) {
-    let total = req.lots.len() as u32;
-    let all_pages: u32 = req.lots.iter().flat_map(|l| l.inputs.iter()).map(|i| i.pages).sum();
+    let mut tally = Tally {
+        total: req.lots.len() as u32,
+        all_pages: req.lots.iter().flat_map(|l| l.inputs.iter()).map(|i| i.pages).sum(),
+        pdfs_done: 0,
+        pages_done: 0,
+        sealed: 0,
+        outcomes: Vec::new(),
+    };
     // Archivos sellados por esta corrida: un lote posterior no los trata como «ya existentes».
     let mut sealed_now: HashSet<PathBuf> = HashSet::new();
-    let (mut pdfs_done, mut pages_done, mut sealed) = (0u32, 0u32, 0u32);
+
+    // Analizar: se comprueba de nuevo cada documento contra lo que se analizó (el plan puede llevar minutos esperando).
+    // `pdfs_done` cuenta aquí los documentos verificados; no son documentos unidos.
+    on(tally.progress("analyze", 0));
+    let checked = req.lots.iter().flat_map(|l| l.inputs.iter()).count() as u32;
+    for (k, input) in req.lots.iter().flat_map(|l| l.inputs.iter()).enumerate() {
+        let _ = changed_since_analysis(input);
+        let mut p = tally.progress("analyze", 0);
+        p.pdfs_done = k as u32 + 1;
+        if p.pdfs_done == checked || p.pdfs_done.is_multiple_of(16) {
+            on(p);
+        }
+    }
+    // Agrupar: el plan queda fijado con sus lotes y totales; el reparto en sí se calculó al planificar.
+    on(tally.progress("group", 0));
 
     for job in &req.lots {
         // La pausa se respeta entre lotes; cancelar la interrumpe.
@@ -507,23 +592,15 @@ pub fn run_merge_into(
         if cancel.load(Ordering::SeqCst) {
             break;
         }
-        let Some(r) = seal_one(job, total, req, merger, &now, &mut sealed_now, cancel) else {
+        on(tally.progress("merge", job.n));
+        let Some(r) = seal_one(job, tally.total, req, merger, &now, &mut sealed_now, cancel, &mut |phase| on(tally.progress(phase, job.n))) else {
             break;
         };
-        if r.status == LotStatus::Sealed {
-            sealed += 1;
-        }
-        pdfs_done += job.inputs.len() as u32;
-        pages_done += job.inputs.iter().map(|i| i.pages).sum::<u32>();
-        on(Progress {
-            phase: "merge".into(),
-            lot: job.n,
-            lots_total: total,
-            pdfs_done,
-            pages_done,
-            lots_sealed: sealed,
-            pct: if all_pages == 0 { 1.0 } else { f64::from(pages_done) / f64::from(all_pages) },
-        });
+        tally.sealed += u32::from(r.status == LotStatus::Sealed);
+        tally.pdfs_done += job.inputs.len() as u32;
+        tally.pages_done += job.inputs.iter().map(|i| i.pages).sum::<u32>();
+        tally.outcomes.push(LotMark { n: job.n, status: r.status });
+        on(tally.progress("seal", job.n));
         results.push(r);
     }
 }
@@ -1304,5 +1381,91 @@ mod tests {
         fs::write(&p, b"x").unwrap();
         fs::write(t.path().join("a (2).pdf"), b"x").unwrap();
         assert_eq!(unique_path(&p), t.path().join("a (3).pdf"));
+    }
+
+    /// Falla solo el lote que se une en segundo lugar; los demás se unen.
+    struct FailSecond(std::sync::atomic::AtomicU32);
+    impl PdfMerger for FailSecond {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            if self.0.fetch_add(1, Ordering::SeqCst) == 1 {
+                Failing.merge(i, o)
+            } else {
+                FakeMerger.merge(i, o)
+            }
+        }
+    }
+
+    #[test]
+    fn progress_names_the_lot_that_failed_in_the_middle_and_the_others_stay_sealed() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4]), job(3, &[5])], Layout::Flat, Conflict::Rename);
+        let (res, ev) = run(&r, &FailSecond(Default::default()), &AtomicBool::new(false));
+        assert_eq!(res.iter().map(|l| l.status).collect::<Vec<_>>(), [LotStatus::Sealed, LotStatus::Failed, LotStatus::Sealed]);
+        let last = ev.last().unwrap();
+        assert_eq!(last.phase, "seal");
+        let marks: Vec<(u32, LotStatus)> = last.outcomes.iter().map(|m| (m.n, m.status)).collect();
+        assert_eq!(marks, [(1, LotStatus::Sealed), (2, LotStatus::Failed), (3, LotStatus::Sealed)]);
+        // El fallo se anuncia en el momento en que ocurre, no al final.
+        let at_failure = ev.iter().find(|p| p.phase == "seal" && p.lot == 2).unwrap();
+        assert_eq!(at_failure.outcomes.iter().map(|m| m.status).collect::<Vec<_>>(), [LotStatus::Sealed, LotStatus::Failed]);
+        assert_eq!(at_failure.lots_sealed, 1);
+        // Mientras se une el tercero ya consta el fallo del segundo.
+        let third = ev.iter().find(|p| p.phase == "merge" && p.lot == 3).unwrap();
+        assert!(third.outcomes.iter().any(|m| m.n == 2 && m.status == LotStatus::Failed));
+    }
+
+    #[test]
+    fn progress_reports_a_skipped_lot_as_skipped_not_failed() {
+        let t = tempdir().unwrap();
+        fs::write(t.path().join("Lote_001_p3.pdf"), b"viejo").unwrap();
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Skip);
+        let (_, ev) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        let marks: Vec<LotStatus> = ev.last().unwrap().outcomes.iter().map(|m| m.status).collect();
+        assert_eq!(marks, [LotStatus::Skipped, LotStatus::Sealed]);
+    }
+
+    #[test]
+    fn the_run_announces_its_real_phases_in_order() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3, 2]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        let (_, ev) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        let mut seq: Vec<(String, u32)> = ev.iter().map(|p| (p.phase.clone(), p.lot)).collect();
+        seq.dedup();
+        let want: Vec<(String, u32)> = [("analyze", 0), ("group", 0), ("merge", 1), ("seal", 1), ("merge", 2), ("seal", 2)].iter().map(|(p, n)| ((*p).to_owned(), *n)).collect();
+        assert_eq!(seq, want);
+        assert!(ev[0].outcomes.is_empty() && ev[0].pct == 0.0, "al analizar no hay nada unido");
+        let started = ev.iter().find(|p| p.phase == "merge" && p.lot == 2).unwrap();
+        assert_eq!((started.pdfs_done, started.pages_done, started.lots_sealed), (2, 5, 1));
+    }
+
+    #[test]
+    fn the_index_sheet_step_is_announced_only_when_the_option_is_on() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![named_job(1, &[("a.pdf", 3)])], Layout::Flat, Conflict::Rename);
+        let (_, off) = run(&r, &Rich::default(), &AtomicBool::new(false));
+        assert!(off.iter().all(|p| p.phase != "index"));
+        r.extras.index_sheet = true;
+        let (_, on) = run(&r, &Rich::default(), &AtomicBool::new(false));
+        let phases: Vec<&str> = on.iter().map(|p| p.phase.as_str()).collect();
+        let (m, i, s) = (phases.iter().position(|p| *p == "merge"), phases.iter().position(|p| *p == "index"), phases.iter().position(|p| *p == "seal"));
+        assert!(m < i && i < s, "{phases:?}");
+    }
+
+    #[test]
+    fn progress_after_summarises_the_results_for_the_closing_phases() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run(&r, &FailSecond(Default::default()), &AtomicBool::new(false));
+        let p = progress_after(&r, &res, "reports");
+        assert_eq!((p.phase.as_str(), p.lot, p.lots_total, p.lots_sealed, p.pdfs_done), ("reports", 2, 2, 1, 2));
+        assert_eq!(p.outcomes.len(), 2);
+        assert!((p.pct - 1.0).abs() < 1e-9);
+        assert_eq!(progress_after(&r, &[], "save").lot, 0);
+    }
+
+    #[test]
+    fn a_progress_without_outcomes_still_deserializes() {
+        let p: Progress = serde_json::from_str(r#"{"phase":"merge","lot":1,"lotsTotal":1,"pdfsDone":0,"pagesDone":0,"lotsSealed":0,"pct":0.0}"#).unwrap();
+        assert!(p.outcomes.is_empty());
     }
 }

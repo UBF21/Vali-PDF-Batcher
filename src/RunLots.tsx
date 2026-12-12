@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Clock, Loader, Pause } from "lucide-react";
+import { CircleCheck, CircleX, Clock, Loader, Pause, SkipForward } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ const LOOK: Record<RunLotStatus, { label: string; variant: "outline" | "default"
   active: { label: "Uniendo", variant: "default", box: "bg-primary/10 text-primary" },
   paused: { label: "Pausado", variant: "outline", box: "bg-warning/15 text-warning" },
   sealed: { label: "Sellado", variant: "secondary", box: "bg-success/15 text-success" },
+  skipped: { label: "Omitido", variant: "outline", box: "bg-muted text-muted-foreground" },
   failed: { label: "Falló", variant: "destructive", box: "bg-destructive/15 text-destructive" },
 };
 
@@ -17,6 +18,7 @@ function StatusIcon({ status }: { status: RunLotStatus }) {
   const cls = "size-4";
   if (status === "sealed") return <CircleCheck className={cls} aria-hidden />;
   if (status === "failed") return <CircleX className={cls} aria-hidden />;
+  if (status === "skipped") return <SkipForward className={cls} aria-hidden />;
   if (status === "paused") return <Pause className={cls} aria-hidden />;
   if (status === "active") return <Loader className={cn(cls, "motion-safe:animate-spin")} aria-hidden />;
   return <Clock className={cls} aria-hidden />;
@@ -26,6 +28,7 @@ const isLive = (s: RunLotStatus) => s === "active" || s === "paused";
 
 function detailOf(l: RunLotView): string {
   if (l.status === "failed") return "No se pudo sellar";
+  if (l.status === "skipped") return "Ya existía; no se unió";
   return `${formatPages(l.pages)}${l.bytes > 0 ? ` · ${formatBytes(l.bytes)}` : ""}`;
 }
 
@@ -92,7 +95,7 @@ export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: 
   }, [activeN]);
   if (lots.length === 0) return null;
   return (
-    <ul data-slot="run-lots" aria-label="Lotes de la unión" className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+    <ul data-slot="run-lots" aria-label="Lotes de la unión" className="relative flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
       {lots.map((l) => (
         <LotCard
           key={l.n}
