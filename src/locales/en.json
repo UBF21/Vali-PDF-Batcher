@@ -413,7 +413,10 @@
       "corrupt": "Damaged PDF: {{detail}}",
       "io": "Read or write error: {{detail}}",
       "cancelled": "Cancelled",
-      "timeout": "The engine took too long: {{detail}}"
+      "timeout": "The engine took too long: {{detail}}",
+      "leadCorrupt": "Damaged PDF:",
+      "leadIo": "Read or write error:",
+      "leadTimeout": "The engine took too long:"
     },
     "cloud": {
       "hint": "It is online-only (OneDrive): download it with “Always keep on this device” and add it again."
@@ -440,7 +443,9 @@
       "onlyPdf": "Only local PDFs can be opened",
       "resourcesDir": "The resources folder was not found: {{detail}}",
       "missingPdfium": "pdfium.dll is missing: see docs/spike-motor-pdf.md ({{detail}})",
-      "noExeDir": "the executable has no folder"
+      "noExeDir": "the executable has no folder",
+      "pdfiumThread": "The PDF reading engine (PDFium) could not start: {{detail}}",
+      "pdfiumEnded": "The PDF reading engine (PDFium) stopped before it started"
     },
     "plan": {
       "needLimit": "Turn on at least one limit (pages or weight).",
@@ -475,7 +480,67 @@
       "prepareDir": "Could not prepare the practice folder: {{detail}}"
     },
     "index": {
+      "title": "Contents",
+      "document": "Document",
+      "page": "Page",
       "continued": "{{title}} (continued)"
+    },
+    "detail": {
+      "newlineArg": "$t(engine.err.leadIo) a path or password contains line breaks and cannot be passed to qpdf",
+      "argsCreate": "$t(engine.err.leadIo) could not create the arguments file: {{detail}}",
+      "argsWrite": "$t(engine.err.leadIo) could not write the arguments file: {{detail}}",
+      "checkResult": "$t(engine.err.leadIo) could not check the result with qpdf: {{detail}}",
+      "resultUnreadable": "$t(engine.err.leadCorrupt) the result could not be read to check its pages",
+      "tempDir": "$t(engine.err.leadIo) could not prepare the temporary folder: {{detail}}",
+      "longPathOriginal": "$t(engine.err.leadIo) could not prepare an original with a long path: {{detail}}",
+      "jsonBad_pages": "$t(engine.err.leadCorrupt) qpdf returned unreadable page data: {{detail}}",
+      "jsonBad_catalog": "$t(engine.err.leadCorrupt) qpdf returned an unreadable catalog: {{detail}}",
+      "jsonBad_bookmarks": "$t(engine.err.leadCorrupt) qpdf returned unreadable bookmarks: {{detail}}",
+      "jsonBad_trailer": "$t(engine.err.leadCorrupt) qpdf returned an unreadable trailer: {{detail}}",
+      "jsonBad_info": "$t(engine.err.leadCorrupt) qpdf returned an unreadable Info dictionary: {{detail}}",
+      "jsonFail_pages": "$t(engine.err.leadCorrupt) qpdf could not read the pages: {{detail}}",
+      "jsonFail_catalog": "$t(engine.err.leadCorrupt) qpdf could not read the catalog: {{detail}}",
+      "jsonFail_bookmarks": "$t(engine.err.leadCorrupt) qpdf could not read the bookmarks: {{detail}}",
+      "jsonFail_trailer": "$t(engine.err.leadCorrupt) qpdf could not read the trailer: {{detail}}",
+      "jsonFail_info": "$t(engine.err.leadCorrupt) qpdf could not read the Info dictionary: {{detail}}",
+      "qpdfLaunch": "$t(engine.err.leadIo) could not run qpdf: {{detail}}",
+      "prepareLot": "$t(engine.err.leadIo) could not prepare the batch: {{detail}}",
+      "saveChanges": "$t(engine.err.leadIo) could not save the changes: {{detail}}",
+      "prepareChanges": "$t(engine.err.leadIo) could not prepare the changes: {{detail}}",
+      "qpdfWriteChanges": "$t(engine.err.leadCorrupt) qpdf could not write the changes: {{detail}}",
+      "qpdfNoPages": "$t(engine.err.leadCorrupt) qpdf did not list the pages",
+      "qpdfNoMaxObj": "$t(engine.err.leadCorrupt) qpdf did not give maxobjectid",
+      "noCatalog": "$t(engine.err.leadCorrupt) the PDF has no catalog",
+      "catalogUnreadable": "$t(engine.err.leadCorrupt) the PDF catalog could not be read",
+      "bookmarksMismatch": "$t(engine.err.leadCorrupt) the bookmarks written do not match the ones requested",
+      "prepareIndex": "$t(engine.err.leadIo) could not prepare the index sheet: {{detail}}",
+      "prependIndex": "$t(engine.err.leadCorrupt) qpdf could not put the index sheet first: {{detail}}",
+      "indexPageCount": "$t(engine.err.leadCorrupt) the page count does not add up after adding the index sheet",
+      "saveIndex": "$t(engine.err.leadIo) could not save the index sheet: {{detail}}",
+      "badMetaName": "$t(engine.err.leadCorrupt) the metadata name “{{key}}” is not valid",
+      "trailerUnreadable": "$t(engine.err.leadCorrupt) the PDF trailer could not be read",
+      "metaPageCount": "$t(engine.err.leadCorrupt) the page count changed while writing the metadata",
+      "metaNotWritten": "$t(engine.err.leadCorrupt) the metadata {{key}} was not written",
+      "saveResult": "$t(engine.err.leadIo) could not save the result: {{detail}}",
+      "qpdfWatch": "$t(engine.err.leadIo) could not monitor qpdf: {{detail}}",
+      "qpdfTimeout": "$t(engine.err.leadTimeout) qpdf exceeded {{secs}} s and was stopped",
+      "destWrite": "$t(engine.err.leadIo) could not write to the destination folder (permissions or disk space): {{detail}}",
+      "noBookmarks": "$t(engine.err.leadCorrupt) there are no bookmarks to write",
+      "bookmarkBadPage": "$t(engine.err.leadCorrupt) the bookmark “{{title}}” points to page {{page}}, which does not exist",
+      "bookmarkNoPage": "$t(engine.err.leadCorrupt) the bookmark “{{title}}” has no destination page",
+      "badFormat": "$t(engine.err.leadCorrupt) invalid format",
+      "badPageCount": "$t(engine.err.leadCorrupt) invalid page count",
+      "pdfiumPanicked": "$t(engine.err.leadCorrupt) PDFium failed while processing it",
+      "readerLocked": "$t(engine.err.leadIo) reader locked",
+      "pdfiumThreadEnded": "$t(engine.err.leadIo) the PDFium thread ended",
+      "pdfiumTimeout": "$t(engine.err.leadIo) PDFium did not respond in time",
+      "noPages": "$t(engine.err.leadCorrupt) the document has no pages",
+      "badThumbWidth": "$t(engine.err.leadIo) invalid thumbnail width",
+      "thumbEncode": "$t(engine.err.leadIo) could not encode the thumbnail: {{detail}}",
+      "readerNoRender": "$t(engine.err.leadIo) this reader does not draw pages",
+      "readerNoDetails": "$t(engine.err.leadIo) this reader gives no details",
+      "fileGone": "$t(engine.err.leadIo) the file no longer exists",
+      "notAFile": "$t(engine.err.leadIo) it is not a file"
     }
   },
   "lots": {
@@ -617,670 +682,6 @@
     "folderTitle": "Folder: {{path}}",
     "listLabel": "Groups of duplicate documents",
     "badgeTitle": "It has the same content as an earlier document"
-  },
-  "docs": {
-    "topic": {
-      "empezar": {
-        "title": "Getting started",
-        "lead": "Vali-PDF-Batcher merges many PDFs into batches, with a page or size limit per batch. Batches are saved as new files and, by default, your original PDFs are left untouched (you can choose to copy or move them when it finishes).",
-        "tip": "If it is your first time, use “Try with a sample”: it creates a few practice PDFs (one encrypted and one damaged) and loads them for you. It does not touch your files.",
-        "steps": {
-          "i01": {
-            "title": "Choose your PDFs or a folder",
-            "text": "Drag them onto the window or use “Browse PDFs” and “Choose folder”. You can add more before merging."
-          },
-          "i02": {
-            "title": "Review the batches and the pending items",
-            "text": "The list shows which documents go in each batch and which ones are pending (protected, damaged or without pages) and will not be merged. The “Rules” panel is organized into four collapsible sections: “Limits” (open at the start), “Order and duplicates”, “Output” and “Extras”. Opening one closes the previous one; when collapsed, it shows a summary of its values. In small windows the panel does not take up space in the list: it opens as a side panel with the “Rules” button."
-          },
-          "i03": {
-            "title": "Merge",
-            "text": "Choose the folder in “Save to” (if you choose none and your PDFs come from a single folder, a “Unidos” folder next to them is suggested) and click “Merge”. You will see the progress and, at the end, a summary with access to the folder and to a report."
-          }
-        },
-        "shortcuts": {
-          "k01": {
-            "keys": "Ctrl + 1",
-            "action": "Go to Batches"
-          },
-          "k02": {
-            "keys": "Ctrl + 2",
-            "action": "Go to Help"
-          },
-          "k03": {
-            "keys": "Ctrl + 3",
-            "action": "Go to Profiles"
-          },
-          "k04": {
-            "keys": "Ctrl + 4",
-            "action": "Go to History"
-          },
-          "k05": {
-            "keys": "Ctrl + 5",
-            "action": "Go to Settings"
-          },
-          "k06": {
-            "keys": "Ctrl + B",
-            "action": "Collapse or expand the side menu"
-          },
-          "k07": {
-            "keys": "Ctrl + K",
-            "action": "Open the command palette"
-          },
-          "k08": {
-            "keys": "Ctrl + V",
-            "action": "Paste copied file or folder paths"
-          },
-          "k09": {
-            "keys": "Ctrl + Z",
-            "action": "Undo the last removal from the list (10 seconds)"
-          },
-          "k10": {
-            "keys": "Ctrl + Shift + D",
-            "action": "Review duplicates (if there are groups)"
-          }
-        }
-      },
-      "agregar": {
-        "title": "Adding PDFs",
-        "lead": "You can add documents as many times as you like before merging; repeated ones are ignored.",
-        "points": {
-          "i01": {
-            "title": "Drag and drop",
-            "text": "Drop PDFs or folders from File Explorer onto the window."
-          },
-          "i02": {
-            "title": "Browse PDFs",
-            "text": "Opens the file picker so you can choose several files at once. With the list already loaded, the “Add PDFs” button in the bottom bar does the same."
-          },
-          "i03": {
-            "title": "Choose a folder",
-            "text": "The PDFs it contains are found, including those in its subfolders (in “Settings” you can turn off “Include subfolders” to take only those in the folder itself). They are recognized by their content, not by their extension."
-          },
-          "i04": {
-            "title": "Paste paths",
-            "text": "With Ctrl + V (outside a text field), the full paths you copied are added, one per line, with or without quotes; anything that is not a path is ignored."
-          },
-          "i05": {
-            "title": "With the keyboard",
-            "text": "With a row or card focused: the arrow keys (and Home and End) move from one document to another, Space selects it, Enter opens “Details” and Delete removes it. The Menu key or Shift + F10 opens its context menu. Inside the password field, those keys belong to the field."
-          },
-          "i06": {
-            "title": "Remove a document",
-            "text": "Each row has its own “Remove” trash can. With the row focused, the Delete key also works."
-          },
-          "i07": {
-            "title": "Remove several at once",
-            "text": "Tick the checkbox on each row (or “Select all”) and click “Remove selected”; the bar above shows how many you have selected. “Remove all” empties the list and forgets any typed passwords."
-          },
-          "i08": {
-            "title": "Show location",
-            "text": "The folder icon on each row opens Windows File Explorer with that PDF selected. It is useful for checking where a document comes from or inspecting a damaged one. It uses the official Tauri component for opening files; it can only open PDFs and local folders, never programs or scripts."
-          },
-          "i09": {
-            "title": "Pending items on top",
-            "text": "Documents that cannot be merged (protected, damaged, without pages) appear in the “Pending” group, above the batches, so you see them before merging."
-          },
-          "i10": {
-            "title": "If nothing shows up",
-            "text": "The message “No PDF files were found in what you selected.” appears when your selection contains none."
-          }
-        }
-      },
-      "vistas": {
-        "title": "Views and thumbnails",
-        "lead": "The document list can be shown as rows or as a grid with the first page of each PDF. It is just another way of looking at them: the batches, the order and the merge are the same.",
-        "points": {
-          "i01": {
-            "title": "Light, dark or system theme",
-            "text": "The “Theme” button in the sidebar cycles between following the system, light and dark, and it is remembered. It can also be changed from the command palette (Ctrl + K)."
-          },
-          "i02": {
-            "title": "Switch views",
-            "text": "Above the list, next to “Select all”, are “List” and “Thumbnails”. The app remembers your choice the next time you open it."
-          },
-          "i03": {
-            "title": "List view",
-            "text": "Each row has a small thumbnail of the first page, to the left of the name."
-          },
-          "i04": {
-            "title": "Thumbnails view",
-            "text": "One card per document, grouped by batch under the same cut line as in the list, with the pending items on top. Each card shows its position within the batch, its pages, its size and the pages it takes up in the batch; the stacked sheets behind it indicate a longer document."
-          },
-          "i05": {
-            "title": "The same actions",
-            "text": "The selection checkbox, “Remove”, “Show location”, “Details” and the password of protected files work the same in both views. On cards, the buttons appear when you hover over them or focus them with the keyboard."
-          },
-          "i06": {
-            "title": "A grid of hundreds of documents",
-            "text": "With more than 120 documents, the Thumbnails view only draws the cards you are looking at (plus a few rows of margin), so 500 PDFs scroll smoothly. With the keyboard, the ← → ↑ ↓ arrows move around the grid (↑ and ↓ jump a row of cards and cross from one batch to the next), Home and End go to the first and last card, and Page Up and Page Down move one page. When you change views, or when the window width changes, you come back to the same document you were looking at."
-          },
-          "i07": {
-            "title": "Lazy loading",
-            "text": "Only the thumbnails you are looking at (and those about to come into view) are drawn, a few at a time, so a list of hundreds of PDFs opens without waiting. While one is on its way, a skeleton is shown; if one cannot be drawn, the row or card shows a document icon and keeps working."
-          },
-          "i08": {
-            "title": "Enlarge a thumbnail",
-            "text": "Click a thumbnail (“Enlarge thumbnail of…”) to see the first page at a larger size. With the ← and → arrows you move to the previous or next document; with Esc, or with “Close”, you go back to the list and focus returns to the thumbnail."
-          },
-          "i09": {
-            "title": "Details",
-            "text": "The “Details” button on each document, or the one in the enlarged view, opens a panel with the pages, the page size (for example 595 × 842 pt, A4), the PDF version, whether it is encrypted and with which algorithm, the size, the modified date and the location. A damaged document shows the reason instead of data."
-          },
-          "i10": {
-            "title": "Password-protected files",
-            "text": "A protected PDF shows a padlock and has no thumbnail until you unlock it: type its password in the list and the thumbnail appears. The password only lives in the memory of this session. Without the password, “Details” shows only what is known without opening the PDF: size, date and type of encryption."
-          },
-          "i11": {
-            "title": "Encrypted files are not stored",
-            "text": "The thumbnail of a PDF you unlocked is not saved to disk: it is drawn again every time, so nobody can see it without the password."
-          },
-          "i12": {
-            "title": "Thumbnail cache",
-            "text": "Thumbnails of PDFs without a password are saved in the app’s data folder (thumbs), up to 500 MB; when it fills up, the least used ones are discarded. If a file changes, it is drawn again."
-          }
-        }
-      },
-      "menu": {
-        "title": "Context menu",
-        "lead": "Right-clicking (or pressing the Menu key, or Shift + F10) on a document, a batch or the pending group offers its actions, with no hunting for buttons.",
-        "points": {
-          "i01": {
-            "title": "On a document",
-            "text": "View thumbnail, Details, Open PDF, Show in File Explorer, Copy path, Copy name, Select, Move up and Move down (with “Manual” order), Move to another batch and Remove from list. Without manual order, “Move” is disabled and explains how to turn it on."
-          },
-          "i02": {
-            "title": "With several selected",
-            "text": "If you right-click a document that is part of a selection, the menu is for the whole set: copy the paths, move, clear the selection and remove them from the list (with “Undo”). On an unselected document, the menu is only for that document."
-          },
-          "i03": {
-            "title": "Move to another batch",
-            "text": "With “Manual” order: to the previous batch, to the next one or “Choose batch…”. Batches are built in sequence, so moving means placing the document in the order; if the current limit puts it in a different batch, a notice tells you which one."
-          },
-          "i04": {
-            "title": "On a batch",
-            "text": "On a batch’s cut line: select its documents, copy its list and remove them from the list. Removing more than 10 asks for confirmation."
-          },
-          "i05": {
-            "title": "Pending items",
-            "text": "A protected document offers “Enter password…”, which moves focus to its field. The pending header offers trying one password on all of them and removing them."
-          },
-          "i06": {
-            "title": "Duplicates",
-            "text": "A document with copies offers “View duplicates…”, which opens the review on its group."
-          },
-          "i07": {
-            "title": "Generated files",
-            "text": "In the final summary, right-clicking a generated batch offers to open it, show it in File Explorer and copy its path or its name."
-          },
-          "i08": {
-            "title": "With the keyboard",
-            "text": "The Menu key, or Shift + F10, opens the menu of the focused row or card; the arrow keys move through it, Enter chooses, the → arrow opens a submenu and Esc closes it, returning focus to the row."
-          },
-          "i09": {
-            "title": "What it does not do",
-            "text": "It never deletes files: “Remove from list” only takes the document out of the list."
-          }
-        },
-        "shortcuts": {
-          "k01": {
-            "keys": "Menu · Shift + F10",
-            "action": "Open the context menu of the focused item"
-          }
-        }
-      },
-      "limites": {
-        "title": "Limits and batches",
-        "lead": "Batches are built in list order and closed when the next document no longer fits. A document is never split between two batches.",
-        "points": {
-          "i01": {
-            "title": "Where each rule is",
-            "text": "“Limits”: profile, quick limits, pages, size and, under “More options”, the margin and when it “exceeds”. “Order and duplicates”: the order and “Check for duplicates”. “Output”: destination folder, subfolders, batch name, what to do if the file exists, and the originals. “Extras”: bookmarks, index sheet, metadata and summary. The long explanations are in the “?” button of each option (with the keyboard, focus it). A dot next to a section title indicates that it differs from the active profile."
-          },
-          "i02": {
-            "title": "Max. pages per batch",
-            "text": "50 by default. Leave it empty for no page limit."
-          },
-          "i03": {
-            "title": "Max. size per batch (MB)",
-            "text": "Size limit of the batch. The size shown (≈) is an estimate: the real one may vary when merging."
-          },
-          "i04": {
-            "title": "Re-cut by actual size",
-            "text": "After merging a batch, the app measures the real PDF. If it weighs more than the size limit, it discards that attempt, splits the batch in two (the document after the cut goes to a new batch) and merges again; the new batch is named with a letter: 3, 3b, 3c. It counts as a success, not a warning, but it stays visible: the batch card says “Re-cut by size”, shows the split, the size of each part against the limit and why it was done, and the CSV report and the history note it. If the batch has a single document it cannot be split: it is sealed anyway and a warning appears. Turn it off in “Limits › More options › Re-cut by actual size” (only available with a size limit). Your originals are never touched."
-          },
-          "i05": {
-            "title": "At least one limit",
-            "text": "You need pages, size or both. If you empty both, the last valid values are kept."
-          },
-          "i06": {
-            "title": "Size limit margin (%)",
-            "text": "A margin from 0 to 50 that is reserved when building batches by size, to absorb the difference between the estimated and the real size. It only applies with a size limit."
-          },
-          "i07": {
-            "title": "When it “exceeds”",
-            "text": "A document that exceeds the limit on its own ends up in a batch of its own, marked “exceeds the limit”. By default, by size it only exceeds if it weighs more than the full limit; if you untick that option, it exceeds as soon as the margin is subtracted."
-          },
-          "i08": {
-            "title": "Batches with little filling",
-            "text": "The plan chart highlights batches with less than 60% of the allowed pages."
-          }
-        },
-        "example": {
-          "from": "Limit: 50 pages",
-          "to": "Batch 1: 48 pages · Batch 2: 35 pages",
-          "note": "If the next document has 10 pages and the batch already has 48, a new batch begins."
-        }
-      },
-      "orden": {
-        "title": "Document order",
-        "lead": "The order decides which documents end up together and in what position within each batch.",
-        "tip": "Changing the order recalculates the batches instantly; pending documents do not go into any batch.",
-        "points": {
-          "i01": {
-            "title": "Natural",
-            "text": "By name, understanding numbers: doc2 comes before doc10. This is the default order."
-          },
-          "i02": {
-            "title": "Alphabetical",
-            "text": "By name, letter by letter, ignoring case."
-          },
-          "i03": {
-            "title": "Modified and created date",
-            "text": "From oldest to newest. If the system does not report the creation date, it is treated as unknown."
-          },
-          "i04": {
-            "title": "Size and pages",
-            "text": "From smallest to largest."
-          },
-          "i05": {
-            "title": "Manual",
-            "text": "You decide the order: each document in a batch shows “Move up” and “Move down” (also with Alt + ↑ and Alt + ↓ with the row focused). Pending items are not sorted. The profile only saves the “Manual” criterion, not the list."
-          }
-        }
-      },
-      "nombre": {
-        "title": "Output name and folder",
-        "lead": "“Batch name” is a template; variables go between braces and are replaced in each batch. Default: Lote_{n:3}_p{paginas}.",
-        "points": {
-          "i01": {
-            "title": "{n} and {total}",
-            "text": "Batch number and number of batches. With a width, {n:3} pads with zeros: 001, 002… (up to 20 digits)."
-          },
-          "i02": {
-            "title": "{paginas} and {peso}",
-            "text": "Pages of the batch and its estimated size, for example 4.6MB."
-          },
-          "i03": {
-            "title": "{fecha} and {hora}",
-            "text": "Time of the merge, such as 2026-12-08 and 10-30. They have the same value in all the batches of a single merge."
-          },
-          "i04": {
-            "title": "{primero} and {ultimo}",
-            "text": "Name, without .pdf, of the first and the last document in the batch."
-          },
-          "i05": {
-            "title": "{carpeta}",
-            "text": "Name of the folder where the first document of the batch is."
-          },
-          "i06": {
-            "title": "Output",
-            "text": "“All in one folder” saves the batches in the chosen folder; “One subfolder per batch” creates a subfolder named after each batch."
-          },
-          "i07": {
-            "title": "If the file already exists",
-            "text": "“Rename with a suffix” overwrites nothing; “Skip” keeps the existing one and does not write that batch; “Overwrite” replaces it. With “Overwrite” the template must include {n}, or each batch would overwrite the previous one."
-          },
-          "i08": {
-            "title": "Invalid names",
-            "text": "A template with unclosed braces, unknown variables or an empty name is rejected and “Merge” stays disabled with the reason. Characters that Windows does not allow are replaced with “_”."
-          }
-        },
-        "example": {
-          "from": "{n:3}_{carpeta}_{fecha}",
-          "to": "001_Contracts_2026-12-08",
-          "note": "Example with the given template for the first batch, whose first document is in the folder “Contracts”."
-        }
-      },
-      "originales": {
-        "title": "Handling the originals",
-        "lead": "By default the originals are left where they are. If you want, you can copy or move them to a folder when the merge finishes successfully.",
-        "tip": "Very long paths (over 260 characters) are handled too. If in doubt, choose “Copy them”: that way nothing leaves its place.",
-        "points": {
-          "i01": {
-            "title": "The three options",
-            "text": "In “Rules”, “What to do with the originals”: “Leave them where they are” (default), “Copy them to a folder” and “Move them to a folder”."
-          },
-          "i02": {
-            "title": "The folder",
-            "text": "By default it is “Procesados”, inside the “Save to” folder. With “Originals folder” you choose another one (always local) and “Use the default” goes back to the usual one."
-          },
-          "i03": {
-            "title": "Sealed batches only",
-            "text": "Only documents from batches that were sealed successfully are acted on. If a batch fails or is skipped, its originals are not touched; neither are the pending items that were left out."
-          },
-          "i04": {
-            "title": "Cancelling",
-            "text": "The originals are handled once the whole merge is done. If you cancel, or there is an internal error, none is touched, not even those of batches that were already sealed."
-          },
-          "i05": {
-            "title": "Moving safely",
-            "text": "Moving copies the original, checks that the copy has the same size and the same content and only then removes it from its folder. An original is never deleted without a verified copy."
-          },
-          "i06": {
-            "title": "Overwriting nothing",
-            "text": "If a file with that name already exists in the folder, the copy gets a suffix “ (2)”, “ (3)”…; an existing one is never replaced."
-          },
-          "i07": {
-            "title": "If something changed",
-            "text": "A document whose size or date changed since it was analyzed, or while it was being copied, is not touched: it stays where it was."
-          },
-          "i08": {
-            "title": "Partial failures",
-            "text": "If an original cannot be copied or removed (for example, another program has it open), it stays where it was, the rest continue and the summary warns you with the reason: “Merge finished with warnings”. If it was copied but could not be removed, the verified copy is kept."
-          },
-          "i09": {
-            "title": "What you will see",
-            "text": "The summary says, for example, “12 originals moved to” the folder used, and the report notes in “destino_original” where each one ended up."
-          }
-        }
-      },
-      "reporte": {
-        "title": "Report and bookmarks",
-        "lead": "When it finishes, the app automatically saves a CSV report in the destination folder; each batch includes bookmarks to jump to each document and, if you ask for it, an index sheet.",
-        "points": {
-          "i01": {
-            "title": "Automatic report",
-            "text": "When at least one batch is sealed, Reporte_{fecha}_{hora}.csv is written to the destination folder (also if you cancel after sealing some). It never overwrites an existing file: if the name is taken, it adds a suffix. The final summary says where it ended up; if it could not be written, it warns you (“Merge finished with warnings”) and the merge is not lost."
-          },
-          "i02": {
-            "title": "“Report” by hand",
-            "text": "The “Report” button in the final summary saves a copy of the same report wherever you choose. It is a CSV with a comma separator and a period as the decimal mark, ready to open in Excel."
-          },
-          "i03": {
-            "title": "One row per document",
-            "text": "Columns, in this order: lote, archivo_salida, orden_en_lote, orden_original, documento, ruta_original, paginas, pagina_inicio_en_lote, pagina_fin_en_lote, peso_bytes, sha256, estado, nota and destino_original. The names of the columns are the same in every language. The start and end pages are those of the resulting PDF (if the batch has an index sheet, they already count it)."
-          },
-          "i04": {
-            "title": "sha256",
-            "text": "It is only filled in if “Check for duplicates” is on: it is the fingerprint of each document’s content. Without that option the column stays empty."
-          },
-          "i05": {
-            "title": "Status and note",
-            "text": "The status is Sealed, Skipped, Failed or Pending. The note records “exceeds the limit” (a document that exceeds the batch limit on its own), that the batch has an index sheet, the reason for a failure, the warnings of a batch (no bookmarks, no metadata…) and an original that could not be copied or removed."
-          },
-          "i06": {
-            "title": "Pending items",
-            "text": "In the main report they appear with their name and the reason, without a path. If there were pending items, Pendientes_{fecha}_{hora}.csv is also written with the columns documento · ruta · causa · detalle (here the path is included so you can find them). No password is stored in any report."
-          },
-          "i07": {
-            "title": "Run summary",
-            "text": "With “Also save a run summary” (off by default), Resumen_{fecha}_{hora}.csv is also written: batches sealed, skipped and failed, documents and pages merged, time, the rules applied (limits, order, output, batch name, if the file exists, originals, bookmarks, metadata, index sheet, duplicates) and the app version."
-          },
-          "i08": {
-            "title": "Bookmarks",
-            "text": "With “Add bookmarks per document” (on by default), each batch has one bookmark per source document: its title is the file name without the extension and it leads to its first page in the batch. They show in the bookmarks panel of your PDF reader."
-          },
-          "i09": {
-            "title": "Bookmarks each PDF already had",
-            "text": "They are kept nested under the bookmark of their document, with their pages adjusted to the batch. If a document’s bookmarks cannot be read, that document is left without them, the others are not affected and the summary warns you."
-          },
-          "i10": {
-            "title": "Index sheet",
-            "text": "With “Add an index sheet at the start of each batch” (off by default), each merged PDF starts with a page showing the batch name and each document with its starting page (if there are many documents, it takes several pages). The bookmarks and the report pages already account for it. The batch name ({paginas}) and the page limit refer to the pages of the documents: the index sheet is added on top. If it cannot be generated, the batch is merged without it and the summary warns you."
-          },
-          "i11": {
-            "title": "Batch metadata",
-            "text": "With “Add the batch name and date as PDF metadata” (off by default), each merged PDF stores the custom properties ValiLote (the batch name) and ValiFecha (the date of the merge) in its properties. If they cannot be written, the batch is merged anyway without metadata and you are warned."
-          },
-          "i12": {
-            "title": "If the bookmarks cannot be written",
-            "text": "The batch is merged anyway, but without bookmarks, and the summary warns you (“Merge finished with warnings”)."
-          }
-        }
-      },
-      "perfiles": {
-        "title": "Rule profiles",
-        "lead": "A profile saves a set of rules under a name so you can reuse it with one click. The “Default” profile always exists, with the factory rules.",
-        "tip": "One profile per type of job (for example “Monthly invoices” with 50 pages and bookmarks) saves you from going through the panel every time.",
-        "points": {
-          "i01": {
-            "title": "Where they are",
-            "text": "In “Profiles” (Ctrl + 3, in the sidebar). On the left, the list and the field to create one; on the right, the rules of the chosen profile and its actions."
-          },
-          "i02": {
-            "title": "What a profile saves",
-            "text": "The page and size limits, the margin, when it “exceeds”, the order and its direction, the output (all in one folder or one subfolder per batch), the batch name, what to do if the file exists, the originals and their folder, the bookmarks, the index sheet, the metadata, the run summary and “Check for duplicates”."
-          },
-          "i03": {
-            "title": "What it does not save",
-            "text": "A profile does not save passwords or the document list, nor the “Save to” folder or the view (List or Thumbnails): those belong to each session and each computer."
-          },
-          "i04": {
-            "title": "Create from the current rules",
-            "text": "Adjust the rules in “Batches”, go to “Profiles”, type a name and click “Create from current rules”. The name must be between 1 and 60 characters and not repeat another (ignoring case and accents, and “Default” too); if it does not work, the reason is explained and what you typed is kept."
-          },
-          "i05": {
-            "title": "Apply to the batch",
-            "text": "“Apply to batch” puts the profile’s rules in the panel and goes back to “Batches”; only the rules change, not the destination or the view. You can also choose it in the “Profile” selector at the top of the rules panel. If documents are already loaded, confirmation is requested, because the batches are recalculated; while merging, none can be applied."
-          },
-          "i06": {
-            "title": "Active profile and “modified”",
-            "text": "The app remembers the last profile you applied and marks it “Active”. If you later change a rule, “modified” appears: the saved profile does not change until you update it."
-          },
-          "i07": {
-            "title": "Update, rename, duplicate and delete",
-            "text": "“Update with current rules” replaces the profile’s rules with those in the panel; “Rename” only changes the name; “Duplicate” creates “… (copy)” with the same rules (it also works with “Default”); “Delete” asks for confirmation and does not touch your files or the panel’s rules."
-          },
-          "i08": {
-            "title": "The Default profile",
-            "text": "It is always available and cannot be renamed, deleted or overwritten; if you want to vary it, duplicate it."
-          },
-          "i09": {
-            "title": "Where they are stored",
-            "text": "In the app’s data folder, on your computer. If the file were damaged, you are warned and it starts with “Default” only; if it was saved by a newer version of the app, you can view it but changes are not saved."
-          }
-        },
-        "shortcuts": {
-          "k01": {
-            "keys": "Ctrl + 3",
-            "action": "Go to Profiles"
-          }
-        }
-      },
-      "historial": {
-        "title": "History",
-        "lead": "Every merge that finishes is recorded so you can reopen its folder and its report. The record is local and does not store passwords or the content of your documents.",
-        "points": {
-          "i01": {
-            "title": "Where it is",
-            "text": "In “History” (Ctrl + 4, in the sidebar): on the left the runs, from the most recent to the oldest, and on the right the details of the chosen one."
-          },
-          "i02": {
-            "title": "What is recorded",
-            "text": "The date and time, the profile used (with “modified” if the rules no longer matched) and the rules, the destination folder, the duration, how many batches, documents and pages, and the result: Successful, With warnings, Failed or Cancelled. Each batch is kept with its output file, its status and its warning or reason; pending items, with their cause."
-          },
-          "i03": {
-            "title": "Also with warnings, failure or cancellation",
-            "text": "Every merge that ends is recorded, even if it ended with warnings, failed or you cancelled it. If the merge does not even start (for example, because of invalid data), there is nothing to record."
-          },
-          "i04": {
-            "title": "What is not stored",
-            "text": "No password, no PDF content, and neither the names nor the paths of your source documents: only how many there were. For pending items, the name and the cause are stored."
-          },
-          "i05": {
-            "title": "Search and filter",
-            "text": "The “Search history” field searches the profile, the destination, the output files and the pending items; “Result” keeps only the successful, with warnings, failed or cancelled ones."
-          },
-          "i06": {
-            "title": "Open folder, location and report",
-            "text": "“Open destination folder” opens File Explorer on that folder; “Show location”, next to each batch, opens it with its file selected; “View report” shows the report CSV in its folder. If the file or the folder is no longer there, you are told without further ado."
-          },
-          "i07": {
-            "title": "Delete a run or clear everything",
-            "text": "“Delete this run” and “Clear history” ask for confirmation and only remove the record: the batches, the reports and your originals are not touched."
-          },
-          "i08": {
-            "title": "How many are kept",
-            "text": "By default the 200 most recent; in “Runs to keep” you can choose 50, 100, 200, 500 or 1000. When the limit is exceeded the oldest are discarded, and lowering the limit below what is already there asks for confirmation because it deletes the oldest."
-          },
-          "i09": {
-            "title": "If it cannot be saved",
-            "text": "If the history cannot be written to disk, a notice appears and the merge is not affected: its result is shown anyway. If the file were damaged you are warned and it starts with an empty history; if it was saved by a newer version, you can view it but changes are not saved."
-          }
-        },
-        "shortcuts": {
-          "k01": {
-            "keys": "Ctrl + 4",
-            "action": "Go to History"
-          }
-        }
-      },
-      "contrasenas": {
-        "title": "Password-protected PDFs",
-        "lead": "A password-protected PDF stays in the pending items until you type its password; you can unlock it or merge without it.",
-        "points": {
-          "i01": {
-            "title": "One field per document",
-            "text": "Each protected PDF shows a password field and the “Try” button in its row (Enter works too). When it succeeds, the document enters the plan and the batches are recalculated."
-          },
-          "i02": {
-            "title": "Wrong password",
-            "text": "If it does not match, “Wrong password” appears on that row. You can try as many times as you like: there is no limit."
-          },
-          "i03": {
-            "title": "Shared password",
-            "text": "If several PDFs share a password, type it once in “Shared password” and click “Apply to all”: it is tried on all protected pending items and unlocks those that accept it; the others stay as they were."
-          },
-          "i04": {
-            "title": "You can merge without solving them",
-            "text": "Pending items you do not unlock stay out of the batches; the rest is merged normally. When it finishes, the result says “Merge finished with warnings” and lists which ones were left out and why (Protected, Damaged, Could not be opened or No pages); they also appear in the report."
-          },
-          "i05": {
-            "title": "Retry pending items",
-            "text": "In that result, “Retry pending items” goes back to the review with only those documents: type their password, remove those that cannot be fixed and merge them into a new batch. If any batch failed to be written, the button becomes “Retry failed batches” and also includes the documents of those batches. Batches that were already sealed are not touched."
-          },
-          "i06": {
-            "title": "The output has no password",
-            "text": "Merged PDFs are saved without a password, and the review view reminds you with “Batches will be saved without a password.” when there are protected documents. Your originals are not modified."
-          },
-          "i07": {
-            "title": "In memory only",
-            "text": "Passwords only live in the memory of this session: they are not stored in the report, in the settings or in any file, and they are forgotten when you close the app or click “Remove all”."
-          },
-          "i08": {
-            "title": "Permission restrictions only",
-            "text": "A PDF that opens without a password but has restrictions (for example, it does not allow printing) is merged, and it is marked “Read-only”."
-          },
-          "i09": {
-            "title": "The practice sample",
-            "text": "“Try with a sample” creates an encrypted PDF and tells you its practice password: type it on its row and click “Try” to see it move into the plan."
-          }
-        }
-      },
-      "duplicados": {
-        "title": "Duplicates and read-only",
-        "lead": "Two informational notices about your documents: copies with the same content and PDFs with permission restrictions.",
-        "points": {
-          "i01": {
-            "title": "Check for duplicates",
-            "text": "It is an option in “Rules”, off by default. When turned on, the content of the documents is compared, not the name."
-          },
-          "i02": {
-            "title": "What gets marked",
-            "text": "In each group of copies, the first one you added is kept and the others are marked “Duplicate”. Nothing is removed on its own: by default all are kept."
-          },
-          "i03": {
-            "title": "Remove duplicates",
-            "text": "The “Remove duplicates” button takes the marked copies out of the list (the first of each group is kept) and notifies you with “Undo”. You still have the original files: removing only affects the list."
-          },
-          "i04": {
-            "title": "Review duplicates",
-            "text": "The “Review…” button (also the “Duplicate” mark on a row, “View duplicates…” in the context menu, the command palette with Ctrl + K and the Ctrl + Shift + D shortcut) opens a panel with one group for each set of copies. In each group you mark which one to keep; the others will be removed from the list. The “Keep” selector applies a criterion to all groups: the first in the list, the oldest, the newest, the one in a folder or keep all. “Apply to all groups” discards your per-group adjustments (it asks for confirmation if there are any). The summary says how many groups, documents and how many will be removed. With Alt + A you apply to all and with Ctrl + Enter you confirm."
-          },
-          "i05": {
-            "title": "Undo a removal",
-            "text": "After removing duplicates, a notice with “Undo” appears for 10 seconds; Ctrl + Z works too. Each document goes back to its place, with its password if you had unlocked it. If you change the list before undoing (add, remove or reorder), the notice disappears: an order that is no longer yours can no longer be restored."
-          },
-          "i06": {
-            "title": "Unreliable dates",
-            "text": "The “oldest” criterion uses the modified date. If you copied the files, that date may be the date of the copy: check the panel, which shows each one’s date, and adjust the group by hand or use the folder criterion."
-          },
-          "i07": {
-            "title": "If the check fails",
-            "text": "The reason is shown, but it does not prevent merging."
-          },
-          "i08": {
-            "title": "Read-only",
-            "text": "Documents with permission restrictions are marked “Read-only” and a notice says how many will be merged anyway."
-          }
-        }
-      },
-      "cancelar": {
-        "title": "Cancel and pause",
-        "lead": "While merging you can pause or cancel with no risk to your originals.",
-        "points": {
-          "i01": {
-            "title": "Pause and resume",
-            "text": "“Pause” stops the merge between one batch and the next: the batch in progress finishes before the pause takes effect. “Resume” continues."
-          },
-          "i02": {
-            "title": "Cancel",
-            "text": "Stops the merge. Batches that were already sealed are kept; the batch in progress leaves no incomplete files."
-          },
-          "i03": {
-            "title": "If cancelling takes a while",
-            "text": "If it has not finished after about 20 seconds, a notice appears and the “Cancel” button is available again to retry."
-          },
-          "i04": {
-            "title": "Closing during a merge",
-            "text": "If you close the window while merging, the app asks: “Keep merging” changes nothing and “Cancel and close” cancels the merge (batches already sealed are kept) and closes."
-          },
-          "i05": {
-            "title": "Your originals",
-            "text": "Pausing, cancelling or a failure does not modify or delete your original PDFs. Even if you chose to copy or move them, none is touched when you cancel."
-          }
-        }
-      },
-      "problemas": {
-        "title": "Troubleshooting",
-        "lead": "What the most common notices mean and what to do.",
-        "points": {
-          "i01": {
-            "title": "“Merge” is disabled",
-            "text": "The reason appears next to the button: “Analyzing…”, “Calculating batches…”, “No documents to merge”, “Choose a folder in “Save to”” or “Batch name: …” if the template is not valid."
-          },
-          "i02": {
-            "title": "“The files could not be analyzed”",
-            "text": "Use “Retry”; if it persists, “Remove all” and add them again."
-          },
-          "i03": {
-            "title": "A document is listed as pending",
-            "text": "“Protected” asks for a password (type it on its row; see the passwords topic), “Damaged” or “Could not be opened” indicate an unreadable file, and “0 pages” an empty PDF. None is merged; they are in the “Pending” group, at the top of the list."
-          },
-          "i04": {
-            "title": "“Online only”",
-            "text": "A OneDrive file that is only in the cloud is not opened or merged, so that it is not downloaded without you asking. Download it with “Always keep on this device” and add it again."
-          },
-          "i05": {
-            "title": "Export the plan",
-            "text": "“Export plan”, next to “Remove all”, saves to a CSV which document would go in each batch and which ones are pending, without merging anything."
-          },
-          "i06": {
-            "title": "Notification when finished",
-            "text": "When a merge finishes with the window in the background, Windows shows a notification. It can be turned off in “Settings”."
-          },
-          "i07": {
-            "title": "A batch failed",
-            "text": "The final summary says how many were sealed and how many failed, with the reason for the first. If a document disappeared or changed size or date after being analyzed, it is excluded from its batch and the notice names it; the rest of the batch is merged. If none is left, that batch fails. If the destination does not allow writing (no permission, no space or a drive that does not exist), the reason appears in the summary."
-          },
-          "i08": {
-            "title": "Final summary",
-            "text": "“Open folder” shows the output folder, and the report has already been saved on its own in the destination folder (the name is shown there) and “Report” saves a copy wherever you choose (see “Report and bookmarks”). If you chose to copy or move the originals, it says here how many and where to. “New batch” starts from scratch. If pending items were left out, the title is “Merge finished with warnings” instead of “Everything merged successfully”."
-          }
-        }
-      }
-    }
   },
   "labels": {
     "lots_one": "{{count}} batch",

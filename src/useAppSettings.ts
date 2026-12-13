@@ -15,10 +15,10 @@ export function useAppSettings() {
   useEffect(() => {
     api
       .loadStore<Settings>("settings")
-      .then((s) => {
+      .then(async (s) => {
         latest.current = sanitizeSettings(s);
         // El idioma se aplica ANTES de que `ready` pase a true: App no pinta hasta entonces, así no hay destello del idioma equivocado.
-        applyLanguagePref(latest.current.language);
+        await applyLanguagePref(latest.current.language).catch(() => undefined);
         setSettings(latest.current);
       })
       .catch(() => undefined)
@@ -27,7 +27,10 @@ export function useAppSettings() {
 
   const update = useCallback((edit: Settings) => {
     const s = applySettingsEdit(latest.current, edit);
-    if (s.language !== latest.current.language) applyLanguagePref(s.language);
+    if (s.language !== latest.current.language) {
+      // Se descarga el catálogo si falta y, al llegar, se aplica la preferencia VIGENTE (no la de una elección anterior ya superada).
+      void applyLanguagePref(s.language).then(() => applyLanguagePref(latest.current.language)).catch(() => undefined);
+    }
     latest.current = s;
     setSettings(s);
     api.saveStore("settings", s).catch(() => undefined);

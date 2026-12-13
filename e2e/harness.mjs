@@ -271,6 +271,15 @@ export function qpdf(...args) {
 
 export const pagesOf = (file) => Number(qpdf("--show-npages", file).trim());
 
+/** Texto crudo (latin1: los acentos WinAnsi se leen como en el PDF) del flujo de contenido de la página `n` (desde 1), descomprimido por qpdf. */
+export function pageStream(file, n) {
+  const contents = JSON.parse(qpdf("--json=2", "--json-key=pages", file)).pages[n - 1].contents[0];
+  return execFileSync(QPDF, [`--show-object=${contents.split(" ")[0]}`, "--filtered-stream-data", file], { maxBuffer: 1 << 26 }).toString("latin1");
+}
+
+/** Las cadenas `(…) Tj` de un flujo de contenido, en orden (para leer la hoja índice). */
+export const pageStrings = (stream) => [...stream.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) => m[1].replace(/\\(.)/g, "$1"));
+
 /** Copia las `n` primeras facturas reales (con sus nombres verdaderos) a una carpeta propia de la prueba. */
 export function copyReal(n) {
   const dir = path.join(WORK, `real-${++seq}`);

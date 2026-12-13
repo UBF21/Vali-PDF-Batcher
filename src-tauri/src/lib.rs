@@ -508,7 +508,7 @@ fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
         .map_err(|e| Msg::new("engine.cmd.resourcesDir").with("detail", e).ipc())?
         .join("resources");
     let reader = PdfiumReader::new(&res)
-        .map_err(|e| Msg::new("engine.cmd.missingPdfium").with("detail", e).ipc())?;
+        .map_err(|e| e.msg().ipc())?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let qpdf = exe.parent().ok_or_else(|| Msg::new("engine.cmd.noExeDir").ipc())?.join("qpdf.exe");
     let reader = engine::qpdf::WithRestrictions::new(reader, qpdf.clone());

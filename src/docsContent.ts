@@ -1,6 +1,7 @@
 import { ArrowDownUp, CopyCheck, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, History, LayoutGrid, LifeBuoy, Lightbulb, Lock, PauseCircle, Tags } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import i18next from "i18next";
+import { docsLoaded } from "./i18n/docs";
 
 export interface DocItem {
   title: string;
@@ -77,9 +78,13 @@ function buildTopic(s: TopicShape): DocTopic {
 
 let cache: { lang: string; topics: DocTopic[] } | null = null;
 
-/** Los temas de la ayuda en el idioma activo (se reconstruyen solo si el idioma cambia). */
+/**
+ * Los temas de la ayuda en el idioma activo (se reconstruyen solo si el idioma cambia). El texto vive en
+ * `src/locales/<idioma>.docs.json`, que se descarga al abrir la ayuda (`ensureDocs`): antes de eso no se guarda nada en caché.
+ */
 export function getDocs(): DocTopic[] {
   const lang = i18next.language;
+  if (!docsLoaded(lang)) return TOPIC_SHAPES.map(buildTopic);
   if (!cache || cache.lang !== lang) cache = { lang, topics: TOPIC_SHAPES.map(buildTopic) };
   return cache.topics;
 }

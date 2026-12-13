@@ -7,27 +7,76 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 pub mod pdfium;
 pub mod qpdf;
 
+/// Detalle de un fallo del motor.
+///
+/// - `Tool`: texto de una herramienta externa (stderr de qpdf, mensajes de PDFium o del sistema operativo). Es ajeno a la
+///   aplicación y no se traduce: viaja tal cual en `{{detail}}`.
+/// - `Coded`: diagnóstico escrito por la aplicación. Lleva un código del catálogo (`engine.detail.*`, frase completa con su
+///   «PDF dañado:»/«Error de lectura…») y se traduce en la interfaz, en los reportes y en los avisos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Detail {
+    Tool(String),
+    Coded(crate::i18n::Msg),
+}
+
+impl Detail {
+    /// Diagnóstico propio con el código `engine.detail.<name>`.
+    pub fn new(name: &str) -> Self {
+        Self::Coded(crate::i18n::Msg::new(&format!("engine.detail.{name}")))
+    }
+
+    /// Añade un parámetro (solo tiene efecto en un diagnóstico propio).
+    #[must_use]
+    pub fn with(mut self, k: &str, v: impl ToString) -> Self {
+        if let Self::Coded(m) = self {
+            self = Self::Coded(m.with(k, v));
+        }
+        self
+    }
+
+    /// Aplica `f` a los textos que pueden venir de fuera (el texto de la herramienta o los parámetros), p. ej. para quitar contraseñas.
+    #[must_use]
+    pub fn redacted(self, f: impl Fn(&str) -> String) -> Self {
+        match self {
+            Self::Tool(t) => Self::Tool(f(&t)),
+            Self::Coded(mut m) => {
+                m.params.values_mut().for_each(|v| *v = f(v));
+                Self::Coded(m)
+            }
+        }
+    }
+}
+
+impl From<&str> for Detail {
+    fn from(s: &str) -> Self {
+        Self::Tool(s.to_owned())
+    }
+}
+
+impl From<String> for Detail {
+    fn from(s: String) -> Self {
+        Self::Tool(s)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineError {
     NeedsPassword,
     WrongPassword,
-    Corrupt(String),
-    Io(String),
+    Corrupt(Detail),
+    Io(Detail),
     /// El usuario canceló mientras el motor trabajaba; no es un fallo del lote.
     Cancelled,
     /// El motor tardó más del tiempo permitido y se detuvo.
-    Timeout(String),
+    Timeout(Detail),
 }
 
 impl fmt::Display for EngineError {
+    /// Texto en español (idioma por defecto) para registros y pruebas; la interfaz y los reportes usan `msg()`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NeedsPassword => write!(f, "El PDF necesita contraseña"),
-            Self::WrongPassword => write!(f, "Contraseña incorrecta"),
-            Self::Corrupt(m) => write!(f, "PDF dañado: {m}"),
-            Self::Io(m) => write!(f, "Error de lectura o escritura: {m}"),
-            Self::Cancelled => write!(f, "Cancelado"),
-            Self::Timeout(m) => write!(f, "El motor tardó demasiado: {m}"),
+            Self::NeedsPassword | Self::WrongPassword | Self::Cancelled => write!(f, "{}", self.msg().render(crate::i18n::Locale::Es)),
+            Self::Corrupt(d) | Self::Io(d) | Self::Timeout(d) => write!(f, "{}", self.msg_with(d).render(crate::i18n::Locale::Es)),
         }
     }
 }
@@ -35,17 +84,24 @@ impl fmt::Display for EngineError {
 impl std::error::Error for EngineError {}
 
 impl EngineError {
-    /// El mismo error como mensaje con código (la interfaz y los reportes lo traducen). El detalle técnico de qpdf/PDFium
-    /// viaja tal cual en `detail`: es salida de una herramienta externa y no se traduce.
+    /// El mismo error como mensaje con código (la interfaz y los reportes lo traducen a cualquier idioma).
     pub fn msg(&self) -> crate::i18n::Msg {
         use crate::i18n::Msg;
         match self {
             Self::NeedsPassword => Msg::new("engine.err.needsPassword"),
             Self::WrongPassword => Msg::new("engine.err.wrongPassword"),
-            Self::Corrupt(m) => Msg::new("engine.err.corrupt").with("detail", m),
-            Self::Io(m) => Msg::new("engine.err.io").with("detail", m),
             Self::Cancelled => Msg::new("engine.err.cancelled"),
-            Self::Timeout(m) => Msg::new("engine.err.timeout").with("detail", m),
+            Self::Corrupt(d) | Self::Io(d) | Self::Timeout(d) => self.msg_with(d),
+        }
+    }
+
+    fn msg_with(&self, d: &Detail) -> crate::i18n::Msg {
+        use crate::i18n::Msg;
+        match (self, d) {
+            (_, Detail::Coded(m)) => m.clone(),
+            (Self::Corrupt(_), Detail::Tool(t)) => Msg::new("engine.err.corrupt").with("detail", t),
+            (Self::Io(_), Detail::Tool(t)) => Msg::new("engine.err.io").with("detail", t),
+            (_, Detail::Tool(t)) => Msg::new("engine.err.timeout").with("detail", t),
         }
     }
 }
@@ -87,13 +143,13 @@ pub trait PdfReader: Send + Sync {
     /// Dibuja la primera página con `width` píxeles de ancho. Los dobles de prueba sin motor no lo soportan.
     fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
         let _ = (path, password, width);
-        Err(EngineError::Io("este lector no dibuja páginas".into()))
+        Err(EngineError::Io(Detail::new("readerNoRender")))
     }
 
     /// Páginas, tamaño de la primera página y versión del PDF.
     fn page_info(&self, path: &Path, password: Option<&str>) -> Result<PageInfo, EngineError> {
         let _ = (path, password);
-        Err(EngineError::Io("este lector no da detalles".into()))
+        Err(EngineError::Io(Detail::new("readerNoDetails")))
     }
 
     /// `Some` si el archivo está cifrado (con o sin contraseña dada); `None` si no lo está o no se pudo saber.
@@ -250,7 +306,7 @@ pub struct FakeMerger;
 impl PdfMerger for FakeMerger {
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
         let pages: u32 = inputs.iter().map(|i| i.pages).sum();
-        std::fs::write(output, format!("%PDF-1.7 fake {pages}")).map_err(|e| EngineError::Io(e.to_string()))?;
+        std::fs::write(output, format!("%PDF-1.7 fake {pages}")).map_err(|e| EngineError::Io(e.to_string().into()))?;
         Ok(pages)
     }
 }
@@ -301,3 +357,7 @@ mod tests {
         assert!(d.contains("<redacted>"));
     }
 }
+
+#[cfg(test)]
+#[path = "detail_tests.rs"]
+mod detail_tests;

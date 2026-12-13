@@ -8,6 +8,15 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
+/// «(texto)» tal como queda en el flujo del PDF (bytes WinAnsi, con acentos).
+fn lit(text: &str) -> Vec<u8> {
+    [b"(".as_slice(), &pdf_string(text), b")"].concat()
+}
+
+fn count(hay: &[u8], needle: &[u8]) -> usize {
+    hay.windows(needle.len()).filter(|w| *w == needle).count()
+}
+
 #[test]
 fn page_count_grows_every_forty_documents_and_is_at_least_one() {
     assert_eq!([0, 1, 40, 41, 80, 81, 150].map(page_count), [1, 1, 1, 2, 2, 3, 4]);
@@ -39,7 +48,9 @@ fn long_names_are_cut_with_an_ellipsis() {
 fn the_pdf_lists_the_title_every_document_and_its_page() {
     let pdf = build_pdf(&sheet(3));
     assert!(pdf.starts_with(b"%PDF-1.4"));
-    assert!(contains(&pdf, b"(Lote_001_p9)"), "el título");
+    assert!(contains(&pdf, b"(Lote_001_p9)"), "el nombre del lote");
+    assert!(contains(&pdf, &lit("Índice")), "el título «Índice»");
+    assert!(contains(&pdf, &lit("Documento")) && contains(&pdf, &lit("Página")), "los encabezados de columna");
     for (name, page) in &sheet(3).entries {
         assert!(contains(&pdf, format!("({name})").as_bytes()), "{name}");
         assert!(contains(&pdf, format!("({page})").as_bytes()), "página {page}");
@@ -53,7 +64,8 @@ fn many_documents_spill_onto_more_pages() {
     assert!(contains(&build_pdf(&sheet(100)), b"/Count 3"));
     let pdf = build_pdf(&sheet(100));
     assert!(contains(&pdf, b"(doc099)") && contains(&pdf, b"(doc040)"));
-    assert!(contains(&pdf, b"(Lote_001_p9 \\(continuaci"), "las páginas siguientes llevan el título y «continuación»");
+    assert!(contains(&pdf, &lit("Índice (continuación)")), "las páginas siguientes llevan «Índice (continuación)»");
+    assert_eq!(count(&pdf, b"(Lote_001_p9)"), 3, "el nombre del lote se repite en cada página");
 }
 
 #[test]
@@ -76,6 +88,10 @@ fn the_xref_offsets_point_at_the_objects() {
 #[test]
 fn the_following_pages_say_continued_in_the_language_of_the_sheet() {
     let en = build_pdf(&IndexSheet { locale: Locale::En, ..sheet(45) });
-    assert!(contains(&en, b"(Lote_001_p9 \\(continued\\)"), "las páginas siguientes llevan el título y «continued»");
-    assert!(!contains(&en, b"continuaci"));
+    assert!(contains(&en, &lit("Contents")), "el título en inglés");
+    assert!(contains(&en, &lit("Contents (continued)")), "las páginas siguientes llevan «Contents (continued)»");
+    assert!(contains(&en, &lit("Document")) && contains(&en, &lit("Page")), "los encabezados de columna en inglés");
+    for es in ["continuaci", "Documento", "Índice"] {
+        assert!(!contains(&en, &pdf_string(es)), "{es} no debe aparecer en la hoja en inglés");
+    }
 }

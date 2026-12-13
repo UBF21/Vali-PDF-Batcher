@@ -2,6 +2,7 @@ import { PlayCircle, Search, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { DocTopicView } from "./DocTopicView";
 import { DOCS, searchTopics, topicById } from "./docsContent";
+import { useDocsReady } from "./i18n/docs";
 import { useLocale } from "./i18n/useLocale";
 import { PageHeader } from "./PageHeader";
 import { Button } from "@/components/ui/button";
@@ -76,7 +77,22 @@ function DocsActions({ onShowWelcome, onTrySample }: Pick<Props, "onShowWelcome"
 }
 
 /** Documentación dentro de la app: lista de temas a la izquierda y el tema elegido a la derecha. */
-export function DocsView({ leading, ...actions }: Props) {
+export function DocsView(props: Props) {
+  const { locale } = useLocale();
+  // El texto de la ayuda se descarga la primera vez (por idioma): mientras llega solo se pinta el encabezado.
+  return useDocsReady(locale) ? <DocsReady {...props} /> : <DocsPending {...props} />;
+}
+
+function DocsPending({ leading }: Props) {
+  const { t } = useLocale();
+  return (
+    <div className="px-8 pt-6 pb-5 max-[900px]:px-5 max-[700px]:pt-4 max-[700px]:pb-3" aria-busy="true">
+      <PageHeader title={t("helpui.title")} subtitle={t("helpui.subtitle")} leading={leading} />
+    </div>
+  );
+}
+
+function DocsReady({ leading, ...actions }: Props) {
   const { t } = useLocale();
   const [activeId, setActiveId] = useState(DOCS[0].id);
   const topic = topicById(activeId) ?? DOCS[0];

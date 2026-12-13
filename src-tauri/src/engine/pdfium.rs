@@ -1,4 +1,4 @@
-use super::{EngineError, Inspected, PageInfo, PdfReader, Rendered, Secret};
+use super::{Detail, EngineError, Inspected, PageInfo, PdfReader, Rendered, Secret};
 use pdfium_render::prelude::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -41,18 +41,48 @@ fn map_err(e: PdfiumError) -> EngineError {
     match e {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => EngineError::WrongPassword,
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::FormatError) => {
-            EngineError::Corrupt("formato inválido".into())
+            EngineError::Corrupt(Detail::new("badFormat"))
         }
-        PdfiumError::IoError(io) => EngineError::Io(io.to_string()),
-        other => EngineError::Corrupt(format!("{other:?}")),
+        PdfiumError::IoError(io) => EngineError::Io(io.to_string().into()),
+        other => EngineError::Corrupt(format!("{other:?}").into()),
+    }
+}
+
+/// Por qué no arrancó el lector de PDFium. Los textos propios se traducen por código; el detalle de la biblioteca o del
+/// sistema operativo (`detail`) es ajeno a la aplicación y viaja tal cual.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InitError {
+    /// `pdfium.dll` no se pudo cargar (`detail`: lo que dice la biblioteca).
+    Load(String),
+    /// No se pudo crear el hilo de PDFium (`detail`: el error del sistema).
+    ThreadStart(String),
+    /// El hilo terminó antes de avisar de que estaba listo.
+    ThreadEnded,
+}
+
+impl std::fmt::Display for InitError {
+    /// En español, para registros y mensajes de las pruebas; la interfaz usa `msg()`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.msg().render(crate::i18n::Locale::Es))
+    }
+}
+
+impl InitError {
+    pub fn msg(&self) -> crate::i18n::Msg {
+        use crate::i18n::Msg;
+        match self {
+            Self::Load(d) => Msg::new("engine.cmd.missingPdfium").with("detail", d),
+            Self::ThreadStart(d) => Msg::new("engine.cmd.pdfiumThread").with("detail", d),
+            Self::ThreadEnded => Msg::new("engine.cmd.pdfiumEnded"),
+        }
     }
 }
 
 impl PdfiumReader {
-    pub fn new(resource_dir: &Path) -> Result<Self, String> {
+    pub fn new(resource_dir: &Path) -> Result<Self, InitError> {
         let lib = Pdfium::pdfium_platform_library_name_at_path(resource_dir);
         let (tx, rx) = channel::<Msg>();
-        let (ready_tx, ready_rx) = channel::<Result<(), String>>();
+        let (ready_tx, ready_rx) = channel::<Result<(), InitError>>();
         thread::Builder::new()
             .name("pdfium".into())
             .spawn(move || {
@@ -61,7 +91,7 @@ impl PdfiumReader {
                 let bindings = match Pdfium::bind_to_library(lib) {
                     Ok(b) => b,
                     Err(e) => {
-                        let _ = ready_tx.send(Err(format!("No se pudo cargar pdfium.dll: {e:?}")));
+                        let _ = ready_tx.send(Err(InitError::Load(format!("{e:?}"))));
                         return;
                     }
                 };
@@ -94,15 +124,15 @@ impl PdfiumReader {
                         .and_then(|doc| {
                             u32::try_from(doc.pages().len())
                                 .map(|pages| Inspected { pages })
-                                .map_err(|_| EngineError::Corrupt("número de páginas inválido".into()))
+                                .map_err(|_| EngineError::Corrupt(Detail::new("badPageCount")))
                         });
                     let _ = job.reply.send(result);
                 }
             })
-            .map_err(|e| format!("No se pudo iniciar el hilo de PDFium: {e}"))?;
+            .map_err(|e| InitError::ThreadStart(e.to_string()))?;
         ready_rx
             .recv()
-            .map_err(|_| "El hilo de PDFium terminó antes de iniciar".to_string())??;
+            .map_err(|_| InitError::ThreadEnded)??;
         Ok(Self { tx: Mutex::new(tx), timeout: INSPECT_TIMEOUT })
     }
 }
@@ -113,16 +143,16 @@ impl PdfiumReader {
     fn run<T: Send + 'static>(&self, work: impl FnOnce(&Pdfium) -> Result<T, EngineError> + Send + 'static) -> Result<T, EngineError> {
         let (reply, rx) = channel();
         let task: Task = Box::new(move |pdfium| {
-            let result = catch_unwind(AssertUnwindSafe(|| work(pdfium))).unwrap_or_else(|_| Err(EngineError::Corrupt("PDFium falló al procesarlo".into())));
+            let result = catch_unwind(AssertUnwindSafe(|| work(pdfium))).unwrap_or_else(|_| Err(EngineError::Corrupt(Detail::new("pdfiumPanicked"))));
             let _ = reply.send(result);
         });
         self.tx
             .lock()
-            .map_err(|_| EngineError::Io("lector bloqueado".into()))?
+            .map_err(|_| EngineError::Io(Detail::new("readerLocked")))?
             .send(Msg::Run(task))
-            .map_err(|_| EngineError::Io("el hilo de PDFium terminó".into()))?;
+            .map_err(|_| EngineError::Io(Detail::new("pdfiumThreadEnded")))?;
         rx.recv_timeout(self.timeout)
-            .map_err(|_| EngineError::Io("PDFium no respondió a tiempo".into()))?
+            .map_err(|_| EngineError::Io(Detail::new("pdfiumTimeout")))?
     }
 }
 
@@ -147,8 +177,8 @@ fn version_text(v: PdfDocumentVersion) -> Option<String> {
 fn render_first_page(pdfium: &Pdfium, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
     use image::{codecs::png::{CompressionType, FilterType, PngEncoder}, ExtendedColorType, ImageEncoder};
     let doc = pdfium.load_pdf_from_file(path, password).map_err(map_err)?;
-    let page = doc.pages().first().map_err(|_| EngineError::Corrupt("el documento no tiene páginas".into()))?;
-    let target = i32::try_from(width).map_err(|_| EngineError::Io("ancho de miniatura inválido".into()))?;
+    let page = doc.pages().first().map_err(|_| EngineError::Corrupt(Detail::new("noPages")))?;
+    let target = i32::try_from(width).map_err(|_| EngineError::Io(Detail::new("badThumbWidth")))?;
     let bitmap = page.render_with_config(&PdfRenderConfig::new().set_target_width(target)).map_err(map_err)?;
     // Sin canal alfa: el fondo ya es blanco y el PNG pesa menos.
     let rgb = bitmap.as_image().map_err(map_err)?.to_rgb8();
@@ -156,7 +186,7 @@ fn render_first_page(pdfium: &Pdfium, path: &Path, password: Option<&str>, width
     let mut png = Vec::new();
     PngEncoder::new_with_quality(&mut png, CompressionType::Default, FilterType::Adaptive)
         .write_image(rgb.as_raw(), w, h, ExtendedColorType::Rgb8)
-        .map_err(|e| EngineError::Io(format!("no se pudo codificar la miniatura: {e}")))?;
+        .map_err(|e| EngineError::Io(Detail::new("thumbEncode").with("detail", &e)))?;
     Ok(Rendered { png, width: w, height: h })
 }
 
@@ -170,7 +200,7 @@ impl PdfReader for PdfiumReader {
         let (path, password) = (path.to_path_buf(), password.map(Secret::from));
         self.run(move |pdfium| {
             let doc = pdfium.load_pdf_from_file(&path, password.as_ref().map(Secret::expose)).map_err(map_err)?;
-            let pages = u32::try_from(doc.pages().len()).map_err(|_| EngineError::Corrupt("número de páginas inválido".into()))?;
+            let pages = u32::try_from(doc.pages().len()).map_err(|_| EngineError::Corrupt(Detail::new("badPageCount")))?;
             let (width_pt, height_pt) = match doc.pages().first() {
                 Ok(p) => (p.width().value, p.height().value),
                 Err(_) => (0.0, 0.0),
@@ -184,11 +214,11 @@ impl PdfReader for PdfiumReader {
         let job = Job { path: path.to_path_buf(), password: password.map(Secret::from), reply };
         self.tx
             .lock()
-            .map_err(|_| EngineError::Io("lector bloqueado".into()))?
+            .map_err(|_| EngineError::Io(Detail::new("readerLocked")))?
             .send(Msg::Inspect(job))
-            .map_err(|_| EngineError::Io("el hilo de PDFium terminó".into()))?;
+            .map_err(|_| EngineError::Io(Detail::new("pdfiumThreadEnded")))?;
         rx.recv_timeout(self.timeout)
-            .map_err(|_| EngineError::Io("PDFium no respondió a tiempo".into()))?
+            .map_err(|_| EngineError::Io(Detail::new("pdfiumTimeout")))?
     }
 }
 
@@ -198,11 +228,11 @@ impl PdfiumReader {
         let (reply, rx) = channel();
         self.tx
             .lock()
-            .map_err(|_| EngineError::Io("lector bloqueado".into()))?
+            .map_err(|_| EngineError::Io(Detail::new("readerLocked")))?
             .send(Msg::Bookmarks { path: path.to_path_buf(), reply })
-            .map_err(|_| EngineError::Io("el hilo de PDFium terminó".into()))?;
+            .map_err(|_| EngineError::Io(Detail::new("pdfiumThreadEnded")))?;
         rx.recv_timeout(self.timeout)
-            .map_err(|_| EngineError::Io("PDFium no respondió a tiempo".into()))?
+            .map_err(|_| EngineError::Io(Detail::new("pdfiumTimeout")))?
     }
 }
 
@@ -216,7 +246,8 @@ mod tests {
         // Sin pdfium.dll en el directorio indicado debe devolver Err (no entrar en pánico) aunque haya
         // otra pdfium.dll junto al ejecutable o en el PATH: la app solo usa la que empaqueta.
         let err = PdfiumReader::new(dir.path()).err().expect("no debe cargar una pdfium ajena");
-        assert!(err.contains("pdfium.dll"), "{err}");
+        assert!(matches!(err, InitError::Load(_)), "{err:?}");
+        assert_eq!(err.msg().code, "engine.cmd.missingPdfium");
     }
 
     #[test]

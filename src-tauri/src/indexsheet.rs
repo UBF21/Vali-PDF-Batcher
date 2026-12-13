@@ -2,6 +2,9 @@
 //! antepone al PDF unido. Aquí solo se GENERA el PDF del índice; anteponerlo y desplazar marcadores es cosa del motor
 //! y de `merge`.
 //!
+//! Cada página lleva el título «Índice» / «Contents» (en el idioma del lote; «(continuación)» desde la segunda), el nombre del
+//! lote, los encabezados de columna (documento / página) y una línea por documento.
+//!
 //! El PDF usa Helvetica con codificación WinAnsi (Latin-1 + algunos signos): los acentos y la «ñ» salen bien; un
 //! carácter que no existe en esa codificación se imprime como «?». Los paréntesis y las barras invertidas de los
 //! nombres se escapan.
@@ -15,11 +18,11 @@ pub const MAX_NAME_CHARS: usize = 78;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexSheet {
-    /// Nombre del lote: título de la hoja.
+    /// Nombre del lote: va bajo el título en cada página (es un dato, no se traduce).
     pub title: String,
     /// (documento, página de inicio dentro del PDF unido, ya contando la propia hoja índice).
     pub entries: Vec<(String, u32)>,
-    /// Idioma de la palabra «continuación» de las páginas siguientes.
+    /// Idioma del título («Índice» / «Contents»), de los encabezados de columna y de «continuación».
     pub locale: Locale,
 }
 
@@ -115,10 +118,16 @@ pub fn build_pdf(sheet: &IndexSheet) -> Vec<u8> {
     }
     for i in 0..pages {
         let mut stream = Vec::new();
-        let title = if i == 0 { sheet.title.clone() } else { Msg::new("engine.index.continued").with("title", &sheet.title).render(sheet.locale) };
-        text_at(&mut stream, 16, 56.0, 790.0, &fit(&title));
+        let heading = Msg::new("engine.index.title").render(sheet.locale);
+        let title = if i == 0 { heading } else { Msg::new("engine.index.continued").with("title", heading).render(sheet.locale) };
+        text_at(&mut stream, 16, 56.0, 800.0, &fit(&title));
+        text_at(&mut stream, 11, 56.0, 782.0, &fit(&sheet.title));
+        // Encabezados de columna: «Documento» a la izquierda y «Página» alineado a la derecha como los números.
+        let (doc_head, page_head) = (Msg::new("engine.index.document").render(sheet.locale), Msg::new("engine.index.page").render(sheet.locale));
+        text_at(&mut stream, 9, 56.0, 760.0, &doc_head);
+        text_at(&mut stream, 9, 539.0 - 5.0 * page_head.chars().count() as f64, 760.0, &page_head);
         for (k, (name, page)) in sheet.entries.iter().skip(i * LINES_PER_PAGE).take(LINES_PER_PAGE).enumerate() {
-            let y = 748.0 - 17.0 * k as f64;
+            let y = 742.0 - 17.0 * k as f64;
             text_at(&mut stream, 11, 56.0, y, &fit(name));
             let digits = page.to_string();
             text_at(&mut stream, 11, 539.0 - 6.2 * digits.len() as f64, y, &digits);

@@ -28,4 +28,17 @@ describe("describeError", () => {
     expect(describeError(undefined)).toBe("Ocurrió un error inesperado.");
     expect(describeError("  ")).toBe("Ocurrió un error inesperado.");
   });
+
+  it("traduce el diagnóstico propio del motor (anidado incluido) y deja intacto el texto de qpdf", async () => {
+    const { changeLanguage } = await import("./i18n");
+    const coded = (code: string, params: Record<string, string> = {}) => JSON.stringify({ code, params, text: "x" });
+    expect(describeError(coded("engine.detail.noPages"))).toBe("PDF dañado: el documento no tiene páginas");
+    expect(describeError(coded("engine.detail.saveResult", { detail: "disco lleno" }))).toBe("Error de lectura o escritura: no se pudo guardar el resultado: disco lleno");
+    changeLanguage("en");
+    expect(describeError(coded("engine.detail.noPages"))).toBe("Damaged PDF: the document has no pages");
+    expect(describeError(coded("engine.detail.bookmarkBadPage", { title: "Ch 1", page: "9" }))).toBe("Damaged PDF: the bookmark “Ch 1” points to page 9, which does not exist");
+    expect(describeError(coded("engine.err.corrupt", { detail: "qpdf: can't find startxref" }))).toBe("Damaged PDF: qpdf: can't find startxref");
+    expect(describeError(coded("engine.cmd.pdfiumEnded"))).toBe("The PDF reading engine (PDFium) stopped before it started");
+    changeLanguage("es");
+  });
 });

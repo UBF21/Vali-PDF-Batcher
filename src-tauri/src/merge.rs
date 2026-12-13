@@ -1367,7 +1367,7 @@ mod tests {
             let name = input.path.file_name().unwrap().to_string_lossy().into_owned();
             match self.outlines.get(&name) {
                 Some(Ok(v)) => Ok(v.clone()),
-                Some(Err(e)) => Err(EngineError::Corrupt(e.clone())),
+                Some(Err(e)) => Err(EngineError::Corrupt(e.clone().into())),
                 None => Ok(Vec::new()),
             }
         }

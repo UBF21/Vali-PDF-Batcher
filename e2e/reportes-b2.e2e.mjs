@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { DEST, listDir, page, pagesOf, QPDF, qpdf, shot, stubDialogs, TEST_PASSWORD, useApp, waitFor, WORK } from "./harness.mjs";
+import { DEST, listDir, page, pageStream, pageStrings, pagesOf, QPDF, qpdf, shot, stubDialogs, TEST_PASSWORD, useApp, waitFor, WORK } from "./harness.mjs";
 import { copies, corpus, heading, load, lotFiles, parseCsv, runAndWait, sha, stem, variants } from "./lote-b.mjs";
 
 useApp();
@@ -66,11 +66,6 @@ function withOutline(file, chapter, section) {
   return file;
 }
 
-/** Texto crudo del flujo de contenido de la página `n` (desde 1), ya descomprimido por qpdf. */
-function pageStream(file, n) {
-  const contents = json(file, "pages").pages[n - 1].contents[0];
-  return execFileSync(QPDF, [`--show-object=${contents.split(" ")[0]}`, "--filtered-stream-data", file], { maxBuffer: 1 << 26 }).toString("latin1");
-}
 const esc = (s) => s.replace(/[\\()]/g, (c) => `\\${c}`);
 
 describe("reportes automáticos en el destino (spec §8.1, §8.2, §8.4)", { skip }, () => {
@@ -263,7 +258,10 @@ describe("metadatos, marcadores anidados y hoja índice (spec §5.7, §8.3)", { 
     assert.equal(pagesOf(out), content + 1, "una página más: la hoja índice");
     assert.match(lot, new RegExp(`_p${content}\\.pdf$`), "{paginas} cuenta solo el contenido");
     const text = pageStream(out, 1);
-    assert.ok(text.includes(`(${esc(stem(out))})`), "el título es el nombre del lote");
+    assert.ok(text.includes(`(${esc(stem(out))})`), "el nombre del lote va en la hoja");
+    const strings = pageStrings(text);
+    assert.deepEqual(strings.slice(0, 2), ["Índice", stem(out)], "título «Índice» y nombre del lote");
+    assert.ok(strings.includes("Documento") && strings.includes("Página"), "encabezados de columna en español");
     const t = tree(out);
     assert.deepEqual(t.map((m) => m.title), files.map(stem));
     let start = 2;

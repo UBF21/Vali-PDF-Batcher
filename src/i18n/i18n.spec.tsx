@@ -11,7 +11,8 @@ import { formatBytes, formatPages } from "../format";
 describe("catálogos", () => {
   it("los idiomas declarados tienen catálogo y el español es el de por defecto", () => {
     expect(LOCALE_CODES).toEqual(LOCALES.map((l) => l.code));
-    expect(Object.keys(resources).sort()).toEqual([...LOCALE_CODES].sort());
+    // En el paquete principal solo va el idioma por defecto; los demás se descargan bajo demanda (catalogs.ts).
+    expect(Object.keys(resources)).toEqual([DEFAULT_LOCALE]);
     expect(DEFAULT_LOCALE).toBe("es");
     expect(LANGUAGE_PREFS).toEqual(["system", "es", "en"]);
   });
@@ -27,10 +28,10 @@ describe("initI18n / changeLanguage", () => {
     expect(document.documentElement.lang).toBe("en");
   });
 
-  it("applyLanguagePref resuelve «Automático» con el idioma de Windows", () => {
-    expect(applyLanguagePref("en")).toBe("en");
-    expect(applyLanguagePref("es")).toBe("es");
-    expect(applyLanguagePref("klingon")).toBe(applyLanguagePref("system"));
+  it("applyLanguagePref resuelve «Automático» con el idioma de Windows", async () => {
+    expect(await applyLanguagePref("en")).toBe("en");
+    expect(await applyLanguagePref("es")).toBe("es");
+    expect(await applyLanguagePref("klingon")).toBe(await applyLanguagePref("system"));
   });
 
   it("llamar de nuevo a initI18n solo cambia el idioma", () => {

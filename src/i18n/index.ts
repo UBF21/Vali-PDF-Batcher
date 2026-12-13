@@ -1,9 +1,11 @@
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 import { detectLocale, effectiveLocale } from "./detect";
+import { ensureCatalog } from "./catalogs";
 import { formatBytesFor } from "./format";
 import { DEFAULT_LOCALE, LOCALE_CODES, resources, type LanguagePref, type Locale } from "./resources";
 
+export { ensureCatalog, catalogLoaded } from "./catalogs";
 export { detectLocale, effectiveLocale, asLanguagePref } from "./detect";
 export { DEFAULT_LOCALE, LANGUAGE_PREFS, LOCALES, LOCALE_CODES, type LanguagePref, type Locale } from "./resources";
 
@@ -13,7 +15,7 @@ const asLocale = (v: string | undefined): Locale => LOCALE_CODES.find((c) => c =
 export const currentLocale = (): Locale => asLocale(i18next.language);
 
 /**
- * Inicia i18next de forma SÍNCRONA (los catálogos van en el paquete): así el primer pintado ya sale en el idioma final.
+ * Inicia i18next de forma SÍNCRONA con el catálogo `es` del paquete. Para otro idioma, el arranque (`main.tsx`) descarga antes su catálogo con `ensureCatalog`: así el primer pintado ya sale en el idioma final.
  * Se puede llamar más de una vez; solo cambia el idioma si ya estaba iniciado.
  */
 export function initI18n(locale: Locale = detectLocale(typeof navigator === "undefined" ? [] : navigator.languages)): typeof i18next {
@@ -23,7 +25,8 @@ export function initI18n(locale: Locale = detectLocale(typeof navigator === "und
     return i18next;
   }
   void i18next.use(initReactI18next).init({
-    resources,
+    // Copia: i18next fusiona después (ayuda, otros idiomas) dentro de lo que se le da; el módulo JSON importado no debe mutar.
+    resources: structuredClone(resources),
     lng: locale,
     fallbackLng: ["en", DEFAULT_LOCALE],
     supportedLngs: [...LOCALE_CODES],
@@ -52,11 +55,16 @@ export function changeLanguage(locale: Locale): void {
   syncDocument(locale);
 }
 
-/** Aplica una preferencia guardada (`system` = el idioma de Windows) y devuelve el idioma resultante. */
-export function applyLanguagePref(pref: LanguagePref | unknown): Locale {
+/**
+ * Aplica una preferencia guardada (`system` = el idioma de Windows) y devuelve el idioma resultante. Si el catálogo de ese
+ * idioma aún no está en memoria (solo `es` viene en el paquete) lo descarga antes de cambiar: nunca se pinta con claves a medias.
+ */
+export function applyLanguagePref(pref: LanguagePref | unknown): Promise<Locale> {
   const locale = effectiveLocale(pref);
-  changeLanguage(locale);
-  return locale;
+  return ensureCatalog(locale).then(() => {
+    changeLanguage(locale);
+    return locale;
+  });
 }
 
 export default i18next;

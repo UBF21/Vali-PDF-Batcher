@@ -27,8 +27,9 @@ if (mode === "baseline") {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   console.log(`Baseline escrito: ${Object.keys(counts).length} archivos, ${total} líneas con literales.`);
 } else {
-  const es = flatten(read("es.json"));
-  const en = flatten(read("en.json"));
+  const both = (code: string): Record<string, string> => ({ ...flatten(read(`${code}.json`)), ...flatten(read(`${code}.docs.json`)) });
+  const es = both("es");
+  const en = both("en");
   const same = Object.keys(es).filter((k) => !k.startsWith("engine.raw") && es[k] === en[k]);
   console.log(`Claves iguales en inglés y español (${same.length}):\n  ${same.join("\n  ") || "(ninguna)"}`);
   const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);

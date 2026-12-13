@@ -4,13 +4,16 @@ import { ThemeProvider } from "next-themes";
 import App from "./App";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { initI18n } from "./i18n";
+import { detectLocale, ensureCatalog, initI18n } from "./i18n";
 import { suppressNativeContextMenu } from "./contextMenu/suppressNative";
 import "./index.css";
 
-// Síncrono y antes de pintar: los catálogos van en el paquete, así la primera pantalla ya sale en el idioma del sistema
-// (App no pinta hasta cargar los ajustes y entonces aplica el idioma elegido, sin destello del equivocado).
-initI18n();
+// Antes de pintar: el catálogo `es` va en el paquete; el de otro idioma del sistema se descarga ahora (fragmento local, unos ms),
+// así la primera pantalla ya sale en el idioma del sistema (App no pinta hasta cargar los ajustes y entonces aplica el idioma
+// elegido, sin destello del equivocado).
+const systemLocale = detectLocale(navigator.languages);
+await ensureCatalog(systemLocale).catch(() => undefined);
+initI18n(systemLocale);
 
 // En producción el clic derecho no abre el menú de WebView2 (Recargar, Inspeccionar…); en desarrollo sí, para poder inspeccionar.
 suppressNativeContextMenu();

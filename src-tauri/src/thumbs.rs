@@ -178,9 +178,9 @@ pub fn cache_key(path: &Path, size: u64, mtime_ns: u128, width: u32) -> String {
 
 fn io_error(e: &std::io::Error) -> EngineError {
     if e.kind() == std::io::ErrorKind::NotFound {
-        EngineError::Io("el archivo ya no existe".into())
+        EngineError::Io(crate::engine::Detail::new("fileGone"))
     } else {
-        EngineError::Io(e.to_string())
+        EngineError::Io(e.to_string().into())
     }
 }
 
@@ -195,7 +195,7 @@ pub fn thumbnail(reader: &dyn PdfReader, cache: &ThumbCache, path: &Path, width:
     let real = long(path);
     let meta = fs::metadata(&real).map_err(|e| io_error(&e))?;
     if !meta.is_file() {
-        return Err(EngineError::Io("no es un archivo".into()));
+        return Err(EngineError::Io(crate::engine::Detail::new("notAFile")));
     }
     let key = password.is_none().then(|| cache_key(path, meta.len(), mtime_ns(&meta), width));
     if let Some(png) = key.as_deref().and_then(|k| cache.get(k)) {
@@ -253,7 +253,7 @@ pub fn document_details(reader: &dyn PdfReader, path: &Path, password: Option<&s
     let real = long(path);
     let meta = fs::metadata(&real).map_err(|e| io_error(&e))?;
     if !meta.is_file() {
-        return Err(EngineError::Io("no es un archivo".into()));
+        return Err(EngineError::Io(crate::engine::Detail::new("notAFile")));
     }
     let modified = mtime_ns(&meta) / 1_000_000_000;
     let enc: Option<EncryptionInfo> = reader.encryption(&real, password);

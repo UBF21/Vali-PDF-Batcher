@@ -151,11 +151,35 @@ fn interpolate(l: Locale, template: &str, params: &BTreeMap<String, String>) -> 
     out
 }
 
+/// Resuelve los anidados `$t(clave)` de una plantilla del catálogo (la misma sintaxis que i18next: la interfaz los resuelve sola).
+/// Solo se anida el TEXTO DEL CATÁLOGO, nunca el valor de una variable (un nombre de archivo con «$t(…)» no se interpreta).
+fn resolve_nesting(l: Locale, template: &str, depth: u8) -> String {
+    const OPEN: &str = "$t(";
+    if depth == 0 || !template.contains(OPEN) {
+        return template.to_owned();
+    }
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find(OPEN) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + OPEN.len()..];
+        let Some(close) = after.find(')') else {
+            out.push_str(&rest[at..]);
+            return out;
+        };
+        let key = after[..close].trim();
+        out.push_str(&lookup(l, key).map_or_else(|| key.to_owned(), |t| resolve_nesting(l, t, depth - 1)));
+        rest = &after[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Texto de `key` en `l`; con `count` en los parámetros elige `key_one`/`key_other`.
 pub fn text(l: Locale, key: &str, params: &BTreeMap<String, String>) -> String {
     let plural_key = params.get("count").and_then(|c| c.parse::<i64>().ok()).map(|n| format!("{key}_{}", l.plural(n)));
     let template = plural_key.as_deref().and_then(|k| lookup(l, k)).or_else(|| lookup(l, key));
-    template.map_or_else(|| key.to_owned(), |t| interpolate(l, t, params))
+    template.map_or_else(|| key.to_owned(), |t| interpolate(l, &resolve_nesting(l, t, 3), params))
 }
 
 /// Un mensaje con código: viaja por IPC con su código y parámetros (la interfaz lo traduce al idioma ACTUAL)

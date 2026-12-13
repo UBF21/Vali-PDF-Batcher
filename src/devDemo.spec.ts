@@ -106,12 +106,13 @@ describe("variantes de re-corte por peso", () => {
   });
   it("las partes suman las páginas del lote, la inicial pesa menos que el límite y la segunda lleva «b»", () => {
     const doc = (name: string, pages: number) => ({ name, path: `C:/in/${name}`, pages, startPage: 1, endPage: pages, size: 100, original: null });
-    const parts = recutParts(2, [doc("a.pdf", 3), doc("b.pdf", 2), doc("c.pdf", 4)], "C:\o", 10 * 1048576);
+    const parts = recutParts(2, [doc("a.pdf", 3), doc("b.pdf", 2), doc("c.pdf", 4)], "C:\\o", 10 * 1048576);
     expect(parts.map((p) => [p.n, p.part, p.pages, p.file])).toEqual([
       [2, 1, 5, "Lote_002_p5.pdf"],
       [2, 2, 4, "Lote_002b_p4.pdf"],
     ]);
     expect(parts.every((p) => p.bytes < 10 * 1048576 && p.recut?.parts === 2 && p.recut.limitBytes === 10 * 1048576)).toBe(true);
+    expect(parts.map((p) => p.output)).toEqual(["C:\\o\\Lote_002_p5.pdf", "C:\\o\\Lote_002b_p4.pdf"]);
     expect(parts[0]!.recut?.head).toBe(true);
     expect(parts[1]!.recut?.head).toBe(false);
     expect(parts[0]!.docs?.map((d) => [d.startPage, d.endPage])).toEqual([[1, 3], [4, 5]]);

@@ -1,4 +1,4 @@
-use super::{Bookmark, EncryptionInfo, EngineError, Inspected, MergeInput, PageInfo, PdfMerger, PdfReader, Rendered, Secret};
+use super::{Bookmark, Detail, EncryptionInfo, EngineError, Inspected, MergeInput, PageInfo, PdfMerger, PdfReader, Rendered, Secret};
 use serde_json::{json, Value};
 use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
@@ -56,7 +56,7 @@ impl ArgsFile {
     pub fn create(args: &[String]) -> Result<Self, EngineError> {
         // Un salto de línea partiría el argumento en dos: se rechaza sin citar el contenido.
         if args.iter().any(|a| a.contains(['\n', '\r'])) {
-            return Err(EngineError::Io("una ruta o contraseña contiene saltos de línea y no se puede pasar a qpdf".into()));
+            return Err(EngineError::Io(Detail::new("newlineArg")));
         }
         let mut text = String::new();
         for a in args {
@@ -75,13 +75,13 @@ impl ArgsFile {
             .write(true)
             .create_new(true)
             .open(&path)
-            .map_err(|e| EngineError::Io(format!("no se pudo crear el archivo de argumentos: {e}")))?;
+            .map_err(|e| EngineError::Io(Detail::new("argsCreate").with("detail", &e)))?;
         // Desde aquí el archivo existe: si la escritura falla, `Drop` lo borra.
         let file = Self { path };
         let written = f.write_all(text.as_bytes());
         // El texto lleva las contraseñas: se borra de memoria en cuanto está escrito (o ha fallado).
         text.zeroize();
-        written.map_err(|e| EngineError::Io(format!("no se pudo escribir el archivo de argumentos: {e}")))?;
+        written.map_err(|e| EngineError::Io(Detail::new("argsWrite").with("detail", &e)))?;
         Ok(file)
     }
 
@@ -280,11 +280,11 @@ impl QpdfMerger {
             .arg("--show-npages")
             .arg(output)
             .output()
-            .map_err(|e| EngineError::Io(format!("no se pudo comprobar el resultado con qpdf: {e}")))?;
+            .map_err(|e| EngineError::Io(Detail::new("checkResult").with("detail", &e)))?;
         let text = String::from_utf8_lossy(&out.stdout);
         match (out.status.code(), text.trim().parse::<u32>()) {
             (Some(0 | 3), Ok(n)) => Ok(n),
-            _ => Err(EngineError::Corrupt("el resultado no se pudo leer para comprobar sus páginas".into())),
+            _ => Err(EngineError::Corrupt(Detail::new("resultUnreadable"))),
         }
     }
 }
@@ -316,12 +316,12 @@ impl PdfMerger for QpdfMerger {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!("vali-outline-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
-        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(format!("no se pudo preparar la carpeta temporal: {e}")))?;
+        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(Detail::new("tempDir").with("detail", &e)))?;
         let short = dir.join("origen.pdf");
         let long = crate::originals::long(&input.path);
         let result = fs::hard_link(&long, &short)
             .or_else(|_| fs::copy(&long, &short).map(|_| ()))
-            .map_err(|e| EngineError::Io(format!("no se pudo preparar un original de ruta larga: {e}")))
+            .map_err(|e| EngineError::Io(Detail::new("longPathOriginal").with("detail", &e)))
             .and_then(|()| self.read_outline(input, &short));
         let _ = fs::remove_dir_all(&dir);
         result
@@ -344,8 +344,8 @@ impl PdfMerger for QpdfMerger {
 /// JSON de `qpdf --json=2` con las claves pedidas (la salida 3 = solo avisos también vale).
 fn parse_json_output(out: &std::process::Output, what: &str) -> Result<Value, EngineError> {
     match out.status.code() {
-        Some(0 | 3) => serde_json::from_slice(&out.stdout).map_err(|e| EngineError::Corrupt(format!("qpdf devolvió {what} ilegible: {e}"))),
-        _ => Err(EngineError::Corrupt(format!("qpdf no pudo leer {what}: {}", String::from_utf8_lossy(&out.stderr).trim()))),
+        Some(0 | 3) => serde_json::from_slice(&out.stdout).map_err(|e| EngineError::Corrupt(Detail::new(&format!("jsonBad_{what}")).with("detail", &e))),
+        _ => Err(EngineError::Corrupt(Detail::new(&format!("jsonFail_{what}")).with("detail", String::from_utf8_lossy(&out.stderr).trim()))),
     }
 }
 
@@ -357,7 +357,7 @@ impl QpdfMerger {
             .args(args)
             .arg(pdf)
             .output()
-            .map_err(|e| EngineError::Io(format!("no se pudo ejecutar qpdf: {e}")))?;
+            .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", &e)))?;
         parse_json_output(&out, what)
     }
 
@@ -370,13 +370,13 @@ impl QpdfMerger {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!("vali-marks-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
-        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(format!("no se pudo preparar la carpeta temporal: {e}")))?;
+        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(Detail::new("tempDir").with("detail", &e)))?;
         let short = dir.join("lote.pdf");
         let result = fs::copy(crate::originals::long(pdf), &short)
-            .map_err(|e| EngineError::Io(format!("no se pudo preparar el lote: {e}")))
+            .map_err(|e| EngineError::Io(Detail::new("prepareLot").with("detail", &e)))
             .and_then(|_| f(&short))
             .and_then(|value| {
-                fs::copy(&short, crate::originals::long(pdf)).map(|_| value).map_err(|e| EngineError::Io(format!("no se pudo guardar los cambios: {e}")))
+                fs::copy(&short, crate::originals::long(pdf)).map(|_| value).map_err(|e| EngineError::Io(Detail::new("saveChanges").with("detail", &e)))
             });
         let _ = fs::remove_dir_all(&dir);
         result
@@ -388,20 +388,20 @@ impl QpdfMerger {
         let stem = pdf.as_os_str().to_string_lossy().into_owned();
         let (json_path, marked) = (PathBuf::from(format!("{stem}.{tag}.json")), PathBuf::from(format!("{stem}.{tag}")));
         let run = || -> Result<(), EngineError> {
-            let bytes = serde_json::to_vec(update).map_err(|e| EngineError::Io(e.to_string()))?;
-            fs::write(&json_path, bytes).map_err(|e| EngineError::Io(format!("no se pudo preparar los cambios: {e}")))?;
+            let bytes = serde_json::to_vec(update).map_err(|e| EngineError::Io(e.to_string().into()))?;
+            fs::write(&json_path, bytes).map_err(|e| EngineError::Io(Detail::new("prepareChanges").with("detail", &e)))?;
             let out = self
                 .command()
                 .arg(pdf)
                 .arg(format!("--update-from-json={}", json_path.display()))
                 .arg(&marked)
                 .output()
-                .map_err(|e| EngineError::Io(format!("no se pudo ejecutar qpdf: {e}")))?;
+                .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", &e)))?;
             if !matches!(out.status.code(), Some(0 | 3)) {
-                return Err(EngineError::Corrupt(format!("qpdf no pudo escribir los cambios: {}", String::from_utf8_lossy(&out.stderr).trim())));
+                return Err(EngineError::Corrupt(Detail::new("qpdfWriteChanges").with("detail", String::from_utf8_lossy(&out.stderr).trim())));
             }
             verify(&marked)?;
-            fs::rename(&marked, pdf).map_err(|e| EngineError::Io(format!("no se pudo guardar los cambios: {e}")))
+            fs::rename(&marked, pdf).map_err(|e| EngineError::Io(Detail::new("saveChanges").with("detail", &e)))
         };
         let result = run();
         let _ = fs::remove_file(&json_path);
@@ -412,34 +412,34 @@ impl QpdfMerger {
     /// Escribe los marcadores en `pdf` con qpdf y los relee para comprobar que quedaron: el mismo árbol (títulos,
     /// páginas y anidado) que se pidió. Si algo falla, `pdf` queda como estaba.
     fn write_bookmarks(&self, pdf: &Path, marks: &[Bookmark]) -> Result<(), EngineError> {
-        let info = self.qpdf_json(pdf, &["--json-key=pages", "--json-key=qpdf", "--json-object=trailer"], "las páginas")?;
+        let info = self.qpdf_json(pdf, &["--json-key=pages", "--json-key=qpdf", "--json-object=trailer"], "pages")?;
         let pages: Vec<String> = info["pages"]
             .as_array()
-            .ok_or_else(|| EngineError::Corrupt("qpdf no listó las páginas".into()))?
+            .ok_or_else(|| EngineError::Corrupt(Detail::new("qpdfNoPages")))?
             .iter()
             .filter_map(|p| p["object"].as_str().map(str::to_owned))
             .collect();
         let max_id = info["qpdf"][0]["maxobjectid"]
             .as_u64()
             .and_then(|v| u32::try_from(v).ok())
-            .ok_or_else(|| EngineError::Corrupt("qpdf no dio maxobjectid".into()))?;
+            .ok_or_else(|| EngineError::Corrupt(Detail::new("qpdfNoMaxObj")))?;
         let root = info["qpdf"][1]["trailer"]["value"]["/Root"]
             .as_str()
-            .ok_or_else(|| EngineError::Corrupt("el PDF no tiene catálogo".into()))?
+            .ok_or_else(|| EngineError::Corrupt(Detail::new("noCatalog")))?
             .to_owned();
         let root_number = root.split(' ').next().unwrap_or("1");
-        let cat = self.qpdf_json(pdf, &["--json-key=qpdf", &format!("--json-object={root_number}")], "el catálogo")?;
+        let cat = self.qpdf_json(pdf, &["--json-key=qpdf", &format!("--json-object={root_number}")], "catalog")?;
         let catalog = cat["qpdf"][1][format!("obj:{root}")]["value"].clone();
         if !catalog.is_object() {
-            return Err(EngineError::Corrupt("el catálogo del PDF no se pudo leer".into()));
+            return Err(EngineError::Corrupt(Detail::new("catalogUnreadable")));
         }
         let update = outline_update(&root, &catalog, max_id, &pages, marks)?;
         let expected = expected_tree(marks);
         self.rewrite(pdf, &update, "marcadores", &|marked| {
             // Releer el resultado: el mismo árbol de marcadores, con sus títulos y sus páginas.
-            let check = self.qpdf_json(marked, &["--json-key=outlines"], "los marcadores")?;
+            let check = self.qpdf_json(marked, &["--json-key=outlines"], "bookmarks")?;
             if found_tree(&check["outlines"], 0) != expected {
-                return Err(EngineError::Corrupt("los marcadores escritos no coinciden con los pedidos".into()));
+                return Err(EngineError::Corrupt(Detail::new("bookmarksMismatch")));
             }
             Ok(())
         })
@@ -452,7 +452,7 @@ impl QpdfMerger {
         let (index, joined) = (PathBuf::from(format!("{stem}.indice.pdf")), PathBuf::from(format!("{stem}.indice")));
         let run = || -> Result<u32, EngineError> {
             let before = self.count_pages(pdf)?;
-            fs::write(&index, crate::indexsheet::build_pdf(sheet)).map_err(|e| EngineError::Io(format!("no se pudo preparar la hoja índice: {e}")))?;
+            fs::write(&index, crate::indexsheet::build_pdf(sheet)).map_err(|e| EngineError::Io(Detail::new("prepareIndex").with("detail", &e)))?;
             let added = self.count_pages(&index)?;
             let out = self
                 .command()
@@ -465,14 +465,14 @@ impl QpdfMerger {
                 .arg("--")
                 .arg(&joined)
                 .output()
-                .map_err(|e| EngineError::Io(format!("no se pudo ejecutar qpdf: {e}")))?;
+                .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", &e)))?;
             if !matches!(out.status.code(), Some(0 | 3)) {
-                return Err(EngineError::Corrupt(format!("qpdf no pudo anteponer la hoja índice: {}", String::from_utf8_lossy(&out.stderr).trim())));
+                return Err(EngineError::Corrupt(Detail::new("prependIndex").with("detail", String::from_utf8_lossy(&out.stderr).trim())));
             }
             if self.count_pages(&joined)? != before + added {
-                return Err(EngineError::Corrupt("el recuento de páginas no cuadra tras anteponer la hoja índice".into()));
+                return Err(EngineError::Corrupt(Detail::new("indexPageCount")));
             }
-            fs::rename(&joined, pdf).map_err(|e| EngineError::Io(format!("no se pudo guardar la hoja índice: {e}")))?;
+            fs::rename(&joined, pdf).map_err(|e| EngineError::Io(Detail::new("saveIndex").with("detail", &e)))?;
             Ok(added)
         };
         let result = run();
@@ -484,23 +484,23 @@ impl QpdfMerger {
     /// Añade `entries` (clave sin «/», valor) al diccionario Info de `pdf` conservando lo que ya tuviera, y lo relee.
     fn write_metadata(&self, pdf: &Path, entries: &[(String, String)]) -> Result<(), EngineError> {
         if let Some((k, _)) = entries.iter().find(|(k, _)| k.is_empty() || !k.chars().all(|c| c.is_ascii_alphanumeric())) {
-            return Err(EngineError::Corrupt(format!("el nombre de metadato «{k}» no es válido")));
+            return Err(EngineError::Corrupt(Detail::new("badMetaName").with("key", k)));
         }
         let pages_before = self.count_pages(pdf)?;
-        let tr = self.qpdf_json(pdf, &["--json-key=qpdf", "--json-object=trailer"], "el tráiler")?;
+        let tr = self.qpdf_json(pdf, &["--json-key=qpdf", "--json-object=trailer"], "trailer")?;
         let max_id = tr["qpdf"][0]["maxobjectid"]
             .as_u64()
             .and_then(|v| u32::try_from(v).ok())
-            .ok_or_else(|| EngineError::Corrupt("qpdf no dio maxobjectid".into()))?;
+            .ok_or_else(|| EngineError::Corrupt(Detail::new("qpdfNoMaxObj")))?;
         let mut trailer = tr["qpdf"][1]["trailer"]["value"].clone();
         if !trailer.is_object() {
-            return Err(EngineError::Corrupt("el tráiler del PDF no se pudo leer".into()));
+            return Err(EngineError::Corrupt(Detail::new("trailerUnreadable")));
         }
         // Dónde vive el diccionario Info: un objeto indirecto existente, uno directo en el tráiler o ninguno (se crea).
         let (key, mut dict, in_trailer) = match trailer["/Info"].clone() {
             Value::String(r) if r.ends_with(" R") => {
                 let n = r.split(' ').next().unwrap_or("0");
-                let obj = self.qpdf_json(pdf, &["--json-key=qpdf", &format!("--json-object={n}")], "el diccionario Info")?;
+                let obj = self.qpdf_json(pdf, &["--json-key=qpdf", &format!("--json-object={n}")], "info")?;
                 let dict = obj["qpdf"][1][format!("obj:{r}")]["value"].clone();
                 (format!("obj:{r}"), if dict.is_object() { dict } else { json!({}) }, false)
             }
@@ -528,20 +528,20 @@ impl QpdfMerger {
         let update = json!({ "version": 2, "qpdf": [{ "jsonversion": 2 }, Value::Object(objects)] });
         self.rewrite(pdf, &update, "metadatos", &|marked| {
             if self.count_pages(marked)? != pages_before {
-                return Err(EngineError::Corrupt("el recuento de páginas cambió al escribir los metadatos".into()));
+                return Err(EngineError::Corrupt(Detail::new("metaPageCount")));
             }
-            let tr = self.qpdf_json(marked, &["--json-key=qpdf", "--json-object=trailer"], "el tráiler")?;
+            let tr = self.qpdf_json(marked, &["--json-key=qpdf", "--json-object=trailer"], "trailer")?;
             let info = match &tr["qpdf"][1]["trailer"]["value"]["/Info"] {
                 Value::String(r) => {
                     let n = r.split(' ').next().unwrap_or("0");
-                    let obj = self.qpdf_json(marked, &["--json-key=qpdf", &format!("--json-object={n}")], "el diccionario Info")?;
+                    let obj = self.qpdf_json(marked, &["--json-key=qpdf", &format!("--json-object={n}")], "info")?;
                     obj["qpdf"][1][format!("obj:{r}")]["value"].clone()
                 }
                 direct => direct.clone(),
             };
             for (k, v) in entries {
                 if info[format!("/{k}")].as_str().and_then(pdf_text).as_deref() != Some(v.as_str()) {
-                    return Err(EngineError::Corrupt(format!("el metadato {k} no quedó escrito")));
+                    return Err(EngineError::Corrupt(Detail::new("metaNotWritten").with("key", k)));
                 }
             }
             Ok(())
@@ -563,9 +563,9 @@ impl QpdfMerger {
             .command()
             .args(file.command_line())
             .output()
-            .map_err(|e| EngineError::Io(redact(&format!("no se pudo ejecutar qpdf: {e}"), std::slice::from_ref(input))))?;
-        let json = parse_json_output(&out, "los marcadores").map_err(|e| match e {
-            EngineError::Corrupt(m) => EngineError::Corrupt(redact(&m, std::slice::from_ref(input))),
+            .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", redact(&e.to_string(), std::slice::from_ref(input)))))?;
+        let json = parse_json_output(&out, "bookmarks").map_err(|e| match e {
+            EngineError::Corrupt(d) => EngineError::Corrupt(d.redacted(|t| redact(t, std::slice::from_ref(input)))),
             other => other,
         })?;
         Ok(parse_outline(&json["outlines"], 0))
@@ -577,7 +577,7 @@ impl QpdfMerger {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!("vali-stage-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
-        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(format!("no se pudo preparar la carpeta temporal: {e}")))?;
+        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(Detail::new("tempDir").with("detail", &e)))?;
         let result = (|| {
             let mut staged = Vec::with_capacity(inputs.len());
             for (n, i) in inputs.iter().enumerate() {
@@ -585,14 +585,14 @@ impl QpdfMerger {
                 // Mismo volumen: enlace duro (instantáneo); si no se puede, se copia.
                 fs::hard_link(&i.path, &short)
                     .or_else(|_| fs::copy(&i.path, &short).map(|_| ()))
-                    .map_err(|e| EngineError::Io(format!("no se pudo preparar un original de ruta larga: {e}")))?;
+                    .map_err(|e| EngineError::Io(Detail::new("longPathOriginal").with("detail", &e)))?;
                 staged.push(MergeInput { path: short, ..i.clone() });
             }
             let staged_out = dir.join("salida.pdf");
             let pages = self.run(&staged, &staged_out, cancel)?;
             fs::rename(&staged_out, output)
                 .or_else(|_| fs::copy(&staged_out, output).map(|_| ()))
-                .map_err(|e| EngineError::Io(format!("no se pudo guardar el resultado: {e}")))?;
+                .map_err(|e| EngineError::Io(Detail::new("saveResult").with("detail", &e)))?;
             Ok(pages)
         })();
         let _ = fs::remove_dir_all(&dir);
@@ -610,7 +610,7 @@ impl QpdfMerger {
         // El error de E/S del sistema no incluye los argumentos, pero se redacta igualmente.
         let mut child = cmd
             .spawn()
-            .map_err(|e| EngineError::Io(redact(&format!("no se pudo ejecutar qpdf: {e}"), inputs)))?;
+            .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", redact(&e.to_string(), inputs))))?;
         let (stdout, stderr) = (drain(child.stdout.take()), drain(child.stderr.take()));
 
         let deadline = Instant::now() + self.timeout;
@@ -620,13 +620,13 @@ impl QpdfMerger {
                 Ok(None) => {}
                 Err(e) => {
                     let _ = child.kill();
-                    return Err(EngineError::Io(redact(&format!("no se pudo vigilar qpdf: {e}"), inputs)));
+                    return Err(EngineError::Io(Detail::new("qpdfWatch").with("detail", redact(&e.to_string(), inputs))));
                 }
             }
             let stop = if cancel.load(Ordering::SeqCst) {
                 Some(EngineError::Cancelled)
             } else if Instant::now() >= deadline {
-                Some(EngineError::Timeout(format!("qpdf superó los {} s y se detuvo", self.timeout.as_secs())))
+                Some(EngineError::Timeout(Detail::new("qpdfTimeout").with("secs", self.timeout.as_secs())))
             } else {
                 None
             };
@@ -658,9 +658,9 @@ fn merge_failure(raw: &str) -> EngineError {
     let lower = raw.to_lowercase();
     let write_problem = ["permission denied", "access is denied", "no space left", "disk full", "read-only file system"];
     if write_problem.iter().any(|p| lower.contains(p)) {
-        return EngineError::Io(format!("no se pudo escribir en la carpeta de destino (permisos o espacio en disco): {raw}"));
+        return EngineError::Io(Detail::new("destWrite").with("detail", raw));
     }
-    EngineError::Corrupt(raw.to_owned())
+    EngineError::Corrupt(raw.into())
 }
 
 /// Texto de una cadena PDF tal como la lista `qpdf --json=2`: `u:` lleva el texto tal cual; `b:` los bytes en hexadecimal,
@@ -750,7 +750,7 @@ fn parse_outline(items: &Value, depth: usize) -> Vec<Bookmark> {
 /// Un marcador con `page == 0` no lleva destino (solo título), pero los de primer nivel siempre deben llevarlo.
 pub fn outline_update(catalog_ref: &str, catalog: &Value, max_id: u32, pages: &[String], marks: &[Bookmark]) -> Result<Value, EngineError> {
     if marks.is_empty() {
-        return Err(EngineError::Corrupt("no hay marcadores que escribir".into()));
+        return Err(EngineError::Corrupt(Detail::new("noBookmarks")));
     }
     let page_of = |m: &Bookmark| {
         usize::try_from(m.page)
@@ -758,10 +758,10 @@ pub fn outline_update(catalog_ref: &str, catalog: &Value, max_id: u32, pages: &[
             .and_then(|p| p.checked_sub(1))
             .and_then(|i| pages.get(i))
             .cloned()
-            .ok_or_else(|| EngineError::Corrupt(format!("el marcador «{}» apunta a la página {}, que no existe", m.title, m.page)))
+            .ok_or_else(|| EngineError::Corrupt(Detail::new("bookmarkBadPage").with("title", &m.title).with("page", m.page)))
     };
     if let Some(m) = marks.iter().find(|m| m.page == 0) {
-        return Err(EngineError::Corrupt(format!("el marcador «{}» no tiene página de destino", m.title)));
+        return Err(EngineError::Corrupt(Detail::new("bookmarkNoPage").with("title", &m.title)));
     }
     let root_id = max_id + 1;
     let reference = |id: u32| format!("{id} 0 R");

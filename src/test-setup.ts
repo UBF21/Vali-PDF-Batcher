@@ -1,9 +1,19 @@
 import { createElement, type ComponentProps } from "react";
 import { afterEach, vi } from "vitest";
 import { changeLanguage, initI18n } from "./i18n";
+import { registerCatalog } from "./i18n/catalogs";
+import { registerDocsBundle } from "./i18n/docs";
+import en from "./locales/en.json";
+import enDocs from "./locales/en.docs.json";
+import esDocs from "./locales/es.docs.json";
 
 // Todos los specs parten en español (el producto por defecto); los de i18n piden el idioma explícitamente y aquí se restaura.
 initI18n("es");
+// El inglés y la ayuda son perezosos en producción; los specs síncronos los tienen precargados (la carga bajo demanda se prueba en i18n/lazy.spec.tsx y docs.spec.tsx).
+registerCatalog("en", en);
+// La ayuda es perezosa en producción; los specs síncronos la tienen precargada (su carga bajo demanda se prueba en i18n/docs.spec.tsx).
+registerDocsBundle("es", esDocs);
+registerDocsBundle("en", enDocs);
 afterEach(() => changeLanguage("es"));
 // «Automático» sigue al idioma del sistema: en las pruebas el sistema está en español (jsdom trae en-US).
 if (typeof navigator !== "undefined") {

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { APPDATA, choose, DEST, drop, forceFocus, listDir, notifyCalls, page, resetApp, shot, useApp, waitFor } from "./harness.mjs";
+import { APPDATA, choose, DEST, drop, forceFocus, listDir, notifyCalls, page, pageStream, pageStrings, pagesOf, resetApp, shot, useApp, waitFor } from "./harness.mjs";
 import { copies, corpus, variants } from "./lote-b.mjs";
 import { restoreViewport, viewport } from "./ui-helpers.mjs";
 
@@ -192,7 +192,15 @@ describe("English de punta a punta", { skip }, () => {
     assert.match(n.body, /^1 batch merged\./);
     assert.ok(!/[áéíóúñ]/.test(`${n.title} ${n.body}`));
     // Hoja índice: el PDF de salida tiene una página más que el contenido (la hoja índice) y el CSV lo dice en inglés.
-    assert.ok(listDir(DEST).some((f) => f.endsWith(".pdf")));
+    const lotPdfs = listDir(DEST).filter((f) => f.endsWith(".pdf"));
+    assert.ok(lotPdfs.length >= 1);
+    const out = path.join(DEST, lotPdfs[0]);
+    assert.equal(pagesOf(out), files.reduce((n, f) => n + pagesOf(f), 0) + 1, "una página más: la hoja índice");
+    const sheet = pageStrings(pageStream(out, 1));
+    assert.deepEqual(sheet.slice(0, 2), ["Contents", path.basename(out, ".pdf")], "la hoja índice: título «Contents» y nombre del lote");
+    assert.ok(sheet.includes("Document") && sheet.includes("Page"), "encabezados de columna en inglés");
+    assert.ok(!sheet.some((x) => /Índice|Documento|Página|continuaci/.test(x)), "sin español en la hoja índice");
+    for (const f of files) assert.ok(sheet.includes(path.basename(f, ".pdf")), `el índice nombra ${path.basename(f)}`);
     // Historial de la ejecución en inglés.
     await page.keyboard.press("Control+4");
     await page.getByRole("heading", { level: 1, name: "History" }).waitFor();

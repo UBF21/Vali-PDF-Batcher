@@ -1,11 +1,13 @@
 import es from "../locales/es.json";
 import en from "../locales/en.json";
+import esDocs from "../locales/es.docs.json";
+import enDocs from "../locales/en.docs.json";
 import { flatten, type Tree } from "./guard/catalog";
 
 /** Textos del catálogo español (sin variables) que NO son iguales en inglés: si aparecen en una pantalla en inglés, quedó algo sin traducir. */
 export function spanishOnlyTexts(prefixes?: readonly string[]): string[] {
-  const a = flatten(es as Tree);
-  const b = flatten(en as Tree);
+  const a = { ...flatten(es as Tree), ...flatten(esDocs as Tree) };
+  const b = { ...flatten(en as Tree), ...flatten(enDocs as Tree) };
   return Object.keys(a)
     .filter((k) => !k.startsWith("engine.raw") && (!prefixes || prefixes.some((p) => k === p || k.startsWith(`${p}.`))))
     .filter((k) => a[k] !== b[k] && !a[k]!.includes("{{") && a[k]!.trim().length >= 4)
