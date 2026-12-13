@@ -15,6 +15,7 @@ pub mod retry;
 pub mod report;
 pub mod sample;
 pub mod space;
+pub mod steps;
 pub mod thumbs;
 pub mod scan;
 pub mod throttle;
@@ -87,12 +88,27 @@ fn save_store(app: AppHandle, name: String, data: Value) -> Result<(), String> {
     fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
+/// Enlaces que no entraron: dentro de las carpetas recibidas (omitidos) o entradas explícitas hacia la red o un dispositivo (rechazadas).
+#[derive(serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct LinksNotice {
+    skipped: u32,
+    rejected: u32,
+}
+
 #[tauri::command]
-async fn expand_paths(paths: Vec<String>, recursive: Option<bool>) -> Result<Vec<String>, String> {
+async fn expand_paths(app: AppHandle, paths: Vec<String>, recursive: Option<bool>) -> Result<Vec<String>, String> {
     // Sin indicarlo, las carpetas se recorren con sus subcarpetas (spec §5.1).
-    tauri::async_runtime::spawn_blocking(move || scan::expand_paths_opts(&paths, recursive.unwrap_or(true)))
+    let found = tauri::async_runtime::spawn_blocking(move || scan::expand_counting(&paths, recursive.unwrap_or(true)))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if found.skipped_links > 0 || found.rejected_links > 0 {
+        // La lista de rutas conserva su forma; los enlaces que no entraron viajan aparte para avisar (P9).
+        if let Err(e) = app.emit("paths-links", LinksNotice { skipped: found.skipped_links, rejected: found.rejected_links }) {
+            eprintln!("no se pudo avisar de los enlaces omitidos: {e}");
+        }
+    }
+    Ok(found.paths)
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -248,7 +264,7 @@ fn run_guarded_at(
     // Los resultados se acumulan fuera de `catch_unwind`: un pánico no pierde los lotes ya sellados.
     let mut results = Vec::new();
     let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        merge::run_merge_into(request, merger, cancel, pause, &mut *on, now, &mut results)
+        merge::run_merge_opts(request, merger, cancel, pause, &mut *on, now, &mut results, &merge::RunOpts::from_env())
     }));
     let (cancelled, error, touch_originals) = match outcome {
         // Si se pidió cancelar pero ya estaban todos los lotes, no se canceló nada.
@@ -272,7 +288,16 @@ fn run_guarded_at(
         if request.originals != merge::OriginalsMode::Keep {
             on(merge::progress_after(request, &results, "originals"));
         }
-        std::panic::catch_unwind(AssertUnwindSafe(|| originals::apply_originals(request, &mut results)))
+        // La pausa también se respeta entre originales: el progreso se repite con `paused` mientras se espera.
+        let mut snapshot = merge::progress_after(request, &results, "originals");
+        std::panic::catch_unwind(AssertUnwindSafe(|| {
+            originals::apply_originals_with(request, &mut results, &mut || {
+                steps::wait_if_paused(pause, cancel, |p| {
+                    snapshot.paused = p;
+                    on(snapshot.clone());
+                });
+            })
+        }))
             .ok()
             .flatten()
             .map(|dir| OriginalsSummary { mode: request.originals, dir: dir.to_string_lossy().into_owned() })
@@ -303,6 +328,9 @@ fn check_dest(dest: &Path) -> Result<(), Msg> {
     if pathsafe::is_remote_text(&dest.to_string_lossy(), true) {
         return Err(Msg::new("engine.cmd.destRemote"));
     }
+    // Un enlace o una *junction* en el destino, o en cualquier ancestro, se acepta solo si lleva a una carpeta local (P9); la unión
+    // escribe luego en el canónico y lo vuelve a comprobar antes de renombrar.
+    pathsafe::resolve_for_write(dest).map_err(|m| if m.code == "engine.cmd.linkRemote" { Msg::new("engine.cmd.destRemote") } else { m })?;
     Ok(())
 }
 
@@ -317,6 +345,15 @@ fn check_request(req: &MergeRequest) -> Result<(), String> {
         // Una ruta relativa que empiece por «-» o «@» qpdf la leería como opción o archivo de argumentos.
         if !input.path.is_absolute() {
             return Err(Msg::new("engine.cmd.docRelative").to_ipc(l));
+        }
+        // Un documento que es un enlace (o cuelga de uno) solo se acepta si lleva a un recurso local; la red y los dispositivos, no (P9).
+        // Solo los rechazos de estructura o de destino (red, dispositivo): un archivo que no se puede canonizar por permisos lo dirá su lectura.
+        if input.path.exists() {
+            if let Err(m) = pathsafe::resolve_local(&input.path) {
+                if m.code.starts_with("engine.cmd.") {
+                    return Err(m.to_ipc(l));
+                }
+            }
         }
         // Un archivo que desapareció pero del que se conoce tamaño y fecha lo revalida el motor: se excluye con aviso
         // (spec §13) en vez de rechazar toda la unión. Una carpeta o un archivo sin forma de revalidarlo, no.
@@ -445,7 +482,42 @@ fn pause_merge(state: State<Runner>, paused: bool) {
 #[tauri::command]
 fn export_text(path: String, content: String) -> Result<(), String> {
     check_export_path(&path)?;
-    fs::write(path, format!("\u{FEFF}{content}")).map_err(|e| e.to_string())
+    let target = export_target(Path::new(path.trim()))?;
+    fs::write(target, format!("\u{FEFF}{content}")).map_err(|e| e.to_string())
+}
+
+/// Dónde se escribe el reporte: la carpeta se resuelve (un ancestro enlazado se sigue solo si es local) y el archivo final nunca
+/// puede ser un enlace existente (no se escribe a través de él).
+fn export_target(path: &Path) -> Result<PathBuf, String> {
+    let (Some(parent), Some(name)) = (path.parent().filter(|p| !p.as_os_str().is_empty()), path.file_name()) else {
+        return Err(Msg::new("engine.cmd.pathInvalid").ipc());
+    };
+    let folder = pathsafe::resolve_for_write(parent).map_err(|m| m.ipc())?;
+    let target = folder.join(name);
+    if fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(Msg::new("engine.cmd.exportLink").ipc());
+    }
+    Ok(target)
+}
+
+/// Espacio libre (bytes) en el volumen de una carpeta, o `null` si no se puede medir. Solo lectura de metadatos del volumen.
+#[tauri::command]
+async fn free_space(path: String) -> Result<Option<u64>, String> {
+    tauri::async_runtime::spawn_blocking(move || merge::RunOpts::from_env().space.free_bytes(Path::new(path.trim())))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// ¿Cabe esta unión en el disco? La interfaz lo consulta antes de `start_merge` (que lo vuelve a comprobar lote a lote).
+#[tauri::command]
+async fn estimate_space(request: MergeRequest) -> Result<space::SpaceCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        check_request(&request)?;
+        let opts = merge::RunOpts::from_env();
+        Ok(space::check(opts.space.as_ref(), &space::required_bytes(&request, opts.step_pages, opts.step_bytes)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Canoniza una ruta local ya validada y le quita el prefijo verbatim `\\?\`; rechaza UNC y URLs.
@@ -571,7 +643,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text,
+            load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
             open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats,
         ])
         .run(tauri::generate_context!())
@@ -1199,5 +1271,59 @@ mod tests {
         assert!(check_reveal_path(&t.path().to_string_lossy()).is_err());
         assert_eq!(es(check_open_path(&t.path().join("no-hay").to_string_lossy()).unwrap_err()), "La carpeta ya no existe");
         assert_eq!(es(check_reveal_path(&t.path().join("no-hay.pdf").to_string_lossy()).unwrap_err()), "El archivo ya no existe");
+    }
+
+    /// Una *junction* a una carpeta local: sin privilegios especiales. `None` si el sistema no la deja crear.
+    fn junction(link: &Path, target: &Path) -> Option<()> {
+        std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(link).arg(target).output().ok().filter(|o| o.status.success()).map(|_| ())
+    }
+
+    #[test]
+    fn a_destination_behind_a_local_junction_is_accepted() {
+        let t = tempfile::tempdir().unwrap();
+        let real = t.path().join("real");
+        fs::create_dir(&real).unwrap();
+        let link = t.path().join("atajo");
+        if junction(&link, &real).is_some() {
+            assert!(check_dest(&link).is_ok());
+            assert!(check_dest(&link.join("sub")).is_ok(), "también si cuelga de un enlace");
+        }
+    }
+
+    #[test]
+    fn export_goes_through_a_local_junction_to_the_real_folder() {
+        let t = tempfile::tempdir().unwrap();
+        let real = t.path().join("real");
+        fs::create_dir(&real).unwrap();
+        let link = t.path().join("atajo");
+        if junction(&link, &real).is_some() {
+            let target = export_target(&link.join("reporte.csv")).unwrap();
+            assert!(!target.to_string_lossy().contains("atajo"), "{}", target.display());
+            assert_eq!(target.file_name().unwrap(), "reporte.csv");
+        }
+        assert!(export_target(Path::new("reporte.csv")).is_err(), "sin carpeta no se escribe");
+    }
+
+    #[test]
+    fn export_never_writes_through_an_existing_file_link() {
+        let t = tempfile::tempdir().unwrap();
+        let victim = t.path().join("victima.txt");
+        fs::write(&victim, b"intacto").unwrap();
+        let link = t.path().join("reporte.csv");
+        if std::os::windows::fs::symlink_file(&victim, &link).is_ok() {
+            assert!(export_target(&link).is_err());
+            assert_eq!(fs::read(&victim).unwrap(), b"intacto");
+        }
+    }
+
+    #[test]
+    fn a_document_that_is_a_link_to_a_local_pdf_is_accepted() {
+        let t = tempfile::tempdir().unwrap();
+        let real = t.path().join("a.pdf");
+        fs::write(&real, b"%PDF-").unwrap();
+        let link = t.path().join("enlace.pdf");
+        if std::os::windows::fs::symlink_file(&real, &link).is_ok() {
+            assert!(pathsafe::resolve_local(&link).is_ok());
+        }
     }
 }

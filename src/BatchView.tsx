@@ -134,6 +134,8 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
   const dupCount = batch.duplicates.size;
   // Archivos solo en la nube (OneDrive): no se leen ni se unen; se avisa antes de unir (spec §13).
   const cloudCount = docs.filter((d) => d.status === "cloudOnly").length;
+  // Archivos que otro programa tenía abiertos tras varios reintentos: no se unen; cerrarlos y volver a leer los recupera.
+  const inUseCount = docs.filter((d) => d.status === "inUse").length;
   const flash = useLotFlash(docs, plan);
   const [planNote, setPlanNote] = useState<string | null>(null);
   const savePlan = async () => {
@@ -371,6 +373,17 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
                           {t("batch.cloud", { count: cloudCount })}
                         </p>
+                      )}
+                      {inUseCount > 0 && (
+                        <div data-testid="inuse-notice" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                          <p role="status" className="flex min-w-0 flex-1 items-start gap-2">
+                            <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                            {t("batch.inUse", { count: inUseCount })}
+                          </p>
+                          <Button type="button" variant="outline" size="sm" onClick={() => void batch.retryInUse()}>
+                            {t("row.retryInUse")}
+                          </Button>
+                        </div>
                       )}
                       {batch.hasEncryptedSource && (
                         <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">

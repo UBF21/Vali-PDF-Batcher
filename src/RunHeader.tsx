@@ -10,11 +10,13 @@ interface Props {
   progress: Progress | null;
   model: RunModel;
   paused: boolean;
+  /** Se pidió pausar pero el motor aún termina el tramo en curso. */
+  pausing?: boolean;
   pct: number;
 }
 
 /** Cabecera de la unión: icono animado en círculo, título, línea del lote en curso (aria-live) y porcentaje grande. */
-export function RunHeader({ progress, model, paused, pct }: Props) {
+export function RunHeader({ progress, model, paused, pausing = false, pct }: Props) {
   const { t } = useLocale();
   const Icon = paused ? Pause : Merge;
   const cur = model.current;
@@ -36,6 +38,7 @@ export function RunHeader({ progress, model, paused, pct }: Props) {
             <span>{stageLine(progress, model)}</span>
             {progress && cur && model.stage === "merge" && <span>{` · ${t("run.pagesOf", { done: model.pagesInLot, total: formatPages(cur.pages) })}`}</span>}
             {paused && <span>{` · ${t("run.paused")}`}</span>}
+            {pausing && <span>{` · ${t("run.pausing")}`}</span>}
           </p>
         </div>
       </div>

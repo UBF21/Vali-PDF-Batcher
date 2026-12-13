@@ -26,4 +26,7 @@ describe("labels", () => {
   it("neutra con 0 lotes", () => {
     expect(startLabel(0)).toBe("Unir");
   });
+  it("el motivo de un pendiente en uso por otro programa", () => {
+    expect(leftOutReason("inUse")).toBe("En uso");
+  });
 });

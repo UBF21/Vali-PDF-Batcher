@@ -61,3 +61,11 @@ describe("PendingStatus: solo en la nube", () => {
     expect(el.closest("span")?.getAttribute("title")).toMatch(/Mantener siempre en este dispositivo/);
   });
 });
+
+describe("PendingStatus: en uso por otro programa", () => {
+  it("dice «En uso · no se unirá» y cómo resolverlo", () => {
+    render(<PendingStatus doc={{ path: "C:/in/u.pdf", name: "u.pdf", size: 1, pages: null, status: "inUse", modified: 0 }} />);
+    const el = screen.getByText(/En uso · no se unirá/);
+    expect(el.closest("span")?.getAttribute("title")).toMatch(/Otro programa tiene este archivo abierto/);
+  });
+});

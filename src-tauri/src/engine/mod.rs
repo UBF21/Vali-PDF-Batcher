@@ -83,7 +83,22 @@ impl fmt::Display for EngineError {
 
 impl std::error::Error for EngineError {}
 
+/// ¿El texto de un error del sistema o de una herramienta describe un archivo bloqueado por otro proceso (sharing/lock violation)?
+pub fn lock_text(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["being used by another process", "sharing violation", "lock violation", "(os error 32)", "(os error 33)", "os error 32", "os error 33"].iter().any(|p| t.contains(p))
+}
+
 impl EngineError {
+    /// El error viene de un archivo abierto por otro programa (reintentable: P5).
+    pub fn is_lock(&self) -> bool {
+        match self {
+            Self::Io(Detail::Coded(m)) => m.code == "engine.detail.locked",
+            Self::Io(Detail::Tool(t)) => lock_text(t),
+            _ => false,
+        }
+    }
+
     /// El mismo error como mensaje con código (la interfaz y los reportes lo traducen a cualquier idioma).
     pub fn msg(&self) -> crate::i18n::Msg {
         use crate::i18n::Msg;

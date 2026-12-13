@@ -188,6 +188,15 @@ fn mtime_ns(meta: &fs::Metadata) -> u128 {
     meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos())
 }
 
+/// Abre el archivo un instante para saber si otro programa lo tiene bloqueado (reintenta 3 veces, P5). Solo un bloqueo que no cede
+/// es un error aquí; cualquier otro fallo de apertura lo diagnostica el lector con su mensaje.
+fn probe_lock(real: &Path) -> Result<(), EngineError> {
+    match crate::retry::open_read(real, None, None) {
+        Err(e) if crate::retry::is_transient_lock_for(&e, real) => Err(EngineError::Io(crate::engine::Detail::new("locked"))),
+        _ => Ok(()),
+    }
+}
+
 /// Miniatura PNG de la primera página con `width` px de ancho (acotado a `MIN_WIDTH..=MAX_WIDTH`).
 /// Con contraseña no se lee ni se escribe la caché (ver la nota del módulo).
 pub fn thumbnail(reader: &dyn PdfReader, cache: &ThumbCache, path: &Path, width: u32, password: Option<&str>) -> Result<Vec<u8>, EngineError> {
@@ -201,6 +210,7 @@ pub fn thumbnail(reader: &dyn PdfReader, cache: &ThumbCache, path: &Path, width:
     if let Some(png) = key.as_deref().and_then(|k| cache.get(k)) {
         return Ok(png);
     }
+    probe_lock(&real)?;
     let rendered = reader.render_first_page(&real, password, width)?;
     cache.renders.fetch_add(1, Ordering::Relaxed);
     if let Some(k) = &key {
@@ -256,6 +266,22 @@ pub fn document_details(reader: &dyn PdfReader, path: &Path, password: Option<&s
         return Err(EngineError::Io(crate::engine::Detail::new("notAFile")));
     }
     let modified = mtime_ns(&meta) / 1_000_000_000;
+    if let Err(e) = probe_lock(&real) {
+        return Ok(DocumentDetails {
+            pages: None,
+            page_width_pt: None,
+            page_height_pt: None,
+            page_format: None,
+            pdf_version: None,
+            encrypted: false,
+            encryption: None,
+            locked: false,
+            problem: Some(e.to_string()),
+            problem_msg: Some(e.msg()),
+            size: meta.len(),
+            modified: i64::try_from(modified).unwrap_or(0),
+        });
+    }
     let enc: Option<EncryptionInfo> = reader.encryption(&real, password);
     let mut d = DocumentDetails {
         pages: None,
@@ -340,6 +366,21 @@ mod tests {
         let pdf = dir.path().join("a.pdf");
         fs::write(&pdf, b"%PDF-1.4 contenido").unwrap();
         (dir, cache, pdf)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_pdf_held_open_by_another_program_gives_a_locked_error_without_drawing() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (_d, cache, pdf) = setup(1 << 20);
+        let _held = fs::OpenOptions::new().read(true).share_mode(0).open(&pdf).unwrap();
+        let reader = Counting::new();
+        let err = thumbnail(&reader, &cache, &pdf, 120, None).unwrap_err();
+        assert!(err.is_lock(), "{err:?}");
+        assert_eq!(reader.count(), 0, "no se dibuja un archivo bloqueado");
+        let d = document_details(&reader, &pdf, None).unwrap();
+        assert_eq!(d.problem_msg.map(|m| m.code), Some("engine.detail.locked".to_string()));
+        assert!(!d.locked, "«locked» es de contraseña, no de bloqueo");
     }
 
     fn thumbs_files(cache: &ThumbCache) -> Vec<PathBuf> {

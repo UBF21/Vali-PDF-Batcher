@@ -200,12 +200,16 @@ export function stageLine(progress: Progress | null, model: RunModel): string {
   if (progress.phase === "recut") return i18next.t("run.recutting", { n: progress.lot });
   switch (model.stage) {
     case "analyze":
+      if (progress.doc) return i18next.t("labels.stage.verifyingDoc", { name: progress.doc.name, index: progress.doc.index, total: progress.doc.total });
       return progress.pdfsDone > 0 ? i18next.t("labels.stage.verifyingProgress", { done: progress.pdfsDone, total: model.totalDocs }) : i18next.t("labels.stage.verifying");
     case "group":
-      return i18next.t("labels.stage.grouping", { count: model.lots.length });
+      return progress.lotName ? i18next.t("labels.stage.groupingLot", { name: progress.lotName }) : i18next.t("labels.stage.grouping", { count: model.lots.length });
     case "save":
       return progress.phase === "originals" ? i18next.t("labels.stage.savingOriginals") : progress.phase === "reports" ? i18next.t("labels.stage.savingReports") : i18next.t("labels.stage.saving");
     default:
+      if (progress.doc && model.current?.status === "active") {
+        return i18next.t("labels.stage.mergingDoc", { lot: progress.lot, total: progress.lotsTotal, name: progress.doc.name, index: progress.doc.index, docs: progress.doc.total });
+      }
       return i18next.t("labels.stage.lotOf", { lot: progress.lot, total: progress.lotsTotal });
   }
 }

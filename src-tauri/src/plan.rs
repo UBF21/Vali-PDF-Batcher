@@ -253,4 +253,23 @@ mod tests {
             }
         }
     }
+
+    /// Cota generosa y deliberada (no un benchmark fino): el plan es lineal y 1000 documentos tardan microsegundos en una máquina
+    /// normal; 20 ms deja un margen enorme incluso en compilación de depuración y con la CPU ocupada, y aun así detectaría un
+    /// algoritmo cuadrático (1000² = 1 000 000 pasos con asignaciones sí lo superaría).
+    #[test]
+    fn planning_a_thousand_documents_takes_under_twenty_milliseconds() {
+        let docs: Vec<_> = (0..1000u32).map(|i| doc(1 + i % 40, 1_000 + u64::from(i))).collect();
+        let config = cfg(150);
+        let best = (0..5)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                let plan = plan_lots(&docs, &config).unwrap();
+                assert!(plan.lots.len() > 1 && plan.pending.is_empty());
+                t.elapsed()
+            })
+            .min()
+            .unwrap();
+        assert!(best < std::time::Duration::from_millis(20), "tardó {best:?}");
+    }
 }

@@ -583,15 +583,17 @@ impl QpdfMerger {
             for (n, i) in inputs.iter().enumerate() {
                 let short = dir.join(format!("{n}.pdf"));
                 // Mismo volumen: enlace duro (instantáneo); si no se puede, se copia.
-                fs::hard_link(&i.path, &short)
-                    .or_else(|_| fs::copy(&i.path, &short).map(|_| ()))
+                let from = crate::originals::long(&i.path);
+                fs::hard_link(&from, &short)
+                    .or_else(|_| fs::copy(&from, &short).map(|_| ()))
                     .map_err(|e| EngineError::Io(Detail::new("longPathOriginal").with("detail", &e)))?;
                 staged.push(MergeInput { path: short, ..i.clone() });
             }
             let staged_out = dir.join("salida.pdf");
             let pages = self.run(&staged, &staged_out, cancel)?;
-            fs::rename(&staged_out, output)
-                .or_else(|_| fs::copy(&staged_out, output).map(|_| ()))
+            let to = crate::originals::long(output);
+            fs::rename(&staged_out, &to)
+                .or_else(|_| fs::copy(&staged_out, &to).map(|_| ()))
                 .map_err(|e| EngineError::Io(Detail::new("saveResult").with("detail", &e)))?;
             Ok(pages)
         })();
@@ -646,7 +648,7 @@ impl QpdfMerger {
             Some(0) | Some(3) => self.count_pages(output),
             _ => {
                 let raw = format!("{} {}", String::from_utf8_lossy(&stderr), String::from_utf8_lossy(&stdout));
-                Err(merge_failure(&redact(raw.trim(), inputs)))
+                Err(merge_failure_for(&redact(raw.trim(), inputs), inputs))
             }
         }
     }
@@ -654,7 +656,21 @@ impl QpdfMerger {
 
 /// Clasifica el texto de error de un qpdf que falló al unir: problemas al escribir el resultado (permisos, disco lleno) no son
 /// un PDF dañado, y así el aviso lleva a la causa real (spec §13).
+/// Como `merge_failure`, y además reconoce un original abierto por otro programa: qpdf (fopen) lo cuenta como «Permission denied»,
+/// que no se distingue de un permiso real por el texto. Se distingue sondeando el original que nombra el error: si Windows lo da como
+/// violación de uso compartido, es un bloqueo transitorio (reintentable, P5), no un permiso.
+fn merge_failure_for(raw: &str, inputs: &[MergeInput]) -> EngineError {
+    let denied = raw.to_lowercase().contains("permission denied") || raw.to_lowercase().contains("access is denied");
+    if denied && inputs.iter().any(|i| raw.contains(&*i.path.to_string_lossy()) && std::fs::File::open(&i.path).is_err_and(|e| crate::retry::is_transient_lock(&e))) {
+        return EngineError::Io(Detail::new("locked"));
+    }
+    merge_failure(raw)
+}
+
 fn merge_failure(raw: &str) -> EngineError {
+    if super::lock_text(raw) {
+        return EngineError::Io(Detail::new("locked"));
+    }
     let lower = raw.to_lowercase();
     let write_problem = ["permission denied", "access is denied", "no space left", "disk full", "read-only file system"];
     if write_problem.iter().any(|p| lower.contains(p)) {
@@ -946,6 +962,25 @@ mod tests {
             args,
             vec!["--empty", "--pages", "a.pdf", "1-3,5,7-z", "b.pdf", "--password=s3cr3t", "1-40", "c.pdf", "1-z", "--", "out.pdf.part"]
         );
+    }
+
+    /// qpdf cuenta un original abierto por otro programa como «Permission denied»: se distingue de un permiso real sondeando el archivo.
+    #[cfg(windows)]
+    #[test]
+    fn a_permission_denied_on_an_input_held_open_by_another_program_is_a_lock() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let held = dir.path().join("ocupado.pdf");
+        std::fs::write(&held, b"%PDF-").unwrap();
+        let free = dir.path().join("libre.pdf");
+        std::fs::write(&free, b"%PDF-").unwrap();
+        let raw = |p: &std::path::Path| format!("qpdf: open {}: Permission denied", p.display());
+        let inputs = [input(&held.to_string_lossy(), None), input(&free.to_string_lossy(), None)];
+        // Sin nadie reteniéndolo es un permiso de verdad.
+        assert!(!merge_failure_for(&raw(&held), &inputs).is_lock());
+        let _hold = std::fs::OpenOptions::new().read(true).share_mode(0).open(&held).unwrap();
+        assert!(merge_failure_for(&raw(&held), &inputs).is_lock());
+        assert!(!merge_failure_for(&raw(&free), &inputs).is_lock(), "el que no está retenido sigue siendo un permiso");
     }
 
     #[test]

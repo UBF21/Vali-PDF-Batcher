@@ -122,6 +122,8 @@ describe("menú contextual con documentos reales (spec 2)", { skip }, () => {
     const again = copyReal(6);
     await drop(again);
     for (const f of names(again)) await page.getByText(f, { exact: true }).first().waitFor();
+    // Igual que `load`: se espera al análisis completo; el plan se recalcula (150 ms) tras cada tanda y el menú no debe abrirse sobre uno provisional.
+    await waitFor(async () => (await page.getByRole("button", { name: /^Unir/ }).isEnabled()) === true, "el botón Unir queda habilitado");
     await waitFor(async () => (await page.locator("[data-lot-cut]").count()) >= 2, "al menos dos lotes con 2 páginas por lote");
     await rowOf(names(again)[0]).click({ button: "right", position: { x: 30, y: 10 } });
     await item("Subir").waitFor();

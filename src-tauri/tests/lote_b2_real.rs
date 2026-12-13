@@ -290,12 +290,13 @@ fn metadata_and_nested_bookmarks_together_and_a_metadata_failure_only_warns() {
 }
 
 #[test]
-fn metadata_works_when_the_output_path_is_longer_than_260_characters() {
+/// Desde P8 la ruta de salida nunca pasa de 240 caracteres (un destino más largo falla en Agrupar con `destTooLong`): se prueba cerca del tope.
+fn metadata_works_when_the_output_path_is_over_200_characters() {
     let e = require_engines!();
     let t = tempfile::tempdir().unwrap();
     let a = write_pdf(t.path(), "a.pdf", 1);
     let mut dest = t.path().to_path_buf();
-    while dest.as_os_str().len() < 270 {
+    while dest.as_os_str().len() < 200 {
         dest.push("carpeta_de_salida_con_nombre_largo");
     }
     fs::create_dir_all(vali_pdf_batcher_lib::originals::long(&dest)).unwrap();
@@ -384,14 +385,14 @@ fn a_big_lot_gets_a_multi_page_index_and_documents_start_after_it() {
 }
 
 #[test]
-fn the_index_sheet_works_with_an_encrypted_source_and_a_path_longer_than_260_characters() {
+fn the_index_sheet_works_with_an_encrypted_source_and_an_output_path_over_200_characters() {
     let e = require_engines!();
     let t = tempfile::tempdir().unwrap();
     let plain = write_pdf(t.path(), "plano.pdf", 2);
     let locked = t.path().join("protegido.pdf");
     encrypt(&e.qpdf, &plain, &locked, "clave-e2e", "clave-e2e", Enc::Aes256);
     let mut dest = t.path().to_path_buf();
-    while dest.as_os_str().len() < 270 {
+    while dest.as_os_str().len() < 200 {
         dest.push("carpeta_de_salida_con_nombre_largo");
     }
     fs::create_dir_all(vali_pdf_batcher_lib::originals::long(&dest)).unwrap();

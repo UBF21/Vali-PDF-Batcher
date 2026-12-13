@@ -7,6 +7,8 @@ import type { Finished } from "./types";
 import type { RunInfo } from "./hooks";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { OverwriteDialog } from "./OverwriteDialog";
+import { SpaceDialog } from "./SpaceDialog";
+import { useLinksNotice } from "./useLinksNotice";
 import { defaultDestination } from "./destination";
 import { useBatch } from "./hooks";
 import { MenuButton } from "./MenuButton";
@@ -93,6 +95,7 @@ export default function App() {
   );
   const batch = useBatch(settings, onRunFinished);
   const closeGuard = useCloseGuard(batch.phase === "running", batch.cancel);
+  useLinksNotice();
   const goToBatch = useCallback(() => setView("batch"), []);
   const apply = useApplyProfile({ settings, update, profiles, batch, goToBatch });
   const trySample = useSample({ destination: settings.destination, updateSettings: patch, batch, goToBatch });
@@ -173,6 +176,7 @@ export default function App() {
         onConfirm={apply.confirm}
       />
       <OverwriteDialog files={batch.overwriteAsk} onCancel={batch.cancelOverwrite} onConfirm={batch.confirmOverwrite} />
+      <SpaceDialog check={batch.spaceAsk} onCancel={batch.cancelSpace} onConfirm={batch.confirmSpace} />
       <ConfirmDialog
         open={closeGuard.asking}
         onOpenChange={(open) => !open && closeGuard.keepRunning()}

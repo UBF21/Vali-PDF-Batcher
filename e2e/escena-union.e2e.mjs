@@ -107,6 +107,8 @@ describe("lote fallido en vivo", { skip }, () => {
     fs.writeFileSync(victim, bytes);
     fs.utimesSync(victim, atime, mtime);
     await joinButton().click();
+    // Entre el clic y el panel de unión el motor comprueba el espacio en disco (P7): se espera a que la unión haya empezado.
+    await page.getByRole("button", { name: "Pausar" }).waitFor();
     // Se pausa y se reanuda a golpes hasta ver, con la unión detenida, el fallo del lote 2 y lotes posteriores sin tratar.
     let seen = null;
     for (let i = 0; i < 40 && !seen; i++) {

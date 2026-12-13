@@ -1,11 +1,16 @@
 use crate::engine::{EngineError, MergeInput, PdfMerger};
 use crate::i18n::{Locale, Msg};
 use crate::naming::{self, NameVars};
+use crate::pathsafe;
+use crate::space::{self, Space};
+use crate::steps;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +85,7 @@ pub struct PostProcess {
     pub verify_exhaustive: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// Qué está pasando de verdad: `analyze` (verificar los documentos al empezar), `group` (fijar el plan), `merge` (un lote
@@ -104,6 +109,32 @@ pub struct Progress {
     /// Identidad de la corrida a la que pertenece este progreso (la de `MergeRequest.run_id`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// El documento en curso dentro del lote que se une (P6). Un `Progress` antiguo, sin él, sigue deserializando.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc: Option<DocProgress>,
+    /// La corrida está detenida esperando que la persona reanude (P3): la interfaz pasa de «Pausando…» a «En pausa».
+    #[serde(default)]
+    pub paused: bool,
+    /// Documentos que cambiaron o desaparecieron desde el análisis y se dejaron fuera al verificar (P6).
+    #[serde(default)]
+    pub excluded: u32,
+    /// Nombre final (sin extensión) del lote en curso o agrupado, ya con conflictos y acortado resueltos (P6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lot_name: Option<String>,
+}
+
+/// El documento que se está uniendo ahora dentro de su lote.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocProgress {
+    /// Solo el nombre del archivo, nunca la ruta.
+    pub name: String,
+    /// Posición (desde 1) del documento en el lote y cuántos tiene.
+    pub index: u32,
+    pub total: u32,
+    pub lot: u32,
+    /// Fracción de las páginas del lote ya unidas (0 a 1).
+    pub fraction: f32,
 }
 
 fn one() -> u32 {
@@ -131,11 +162,23 @@ struct Tally {
     extra: u32,
     outcomes: Vec<LotMark>,
     run_id: Option<String>,
+    doc: Option<DocProgress>,
+    paused: bool,
+    excluded: u32,
+    lot_name: Option<String>,
 }
 
 impl Tally {
+    fn new(total: u32, all_pages: u32, run_id: Option<String>) -> Self {
+        Self { total, all_pages, pdfs_done: 0, pages_done: 0, sealed: 0, extra: 0, outcomes: Vec::new(), run_id, doc: None, paused: false, excluded: 0, lot_name: None }
+    }
+
     fn progress(&self, phase: &str, lot: u32) -> Progress {
         Progress {
+            doc: self.doc.clone(),
+            paused: self.paused,
+            excluded: self.excluded,
+            lot_name: self.lot_name.clone(),
             phase: phase.into(),
             lot,
             lots_total: self.total + self.extra,
@@ -152,16 +195,8 @@ impl Tally {
 
 /// Progreso de las fases finales (huellas, originales, reportes) a partir de los resultados ya reunidos.
 pub fn progress_after(req: &MergeRequest, results: &[LotResult], phase: &str) -> Progress {
-    let mut tally = Tally {
-        total: req.lots.len() as u32,
-        all_pages: req.lots.iter().flat_map(|l| l.inputs.iter()).map(MergeInput::selected_pages).sum(),
-        pdfs_done: 0,
-        pages_done: 0,
-        sealed: 0,
-        extra: results.iter().filter(|r| r.part > 1).count() as u32,
-        outcomes: Vec::new(),
-        run_id: req.run_id.clone(),
-    };
+    let mut tally = Tally::new(req.lots.len() as u32, req.lots.iter().flat_map(|l| l.inputs.iter()).map(MergeInput::selected_pages).sum(), req.run_id.clone());
+    tally.extra = results.iter().filter(|r| r.part > 1).count() as u32;
     let mut counted: HashSet<u32> = HashSet::new();
     for r in results {
         // Un lote re-cortado tiene varios resultados con el mismo `n`: sus documentos cuentan una sola vez.
@@ -469,6 +504,55 @@ enum Ev<'a> {
     Cut,
     /// Una parte (o el lote entero) quedó resuelta: sellada, omitida o fallida.
     Part(Box<LotResult>),
+    /// Un tramo del lote terminó: documentos y páginas ya unidos, y el documento que viene (P3, P6).
+    Doc { done_docs: u32, done_pages: u32, total_docs: u32, total_pages: u32, next: String },
+    /// La corrida entró (`true`) o salió (`false`) de una pausa (P3).
+    Paused(bool),
+}
+
+/// Ajustes de la corrida que las pruebas (y, en depuración, el e2e) pueden cambiar.
+pub struct RunOpts {
+    /// Esperas entre reintentos de una unión bloqueada por otro programa (P5).
+    pub backoff: Vec<Duration>,
+    /// De dónde sale el espacio libre (P7).
+    pub space: Arc<dyn Space>,
+    /// Topes de un tramo (P3): páginas y bytes de originales.
+    pub step_pages: u32,
+    pub step_bytes: u64,
+}
+
+impl RunOpts {
+    /// Valores de producción.
+    pub fn standard() -> Self {
+        Self { backoff: crate::retry::LOCK_BACKOFF.to_vec(), space: Arc::new(space::RealSpace), step_pages: steps::STEP_PAGES, step_bytes: steps::STEP_BYTES }
+    }
+
+    /// Como `standard`; en compilaciones de depuración, y solo ahí, el e2e puede fijar el espacio libre (`VALI_E2E_FREE_BYTES`: tamaño de un
+    /// volumen imaginario que solo contiene la carpeta de destino) y los topes de tramo (`VALI_E2E_STEP_PAGES`, `VALI_E2E_STEP_BYTES`).
+    pub fn from_env() -> Self {
+        #[allow(unused_mut)]
+        let mut o = Self::standard();
+        #[cfg(debug_assertions)]
+        {
+            let num = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<u64>().ok());
+            if let Some(limit) = num("VALI_E2E_FREE_BYTES") {
+                o.space = Arc::new(space::QuotaSpace { limit });
+            }
+            if let Some(p) = num("VALI_E2E_STEP_PAGES") {
+                o.step_pages = u32::try_from(p).unwrap_or(u32::MAX);
+            }
+            if let Some(b) = num("VALI_E2E_STEP_BYTES") {
+                o.step_bytes = b;
+            }
+        }
+        o
+    }
+}
+
+impl Default for RunOpts {
+    fn default() -> Self {
+        Self::standard()
+    }
 }
 
 /// Estado compartido de la corrida mientras se sellan lotes.
@@ -477,6 +561,12 @@ struct Run<'a> {
     merger: &'a dyn PdfMerger,
     now: &'a chrono::DateTime<chrono::Local>,
     cancel: &'a AtomicBool,
+    pause: &'a AtomicBool,
+    opts: &'a RunOpts,
+    /// Reintentos de unión por archivos en uso que se hicieron en el intento en curso.
+    lock_retries: u32,
+    /// Una vez que un lote no cabe en el disco, los siguientes tampoco se intentan (se detiene limpiamente).
+    out_of_space: Option<Msg>,
     locale: Locale,
     /// Lotes del plan: `{total}` en los nombres (los ya sellados no pueden cambiar).
     total: u32,
@@ -513,8 +603,12 @@ impl Staged {
     fn seal(self, run: &mut Run, extra: Vec<Msg>) -> LotResult {
         let Staged { mut base, target, mut guard, mut warnings, index_pages, .. } = self;
         warnings.extend(extra);
-        if let Err(e) = fs::rename(&guard.part, &target) {
-            let msg = Msg::raw(e.to_string());
+        // TOCTOU (P9): la carpeta no pudo cambiar de destino (un enlace repuntado) entre resolverla y escribir en ella.
+        let parent = target.parent().unwrap_or_else(|| Path::new(""));
+        let unchanged = pathsafe::resolve_for_write(parent).is_ok_and(|now| pathsafe::same_place(&now, parent));
+        let moved = if unchanged { fs::rename(fs_long(&guard.part), fs_long(&target)) } else { Err(std::io::Error::other(Msg::new("engine.cmd.destChanged").render(run.locale))) };
+        if let Err(e) = moved {
+            let msg = if unchanged { Msg::raw(e.to_string()) } else { Msg::new("engine.cmd.destChanged") };
             base.status = LotStatus::Failed;
             base.error = Some(msg.render(run.locale));
             base.error_msg = Some(msg);
@@ -538,8 +632,16 @@ impl Staged {
     }
 }
 
+/// Dónde se escribe un lote según la plantilla: su carpeta y su archivo, y si el nombre se acortó para que la ruta quepa (P8).
+struct LotTarget {
+    folder: PathBuf,
+    target: PathBuf,
+    /// `(nombre completo, nombre real)` cuando se acortó.
+    shortened: Option<(String, String)>,
+}
+
 /// Carpeta y archivo de destino de un lote (o de su parte `part`) según la plantilla, la disposición y el reloj. Sin escribir nada.
-fn lot_target(req: &MergeRequest, job: &LotJob, part: u32, total: u32, now: &chrono::DateTime<chrono::Local>) -> Result<(PathBuf, PathBuf), Msg> {
+fn lot_target(req: &MergeRequest, job: &LotJob, part: u32, total: u32, now: &chrono::DateTime<chrono::Local>) -> Result<LotTarget, Msg> {
     let pages: u32 = job.inputs.iter().map(MergeInput::selected_pages).sum();
     let est: u64 = job.inputs.iter().filter_map(|i| fs::metadata(&i.path).ok()).map(|m| m.len()).sum();
     let vars = NameVars {
@@ -554,13 +656,54 @@ fn lot_target(req: &MergeRequest, job: &LotJob, part: u32, total: u32, now: &chr
         last: job.last.clone(),
         folder: job.folder.clone(),
     };
-    let base = naming::render(&req.template, &vars).map_err(Msg::from_err)?;
+    let full = naming::render(&req.template, &vars).map_err(Msg::from_err)?;
+    // La ruta del archivo de trabajo cabe en Windows o el lote no se une (P8): se acorta con un hash estable del nombre completo.
+    let (base, was_shortened) = naming::fit_to_path(&req.dest, req.layout, &full, 0)?;
     let folder = match req.layout {
         Layout::Flat => req.dest.clone(),
         Layout::Subfolder => req.dest.join(&base),
     };
     let target = folder.join(format!("{base}.pdf"));
-    Ok((folder, target))
+    Ok(LotTarget { folder, target, shortened: was_shortened.then_some((full, base)) })
+}
+
+/// Qué hacer con un lote frente al nombre que le toca.
+enum Decision {
+    Write(PathBuf),
+    Skip,
+}
+
+/// Primer nombre libre «x (2).pdf», «x (3).pdf»… que ni existe en disco ni está en `taken` (lo que esta corrida ya reservó).
+fn unique_among(p: &Path, taken: &HashSet<PathBuf>) -> PathBuf {
+    let free = |c: &Path| !fs_long(c).exists() && !taken.contains(c);
+    if free(p) {
+        return p.to_path_buf();
+    }
+    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let dir = p.parent().unwrap_or_else(|| Path::new(""));
+    (2..).map(|i| dir.join(format!("{stem} ({i}){ext}"))).find(|c| free(c)).expect("rango infinito")
+}
+
+/// Aplica la política de conflicto: lo que esta misma corrida ya escribió nunca se omite ni se pisa; un archivo previo se renombra,
+/// se omite o se sobrescribe según `conflict`.
+fn decide(conflict: Conflict, target: &Path, sealed: &HashSet<PathBuf>) -> Decision {
+    if sealed.contains(target) {
+        return Decision::Write(unique_among(target, sealed));
+    }
+    if fs_long(target).exists() {
+        return match conflict {
+            Conflict::Rename => Decision::Write(unique_among(target, sealed)),
+            Conflict::Skip => Decision::Skip,
+            Conflict::Overwrite => Decision::Write(target.to_path_buf()),
+        };
+    }
+    Decision::Write(target.to_path_buf())
+}
+
+/// Operaciones sobre el sistema de archivos con rutas largas (prefijo `\\?\`, solo rutas ya validadas y absolutas).
+fn fs_long(p: &Path) -> PathBuf {
+    crate::originals::long(p)
 }
 
 /// Archivos que esta petición escribiría encima de otros ya existentes (política «sobrescribir»): el destino de cada lote y, con
@@ -572,8 +715,8 @@ pub fn overwrite_targets(req: &MergeRequest, now: &chrono::DateTime<chrono::Loca
     let mut found: Vec<PathBuf> = Vec::new();
     for job in &req.lots {
         for part in 1..=parts {
-            let (_, target) = lot_target(req, job, part, total, now)?;
-            if target.is_file() && !found.contains(&target) {
+            let target = lot_target(req, job, part, total, now)?.target;
+            if fs_long(&target).is_file() && !found.contains(&target) {
                 found.push(target);
             }
         }
@@ -587,6 +730,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
     let (req, merger, now, locale) = (run.req, run.merger, run.now, run.locale);
     let pages: u32 = job.inputs.iter().map(MergeInput::selected_pages).sum();
     let docs = lot_docs(job);
+    // La unión de un lote la hace `merge_lot`; `merger` sigue siendo el de los pasos accesorios (índice, marcadores, metadatos).
     let result = |status: LotStatus, error: Option<Msg>| LotResult {
         n: job.n,
         part,
@@ -609,30 +753,42 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
     if let Some(msg) = job.inputs.iter().find_map(changed_msg) {
         return fail(msg);
     }
-    let (folder, mut target) = match lot_target(req, job, part, run.total, now) {
+    let planned = match lot_target(req, job, part, run.total, now) {
         Ok(t) => t,
         Err(msg) => return fail(msg),
     };
-    if run.sealed_now.contains(&target) {
-        // Lo escribió esta misma corrida (p. ej. plantilla sin {n}): nunca se omite ni se pisa.
-        target = unique_path(&target);
-    } else if target.exists() {
-        match req.conflict {
-            Conflict::Rename => target = unique_path(&target),
-            Conflict::Skip => return Attempt::Done(Box::new(result(LotStatus::Skipped, None))),
-            Conflict::Overwrite => {}
-        }
+    // La carpeta de destino se resuelve aquí (P9): un enlace o una *junction* se sigue, se revalida que sea local y se escribe en el
+    // canónico. Antes de renombrar se vuelve a comprobar (TOCTOU), ver `Staged::seal`.
+    let folder = match pathsafe::resolve_for_write(&planned.folder) {
+        Ok(f) => f,
+        Err(msg) => return fail(msg),
+    };
+    let mut target = folder.join(planned.target.file_name().unwrap_or_default());
+    match decide(req.conflict, &target, &run.sealed_now) {
+        Decision::Write(p) => target = p,
+        Decision::Skip => return Attempt::Done(Box::new(result(LotStatus::Skipped, None))),
+    }
+    // Espacio (P7): si este lote no cabe, se detiene limpiamente: ni este ni los siguientes escriben nada.
+    if let Some(msg) = run.space_problem(job, &req.dest) {
+        return fail(msg);
     }
     // La carpeta se crea ya decidido el conflicto, y si el lote falla y la creamos nosotros se retira.
-    let created_folder = !folder.exists();
-    if let Err(e) = fs::create_dir_all(&folder) {
+    let created_folder = !fs_long(&folder).exists();
+    if let Err(e) = fs::create_dir_all(fs_long(&folder)) {
         return fail(Msg::raw(e.to_string()));
     }
     let part_path = PathBuf::from(format!("{}.part", target.display()));
     // Si el motor entra en pánico, o este intento se abandona, el guardián retira el `.part` y la carpeta que creamos.
     let guard = PartGuard { part: part_path.clone(), folder: created_folder.then(|| folder.clone()), armed: true };
-    let written = merger.merge_cancellable(&job.inputs, &part_path, run.cancel);
+    run.lock_retries = 0;
+    let written = merge_lot(job, &part_path, run, step);
     let mut warnings: Vec<Msg> = notes.to_vec();
+    if let Some((full, short)) = &planned.shortened {
+        warnings.push(Msg::new("engine.naming.shortened").with("short", short).with("full", full));
+    }
+    if run.lock_retries > 0 && written.is_ok() {
+        warnings.push(Msg::new("engine.merge.lockedRetried").with("count", run.lock_retries));
+    }
     let mut index_pages = 0u32;
     // `w` son las páginas realmente escritas (qpdf las cuenta del archivo generado).
     match written {
@@ -673,6 +829,102 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
         Err(EngineError::Cancelled) => Attempt::Cancelled,
         Err(e) => fail(e.msg()),
     }
+}
+
+impl Run<'_> {
+    /// `Some(motivo)` si el lote no cabe en el disco de `folder` (o ya se detuvo la corrida por eso): comprobación previa a cada lote (P7).
+    fn space_problem(&mut self, job: &LotJob, folder: &Path) -> Option<Msg> {
+        if let Some(m) = &self.out_of_space {
+            return Some(m.clone());
+        }
+        let needed = space::lot_needs(space::lot_bytes(job));
+        let short = space::ensure_fits(self.opts.space.as_ref(), folder, needed).err()?;
+        let msg = Msg::new("engine.space.notEnough").with("needed", space::human(short.needed, self.locale)).with("free", space::human(short.free, self.locale));
+        self.out_of_space = Some(msg.clone());
+        Some(msg)
+    }
+}
+
+/// Espera `d` en trozos pequeños que comprueban `cancel`.
+fn sleep_cancellable(d: Duration, cancel: &AtomicBool) {
+    let mut left = d;
+    while !left.is_zero() && !cancel.load(Ordering::SeqCst) {
+        let slice = left.min(Duration::from_millis(25));
+        std::thread::sleep(slice);
+        left -= slice;
+    }
+}
+
+/// Una llamada de unión al motor que se reintenta ×3 (150, 400 y 900 ms) si falla porque otro programa tiene un original abierto (P5).
+/// Cualquier otro error, y la cancelación, vuelven de inmediato; el `.part` a medias se borra antes de cada reintento.
+fn merge_retry(run: &mut Run, inputs: &[MergeInput], out: &Path) -> Result<u32, EngineError> {
+    let (merger, cancel) = (run.merger, run.cancel);
+    let mut tries = 0usize;
+    loop {
+        match merger.merge_cancellable(inputs, out, cancel) {
+            Err(e) if e.is_lock() && tries < run.opts.backoff.len() && !cancel.load(Ordering::SeqCst) => {
+                let _ = fs::remove_file(fs_long(out));
+                sleep_cancellable(run.opts.backoff[tries], cancel);
+                tries += 1;
+                run.lock_retries += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Une las entradas de un lote a `part_path`: de una sola vez (una llamada al motor) si caben en un tramo, o por tramos (P3).
+fn merge_lot(job: &LotJob, part_path: &Path, run: &mut Run, step: &mut dyn FnMut(Ev)) -> Result<u32, EngineError> {
+    let ranges = steps::chunk_inputs(&job.inputs, run.opts.step_pages, run.opts.step_bytes);
+    if ranges.len() <= 1 {
+        return merge_retry(run, &job.inputs, part_path);
+    }
+    merge_in_steps(job, &ranges, part_path, run, step)
+}
+
+/// Un fallo de un tramo, con su número; las contraseñas, los bloqueos y la cancelación pasan tal cual.
+fn step_error(e: EngineError, k: usize, total: usize, l: Locale) -> EngineError {
+    let wrapped = || crate::engine::Detail::Coded(Msg::new("engine.merge.stepFailed").with("n", k).with("total", total).with("detail", e.msg().render(l)));
+    match &e {
+        EngineError::Corrupt(_) => EngineError::Corrupt(wrapped()),
+        EngineError::Io(_) if !e.is_lock() => EngineError::Io(wrapped()),
+        EngineError::Timeout(_) => EngineError::Timeout(wrapped()),
+        _ => e,
+    }
+}
+
+/// Une el lote por tramos de documentos consecutivos a PDF intermedios junto al `.part` y los concatena. Entre tramo y tramo se
+/// pausa o se cancela; los intermedios se borran siempre (también tras un fallo o un pánico). El resultado es el mismo que el de la unión directa.
+fn merge_in_steps(job: &LotJob, ranges: &[std::ops::Range<usize>], part_path: &Path, run: &mut Run, step: &mut dyn FnMut(Ev)) -> Result<u32, EngineError> {
+    let mut files = steps::StepFiles::default();
+    let total_pages: u32 = job.inputs.iter().map(MergeInput::selected_pages).sum();
+    let (total_docs, total_steps, locale) = (job.inputs.len() as u32, ranges.len(), run.locale);
+    let name_of = |i: &MergeInput| i.path.file_name().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let (mut staged, mut done_pages) = (Vec::with_capacity(total_steps), 0u32);
+    for (k, r) in ranges.iter().enumerate() {
+        steps::wait_if_paused(run.pause, run.cancel, |p| step(Ev::Paused(p)));
+        if run.cancel.load(Ordering::SeqCst) {
+            return Err(EngineError::Cancelled);
+        }
+        let chunk = &job.inputs[r.clone()];
+        let expected: u32 = chunk.iter().map(MergeInput::selected_pages).sum();
+        let tmp = steps::step_path(part_path, k + 1);
+        files.track(tmp.clone());
+        let written = merge_retry(run, chunk, &tmp).map_err(|e| step_error(e, k + 1, total_steps, locale))?;
+        if written != expected {
+            let why = Msg::new("engine.merge.pageMismatch").with("expected", expected).with("written", written).render(locale);
+            return Err(EngineError::Corrupt(crate::engine::Detail::Coded(Msg::new("engine.merge.stepFailed").with("n", k + 1).with("total", total_steps).with("detail", why))));
+        }
+        staged.push(MergeInput::plain(tmp, None, written));
+        done_pages += expected;
+        let next = job.inputs.get(r.end).or_else(|| job.inputs.last()).map(name_of).unwrap_or_default();
+        step(Ev::Doc { done_docs: r.end as u32, done_pages, total_docs, total_pages, next });
+    }
+    steps::wait_if_paused(run.pause, run.cancel, |p| step(Ev::Paused(p)));
+    if run.cancel.load(Ordering::SeqCst) {
+        return Err(EngineError::Cancelled);
+    }
+    merge_retry(run, &staged, part_path)
 }
 
 /// Dónde cortar un lote que pesó `real` bytes y debía pesar como mucho `limit`: cuántos documentos se quedan al
@@ -740,15 +992,16 @@ struct LotOutcome {
 /// Sella un lote del plan. Los documentos que desaparecieron o cambiaron desde el análisis se excluyen con un aviso (spec §13):
 /// el resto del lote se une con sus páginas reales. Si no queda ninguno, el lote falla con el motivo del primero.
 /// Con límite de peso, un lote cuyo PDF unido pesa más se divide y se vuelve a unir (hasta 2 reintentos por parte).
-fn seal_lot(job: &LotJob, run: &mut Run, step: &mut dyn FnMut(Ev)) -> LotOutcome {
+fn seal_lot(job: &LotJob, pre_notes: Vec<Msg>, run: &mut Run, step: &mut dyn FnMut(Ev)) -> LotOutcome {
+    // `pre_notes` son los avisos de lo que ya se excluyó al verificar (P6); lo que cambió DESPUÉS de verificar se excluye aquí (doble guarda).
     let changed: Vec<Msg> = job.inputs.iter().filter_map(changed_msg).collect();
     let (first_job, mut notes) = if changed.is_empty() || changed.len() == job.inputs.len() {
-        (job.clone(), Vec::new())
+        (job.clone(), pre_notes)
     } else {
         let kept: Vec<MergeInput> = job.inputs.iter().filter(|i| changed_msg(i).is_none()).cloned().collect();
-        let notes = changed
+        let notes = pre_notes
             .into_iter()
-            .map(|m| Msg { code: m.code.replace("engine.changed.", "engine.excluded."), params: m.params })
+            .chain(changed.into_iter().map(|m| Msg { code: m.code.replace("engine.changed.", "engine.excluded."), params: m.params }))
             .collect();
         (sub_job(job, kept), notes)
     };
@@ -808,7 +1061,7 @@ fn seal_lot(job: &LotJob, run: &mut Run, step: &mut dyn FnMut(Ev)) -> LotOutcome
                         break;
                     }
                     // Re-cortar: se descarta este intento (el guardián borra el `.part` y la carpeta), la cola sale como
-                    // lote nuevo y se vuelve a unir la cabeza recortada.
+                    // lote nuevo y se vuelve a unir la cabeza recortada (siempre desde los originales, nunca desde intermedios).
                     out.first_over.get_or_insert(real);
                     let keep = choose_cut(&cut_weights(&cur), real, max, slack, tries + 1).clamp(1, n_docs - 1);
                     drop(staged);
@@ -862,6 +1115,116 @@ fn mark_recut(parts: &mut [LotResult], outcome: &LotOutcome, limit: Option<u64>)
     }
 }
 
+/// Resultado de verificar los documentos al empezar (P6): los lotes ya sin los documentos que cambiaron o desaparecieron desde el
+/// análisis, el aviso de cada exclusión por lote y cuántos se dejaron fuera en total. Si un lote perdió TODOS sus documentos se deja
+/// entero: fallará con el motivo del primero, como siempre.
+struct Verified {
+    jobs: Vec<LotJob>,
+    notes: Vec<Vec<Msg>>,
+    excluded: u32,
+}
+
+/// Fase «Analizar»: revalida cada documento contra lo que vio el análisis, con un evento de avance por documento (agrupados cada 16 para
+/// no saturar el IPC). `None` si se cancela. Respeta la pausa entre documentos.
+fn verify_documents(req: &MergeRequest, cancel: &AtomicBool, pause: &AtomicBool, tally: &mut Tally, on: &mut dyn FnMut(Progress)) -> Option<Verified> {
+    let total = req.lots.iter().map(|l| l.inputs.len()).sum::<usize>() as u32;
+    let mut done = 0u32;
+    let mut verdicts: Vec<Vec<Option<Msg>>> = Vec::with_capacity(req.lots.len());
+    for lot in &req.lots {
+        let mut v = Vec::with_capacity(lot.inputs.len());
+        for input in &lot.inputs {
+            steps::wait_if_paused(pause, cancel, |p| {
+                tally.paused = p;
+                on(tally.progress("analyze", 0));
+            });
+            if cancel.load(Ordering::SeqCst) {
+                return None;
+            }
+            v.push(changed_msg(input));
+            done += 1;
+            if done == total || done.is_multiple_of(16) {
+                let mut p = tally.progress("analyze", 0);
+                p.pdfs_done = done;
+                p.doc = Some(DocProgress {
+                    name: input.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                    index: done,
+                    total,
+                    lot: lot.n,
+                    fraction: if total == 0 { 1.0 } else { done as f32 / total as f32 },
+                });
+                on(p);
+            }
+        }
+        verdicts.push(v);
+    }
+    let mut out = Verified { jobs: Vec::with_capacity(req.lots.len()), notes: Vec::with_capacity(req.lots.len()), excluded: 0 };
+    for (lot, v) in req.lots.iter().zip(verdicts) {
+        let bad = v.iter().flatten().count();
+        out.excluded += bad as u32;
+        if bad == 0 || bad == lot.inputs.len() {
+            out.jobs.push(lot.clone());
+            out.notes.push(Vec::new());
+            continue;
+        }
+        let kept: Vec<MergeInput> = lot.inputs.iter().zip(&v).filter(|(_, m)| m.is_none()).map(|(i, _)| i.clone()).collect();
+        out.notes.push(v.into_iter().flatten().map(|m| Msg { code: m.code.replace("engine.changed.", "engine.excluded."), params: m.params }).collect());
+        out.jobs.push(sub_job(lot, kept));
+    }
+    Some(out)
+}
+
+/// Lo que la fase «Agrupar» fija antes de unir nada: el nombre final de cada lote y los lotes que ya se sabe que no se pueden escribir.
+struct Grouped {
+    /// Nombre final (sin extensión) de cada lote, con acortado y conflictos resueltos como los resolverá `attempt`.
+    names: HashMap<u32, String>,
+    /// Lotes cuyo nombre no se puede resolver (plantilla que falla en ese lote, carpeta de destino demasiado larga): su motivo.
+    failed: Vec<(usize, Msg)>,
+}
+
+/// Fase «Agrupar»: resuelve de antemano el nombre de salida de todos los lotes (plantilla, ruta larga, conflictos y colisiones entre lotes)
+/// sin tocar el disco. No reordena ni vuelve a cortar: el reparto que revisó la persona ya está fijado en `plan_lots`.
+fn group_lots(req: &MergeRequest, jobs: &[LotJob], total: u32, now: &chrono::DateTime<chrono::Local>) -> Grouped {
+    let mut g = Grouped { names: HashMap::new(), failed: Vec::new() };
+    let mut taken: HashSet<PathBuf> = HashSet::new();
+    for (k, job) in jobs.iter().enumerate() {
+        match lot_target(req, job, 1, total, now) {
+            Err(msg) => g.failed.push((k, msg)),
+            Ok(t) => {
+                let decided = match decide(req.conflict, &t.target, &taken) {
+                    Decision::Write(p) => {
+                        taken.insert(p.clone());
+                        p
+                    }
+                    Decision::Skip => t.target.clone(),
+                };
+                g.names.insert(job.n, decided.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned()));
+            }
+        }
+    }
+    g
+}
+
+/// El resultado de un lote que no se puede escribir y ya se sabe antes de empezarlo.
+fn failed_before_start(job: &LotJob, msg: Msg, req: &MergeRequest, locale: Locale) -> LotResult {
+    LotResult {
+        n: job.n,
+        part: 1,
+        file: None,
+        pages: job.inputs.iter().map(MergeInput::selected_pages).sum(),
+        bytes: 0,
+        status: LotStatus::Failed,
+        error: Some(msg.render(locale)),
+        output: None,
+        warning: None,
+        error_msg: Some(msg),
+        warning_msgs: Vec::new(),
+        exceeds: req.extras.exceeds.contains(&job.n),
+        index_pages: 0,
+        recut: None,
+        docs: lot_docs(job),
+    }
+}
+
 /// Deja cada resultado en `results` según se produce: si el motor entra en pánico, quien llama
 /// conserva los lotes que ya estaban sellados en disco. Devuelve `true` si se trataron todos los lotes del plan
 /// (`false` si una cancelación cortó la corrida).
@@ -874,75 +1237,151 @@ pub fn run_merge_into(
     now: chrono::DateTime<chrono::Local>,
     results: &mut Vec<LotResult>,
 ) -> bool {
-    let mut tally = Tally {
-        total: req.lots.len() as u32,
-        all_pages: req.lots.iter().flat_map(|l| l.inputs.iter()).map(MergeInput::selected_pages).sum(),
-        pdfs_done: 0,
-        pages_done: 0,
-        sealed: 0,
-        extra: 0,
-        outcomes: Vec::new(),
-        run_id: req.run_id.clone(),
-    };
+    run_merge_opts(req, merger, cancel, pause, on, now, results, &RunOpts::standard())
+}
+
+/// Como `run_merge_into`, con los ajustes inyectados (reintentos, espacio libre, topes de tramo).
+#[allow(clippy::too_many_arguments)]
+pub fn run_merge_opts(
+    req: &MergeRequest,
+    merger: &dyn PdfMerger,
+    cancel: &AtomicBool,
+    pause: &AtomicBool,
+    on: &mut dyn FnMut(Progress),
+    now: chrono::DateTime<chrono::Local>,
+    results: &mut Vec<LotResult>,
+    opts: &RunOpts,
+) -> bool {
+    let complete = run_phases(req, merger, cancel, pause, on, now, results, opts);
+    // Los lotes que fallaron antes de empezar se informaron al agrupar: se devuelven a su sitio por número de lote (orden estable).
+    results.sort_by_key(|r| r.n);
+    complete
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_phases(
+    req: &MergeRequest,
+    merger: &dyn PdfMerger,
+    cancel: &AtomicBool,
+    pause: &AtomicBool,
+    on: &mut dyn FnMut(Progress),
+    now: chrono::DateTime<chrono::Local>,
+    results: &mut Vec<LotResult>,
+    opts: &RunOpts,
+) -> bool {
+    let mut tally = Tally::new(req.lots.len() as u32, req.lots.iter().flat_map(|l| l.inputs.iter()).map(MergeInput::selected_pages).sum(), req.run_id.clone());
+    let locale = Locale::parse(&req.extras.locale);
+    // Intermedios huérfanos de una corrida que murió: contienen el contenido ya descifrado de orígenes cifrados.
+    steps::remove_orphans(&req.dest, Duration::from_secs(3600));
+
+    // Analizar: se comprueba de nuevo cada documento contra lo que se analizó (el plan puede llevar minutos esperando).
+    on(tally.progress("analyze", 0));
+    let Some(verified) = verify_documents(req, cancel, pause, &mut tally, on) else { return false };
+    tally.excluded = verified.excluded;
+    // Los totales de la barra son los reales: sin lo excluido.
+    tally.all_pages = verified.jobs.iter().flat_map(|l| l.inputs.iter()).map(MergeInput::selected_pages).sum();
+
+    // Agrupar: los nombres de salida de todos los lotes se fijan ya, y lo que no se puede escribir se sabe antes de crear nada.
+    on(tally.progress("group", 0));
+    let grouped = group_lots(req, &verified.jobs, tally.total, &now);
+    for job in &verified.jobs {
+        tally.lot_name = grouped.names.get(&job.n).cloned();
+        on(tally.progress("group", job.n));
+    }
+    tally.lot_name = None;
+    let mut unwritable: HashSet<usize> = HashSet::new();
+    for (k, msg) in grouped.failed {
+        let job = &verified.jobs[k];
+        unwritable.insert(k);
+        let r = failed_before_start(job, msg, req, locale);
+        tally.pdfs_done += req.lots[k].inputs.len() as u32;
+        tally.pages_done += job.inputs.iter().map(MergeInput::selected_pages).sum::<u32>();
+        tally.outcomes.push(LotMark { n: r.n, status: r.status, part: r.part });
+        on(tally.progress("seal", job.n));
+        results.push(r);
+    }
+
     let mut run = Run {
         req,
         merger,
         now: &now,
         cancel,
-        locale: Locale::parse(&req.extras.locale),
+        pause,
+        opts,
+        lock_retries: 0,
+        out_of_space: None,
+        locale,
         total: tally.total,
         // Archivos sellados por esta corrida: un lote posterior no los trata como «ya existentes».
         sealed_now: HashSet::new(),
         recut_left: 2 * tally.total,
     };
-
-    // Analizar: se comprueba de nuevo cada documento contra lo que se analizó (el plan puede llevar minutos esperando).
-    // `pdfs_done` cuenta aquí los documentos verificados; no son documentos unidos.
-    on(tally.progress("analyze", 0));
-    let checked = req.lots.iter().flat_map(|l| l.inputs.iter()).count() as u32;
-    for (k, input) in req.lots.iter().flat_map(|l| l.inputs.iter()).enumerate() {
-        let _ = changed_msg(input);
-        let mut p = tally.progress("analyze", 0);
-        p.pdfs_done = k as u32 + 1;
-        if p.pdfs_done == checked || p.pdfs_done.is_multiple_of(16) {
-            on(p);
+    for (k, job) in verified.jobs.iter().enumerate() {
+        if unwritable.contains(&k) {
+            continue;
         }
-    }
-    // Agrupar: el plan queda fijado con sus lotes y totales; el reparto en sí se calculó al planificar.
-    on(tally.progress("group", 0));
-
-    for job in &req.lots {
-        // La pausa se respeta entre lotes; cancelar la interrumpe.
-        while pause.load(Ordering::SeqCst) && !cancel.load(Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
+        // La pausa se respeta entre lotes (y entre tramos, dentro de `merge_in_steps`); cancelar la interrumpe.
+        steps::wait_if_paused(pause, cancel, |p| {
+            tally.paused = p;
+            on(tally.progress("merge", job.n));
+        });
         if cancel.load(Ordering::SeqCst) {
             return false;
         }
+        tally.lot_name = grouped.names.get(&job.n).cloned();
+        tally.doc = job.inputs.first().map(|i| DocProgress {
+            name: i.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            index: 1,
+            total: job.inputs.len() as u32,
+            lot: job.n,
+            fraction: 0.0,
+        });
         on(tally.progress("merge", job.n));
         let (pdfs_before, pages_before) = (tally.pdfs_done, tally.pages_done);
         let first_of_lot = results.len();
-        let outcome = seal_lot(job, &mut run, &mut |ev| match ev {
+        // Lo ya sellado de este lote (varias partes si se re-corta): el avance nunca retrocede.
+        let mut sealed_in_lot = (0u32, 0u32);
+        let outcome = seal_lot(job, verified.notes[k].clone(), &mut run, &mut |ev| match ev {
             Ev::Phase(phase) => on(tally.progress(phase, job.n)),
             Ev::Cut => {
                 tally.extra += 1;
                 on(tally.progress("recut", job.n));
             }
+            Ev::Doc { done_docs, done_pages, total_docs, total_pages, next } => {
+                tally.pdfs_done = tally.pdfs_done.max(pdfs_before + done_docs);
+                tally.pages_done = tally.pages_done.max(pages_before + done_pages);
+                tally.doc = Some(DocProgress {
+                    name: next,
+                    index: (done_docs + 1).min(total_docs),
+                    total: total_docs,
+                    lot: job.n,
+                    fraction: if total_pages == 0 { 1.0 } else { done_pages as f32 / total_pages as f32 },
+                });
+                on(tally.progress("merge", job.n));
+            }
+            Ev::Paused(p) => {
+                tally.paused = p;
+                on(tally.progress("merge", job.n));
+            }
             Ev::Part(r) => {
                 tally.sealed += u32::from(r.status == LotStatus::Sealed);
-                tally.pdfs_done += r.docs.len() as u32;
-                tally.pages_done += r.docs.iter().map(|d| d.pages).sum::<u32>();
+                sealed_in_lot.0 += r.docs.len() as u32;
+                sealed_in_lot.1 += r.docs.iter().map(|d| d.pages).sum::<u32>();
+                tally.pdfs_done = tally.pdfs_done.max(pdfs_before + sealed_in_lot.0);
+                tally.pages_done = tally.pages_done.max(pages_before + sealed_in_lot.1);
                 tally.outcomes.push(LotMark { n: r.n, status: r.status, part: r.part });
+                tally.doc = None;
                 on(tally.progress("seal", job.n));
                 results.push(*r);
             }
         });
+        tally.doc = None;
         mark_recut(&mut results[first_of_lot..], &outcome, req.extras.rules.max_bytes);
         if !outcome.complete {
             return false;
         }
         // El lote del plan cuenta completo (también los documentos excluidos por haber cambiado).
-        tally.pdfs_done = pdfs_before + job.inputs.len() as u32;
+        tally.pdfs_done = pdfs_before + req.lots[k].inputs.len() as u32;
         tally.pages_done = pages_before + job.inputs.iter().map(MergeInput::selected_pages).sum::<u32>();
     }
     true
@@ -1775,7 +2214,7 @@ mod tests {
         let (_, ev) = run(&r, &FakeMerger, &AtomicBool::new(false));
         let mut seq: Vec<(String, u32)> = ev.iter().map(|p| (p.phase.clone(), p.lot)).collect();
         seq.dedup();
-        let want: Vec<(String, u32)> = [("analyze", 0), ("group", 0), ("merge", 1), ("seal", 1), ("merge", 2), ("seal", 2)].iter().map(|(p, n)| ((*p).to_owned(), *n)).collect();
+        let want: Vec<(String, u32)> = [("analyze", 0), ("group", 0), ("group", 1), ("group", 2), ("merge", 1), ("seal", 1), ("merge", 2), ("seal", 2)].iter().map(|(p, n)| ((*p).to_owned(), *n)).collect();
         assert_eq!(seq, want);
         assert!(ev[0].outcomes.is_empty() && ev[0].pct == 0.0, "al analizar no hay nada unido");
         let started = ev.iter().find(|p| p.phase == "merge" && p.lot == 2).unwrap();
@@ -2255,5 +2694,389 @@ mod tests {
         same.template = "Fijo".into();
         fs::write(t.path().join("Fijo.pdf"), b"x").unwrap();
         assert_eq!(overwrite_targets(&same, &now).unwrap().len(), 1);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Lote 1: reintento por archivos en uso (P5), enlaces (P9), rutas largas (P8), espacio (P7),
+    // Agrupar y progreso por documento (P6) y pausa por tramos (P3)
+    // ---------------------------------------------------------------------------------------------
+
+    fn opts_with(step_pages: u32, space: Arc<dyn Space>) -> RunOpts {
+        RunOpts { backoff: vec![Duration::ZERO; 3], space, step_pages, step_bytes: u64::MAX }
+    }
+
+    fn quick_opts() -> RunOpts {
+        opts_with(u32::MAX, Arc::new(space::FixedSpace(None)))
+    }
+
+    fn run_opts(r: &MergeRequest, m: &dyn PdfMerger, o: &RunOpts) -> (Vec<LotResult>, Vec<Progress>) {
+        let mut events = Vec::new();
+        let mut results = Vec::new();
+        run_merge_opts(r, m, &AtomicBool::new(false), &AtomicBool::new(false), &mut |p| events.push(p), chrono::Local::now(), &mut results, o);
+        (results, events)
+    }
+
+    fn leftovers(dir: &Path) -> Vec<String> {
+        fn walk(d: &Path, out: &mut Vec<String>) {
+            for e in fs::read_dir(d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    if n.contains(".part") {
+                        out.push(n);
+                    }
+                }
+            }
+        }
+        let mut v = Vec::new();
+        walk(dir, &mut v);
+        v
+    }
+
+    /// Falla con «archivo en uso» las primeras `fail` llamadas y luego une de verdad.
+    struct LockedFirst {
+        fail: u32,
+        calls: std::sync::atomic::AtomicU32,
+    }
+    impl PdfMerger for LockedFirst {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            if self.calls.fetch_add(1, Ordering::SeqCst) < self.fail {
+                fs::write(o, b"a medias").unwrap();
+                return Err(EngineError::Io(crate::engine::Detail::new("locked")));
+            }
+            FakeMerger.merge(i, o)
+        }
+    }
+
+    #[test]
+    fn a_merge_blocked_by_another_program_is_retried_and_seals_with_a_notice() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let m = LockedFirst { fail: 2, calls: Default::default() };
+        let (res, _) = run_opts(&r, &m, &quick_opts());
+        assert_eq!(res[0].status, LotStatus::Sealed, "{res:?}");
+        assert_eq!(m.calls.load(Ordering::SeqCst), 3);
+        let w = res[0].warning_msgs.iter().find(|w| w.code == "engine.merge.lockedRetried").expect("avisa del reintento");
+        assert_eq!(w.params["count"], "2");
+        assert!(leftovers(t.path()).is_empty());
+    }
+
+    #[test]
+    fn a_merge_that_stays_blocked_fails_after_three_retries_with_the_lock_cause() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        let m = LockedFirst { fail: 4, calls: Default::default() };
+        let (res, _) = run_opts(&r, &m, &quick_opts());
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert_eq!(res[0].error_msg.as_ref().map(|e| e.code.as_str()), Some("engine.detail.locked"));
+        assert_eq!(m.calls.load(Ordering::SeqCst) as usize, 4 + 1, "4 intentos del primer lote y 1 del segundo, que ya no falla");
+        assert_eq!(res[1].status, LotStatus::Sealed);
+        assert!(leftovers(t.path()).is_empty(), "{:?}", leftovers(t.path()));
+    }
+
+    #[test]
+    fn a_real_error_is_never_retried() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let m = Counting(Default::default());
+        struct Corrupt<'a>(&'a Counting);
+        impl PdfMerger for Corrupt<'_> {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                self.0.merge(i, o).ok();
+                Err(EngineError::Corrupt("roto".into()))
+            }
+        }
+        let (res, _) = run_opts(&r, &Corrupt(&m), &quick_opts());
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert_eq!(m.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_lot_in_one_step_still_makes_a_single_engine_call() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[20, 30, 40])], Layout::Flat, Conflict::Rename);
+        let m = Counting(Default::default());
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        assert_eq!(m.0.load(Ordering::SeqCst), 1, "≤ 150 páginas y 64 MB: una sola llamada al motor");
+    }
+
+    #[test]
+    fn a_big_lot_is_merged_in_steps_and_ends_with_the_same_pages_and_no_leftovers() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[200; 8])], Layout::Flat, Conflict::Rename);
+        let m = Counting(Default::default());
+        let (res, events) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!((res[0].status, res[0].pages), (LotStatus::Sealed, 1600), "{res:?}");
+        assert_eq!(m.0.load(Ordering::SeqCst), 8 + 1, "ocho tramos y la unión final");
+        assert!(leftovers(t.path()).is_empty(), "{:?}", leftovers(t.path()));
+        // El documento en curso avanza de forma monótona y el progreso por tramos llega al final.
+        let idx: Vec<u32> = events.iter().filter(|e| e.phase == "merge").filter_map(|e| e.doc.as_ref().map(|d| d.index)).collect();
+        assert!(idx.windows(2).all(|w| w[0] <= w[1]), "{idx:?}");
+        assert_eq!(idx.first(), Some(&1));
+        assert_eq!(idx.last(), Some(&8));
+        let pages: Vec<u32> = events.iter().map(|e| e.pages_done).collect();
+        assert!(pages.windows(2).all(|w| w[0] <= w[1]), "las páginas nunca retroceden: {pages:?}");
+        assert_eq!(events.last().map(|e| e.pages_done), Some(1600));
+    }
+
+    /// Pulsa la pausa mientras une el tramo `at` (desde 1).
+    struct PausesAt<'a> {
+        at: u32,
+        pause: &'a AtomicBool,
+        calls: std::sync::atomic::AtomicU32,
+    }
+    impl PdfMerger for PausesAt<'_> {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            if self.calls.fetch_add(1, Ordering::SeqCst) + 1 == self.at {
+                self.pause.store(true, Ordering::SeqCst);
+            }
+            FakeMerger.merge(i, o)
+        }
+    }
+
+    #[test]
+    fn pausing_in_the_middle_of_a_big_lot_stops_after_the_step_and_resumes_to_the_same_result() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[200; 6])], Layout::Flat, Conflict::Rename);
+        let (pause, cancel) = (AtomicBool::new(false), AtomicBool::new(false));
+        let m = PausesAt { at: 3, pause: &pause, calls: Default::default() };
+        let events = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            let h = s.spawn(|| {
+                let mut results = Vec::new();
+                run_merge_opts(&r, &m, &cancel, &pause, &mut |p| events.lock().unwrap().push(p), chrono::Local::now(), &mut results, &quick_steps(150));
+                results
+            });
+            std::thread::sleep(Duration::from_millis(400));
+            assert_eq!(m.calls.load(Ordering::SeqCst), 3, "se detiene al terminar el tramo en curso, no antes ni después");
+            assert!(events.lock().unwrap().iter().any(|e| e.paused), "la interfaz se entera de que está en pausa");
+            assert!(!t.path().join("Lote_001_p1200.pdf").exists(), "en pausa no se sella nada");
+            pause.store(false, Ordering::SeqCst);
+            let results = h.join().unwrap();
+            assert_eq!((results[0].status, results[0].pages), (LotStatus::Sealed, 1200));
+        });
+        let ev = events.lock().unwrap();
+        assert!(!ev.last().unwrap().paused, "al reanudar deja de estar en pausa");
+        assert_eq!(m.calls.load(Ordering::SeqCst), 6 + 1);
+        assert!(leftovers(t.path()).is_empty());
+    }
+
+    fn quick_steps(step_pages: u32) -> RunOpts {
+        opts_with(step_pages, Arc::new(space::FixedSpace(None)))
+    }
+
+    #[test]
+    fn cancelling_while_paused_between_steps_leaves_no_part_files() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[200; 6])], Layout::Flat, Conflict::Rename);
+        let (pause, cancel) = (AtomicBool::new(false), AtomicBool::new(false));
+        let m = PausesAt { at: 2, pause: &pause, calls: Default::default() };
+        std::thread::scope(|s| {
+            let h = s.spawn(|| {
+                let mut results = Vec::new();
+                let complete = run_merge_opts(&r, &m, &cancel, &pause, &mut |_| {}, chrono::Local::now(), &mut results, &quick_steps(150));
+                (results, complete)
+            });
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(!leftovers(t.path()).is_empty(), "mientras espera, los intermedios existen");
+            cancel.store(true, Ordering::SeqCst);
+            let (results, complete) = h.join().unwrap();
+            assert!(results.is_empty() && !complete);
+        });
+        assert!(leftovers(t.path()).is_empty(), "{:?}", leftovers(t.path()));
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "ni siquiera queda la carpeta");
+    }
+
+    #[test]
+    fn a_failing_step_fails_the_lot_with_its_number_and_removes_every_intermediate() {
+        struct FailsAt(u32, std::sync::atomic::AtomicU32);
+        impl PdfMerger for FailsAt {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                let n = self.1.fetch_add(1, Ordering::SeqCst) + 1;
+                FakeMerger.merge(i, o)?;
+                if n == self.0 {
+                    return Err(EngineError::Corrupt("roto".into()));
+                }
+                Ok(i.iter().map(MergeInput::selected_pages).sum())
+            }
+        }
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[200; 4]), job(2, &[3])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run_opts(&r, &FailsAt(3, Default::default()), &quick_steps(150));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        let e = res[0].error.as_deref().unwrap();
+        assert!(e.contains("tramo 3 de 4") && e.contains("roto"), "{e}");
+        assert_eq!(res[1].status, LotStatus::Sealed, "el siguiente lote sigue");
+        assert!(leftovers(t.path()).is_empty(), "{:?}", leftovers(t.path()));
+    }
+
+    #[test]
+    fn a_lot_that_does_not_fit_stops_the_run_cleanly_and_keeps_what_was_sealed() {
+        /// Un disco imaginario: cada consulta ve menos espacio que la anterior (lo que ya escribimos ocupa).
+        struct Shrinking(std::sync::atomic::AtomicU64, u64);
+        impl Space for Shrinking {
+            fn free_bytes(&self, _: &Path) -> Option<u64> {
+                Some(self.0.fetch_sub(self.1, Ordering::SeqCst).saturating_sub(self.1))
+            }
+        }
+        let t = tempdir().unwrap();
+        let mb = 1024 * 1024;
+        // Cada lote pide 16 MB de margen; hay para dos consultas y la tercera ya no cabe.
+        let r = req(t.path(), vec![job(1, &[3]), job(2, &[4]), job(3, &[5]), job(4, &[6])], Layout::Flat, Conflict::Rename);
+        let o = opts_with(u32::MAX, Arc::new(Shrinking(std::sync::atomic::AtomicU64::new(40 * mb), 10 * mb)));
+        let (res, _) = run_opts(&r, &FakeMerger, &o);
+        let st: Vec<LotStatus> = res.iter().map(|l| l.status).collect();
+        assert_eq!(st, vec![LotStatus::Sealed, LotStatus::Sealed, LotStatus::Failed, LotStatus::Failed], "{res:?}");
+        assert_eq!(res[2].error_msg.as_ref().map(|e| e.code.as_str()), Some("engine.space.notEnough"));
+        assert_eq!(res[3].error_msg, res[2].error_msg, "los siguientes quedan con el mismo motivo");
+        assert!(leftovers(t.path()).is_empty());
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 2, "solo los dos lotes sellados");
+    }
+
+    #[test]
+    fn unknown_free_space_does_not_block_anything() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run_opts(&r, &FakeMerger, &opts_with(u32::MAX, Arc::new(space::FixedSpace(None))));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+    }
+
+    #[test]
+    fn a_destination_too_long_for_any_name_fails_every_lot_in_the_group_phase_without_writing() {
+        let t = tempdir().unwrap();
+        let dest = t.path().join("d".repeat(240 - t.path().to_string_lossy().len()));
+        let r = req(&dest, vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        let (res, events) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(res.iter().all(|l| l.status == LotStatus::Failed && l.error_msg.as_ref().is_some_and(|e| e.code == "engine.path.destTooLong")), "{res:?}");
+        assert!(!dest.exists(), "no se creó nada");
+        assert!(events.iter().all(|e| e.phase != "merge"), "ningún lote llegó a unirse");
+    }
+
+    #[test]
+    fn a_name_too_long_for_the_path_is_shortened_with_a_hash_and_recorded() {
+        let t = tempdir().unwrap();
+        let dest = t.path().join("e".repeat(120));
+        let mut r = req(&dest, vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        r.template = format!("{}_{{n}}", "L".repeat(110));
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(res.iter().all(|l| l.status == LotStatus::Sealed), "{res:?}");
+        let (a, b) = (res[0].file.clone().unwrap(), res[1].file.clone().unwrap());
+        assert_ne!(a, b, "dos lotes que comparten el inicio no colisionan");
+        assert!(a.contains('~'), "{a}");
+        let w = res[0].warning_msgs.iter().find(|w| w.code == "engine.naming.shortened").expect("lo registra");
+        assert!(w.params["full"].starts_with("LLLL") && w.params["short"].contains('~'));
+        let out = PathBuf::from(res[0].output.clone().unwrap());
+        assert!(out.to_string_lossy().encode_utf16().count() <= 240, "{}", out.display());
+        // El reporte del lote lo anota en su nota.
+        assert!(res[0].warning.as_deref().is_some_and(|n| n.contains('~')));
+    }
+
+    #[test]
+    fn a_template_that_fails_in_one_lot_is_known_before_any_part_is_written() {
+        let t = tempdir().unwrap();
+        let mut second = job(2, &[4]);
+        second.first = String::new();
+        let mut r = req(t.path(), vec![job(1, &[3]), second], Layout::Flat, Conflict::Rename);
+        r.template = "{primero}".into();
+        let (res, events) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!((res[0].n, res[0].status), (1, LotStatus::Sealed));
+        assert_eq!((res[1].n, res[1].status), (2, LotStatus::Failed));
+        assert_eq!(res[1].error_msg.as_ref().map(|e| e.code.as_str()), Some("engine.template.emptyName"));
+        // El fallo del lote 2 se informó (evento «seal») ANTES de que el lote 1 empezara a unirse.
+        let failed_at = events.iter().position(|e| e.phase == "seal" && e.outcomes.iter().any(|o| o.n == 2 && o.status == LotStatus::Failed)).unwrap();
+        let first_merge = events.iter().position(|e| e.phase == "merge").unwrap();
+        assert!(failed_at < first_merge, "{failed_at} < {first_merge}");
+    }
+
+    #[test]
+    fn grouping_announces_each_lot_with_its_final_name_including_collisions_and_existing_files() {
+        let t = tempdir().unwrap();
+        fs::write(t.path().join("Lote.pdf"), b"viejo").unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3]), job(2, &[4])], Layout::Flat, Conflict::Rename);
+        r.template = "Lote".into();
+        let (res, events) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        let names: Vec<String> = events.iter().filter(|e| e.phase == "group" && e.lot > 0).filter_map(|e| e.lot_name.clone()).collect();
+        assert_eq!(names, vec!["Lote (2)", "Lote (3)"], "el nombre ya lleva el sufijo que recibirá");
+        assert_eq!(res.iter().filter_map(|l| l.file.clone()).collect::<Vec<_>>(), vec!["Lote (2).pdf", "Lote (3).pdf"]);
+    }
+
+    #[test]
+    fn documents_that_changed_since_the_analysis_are_left_out_at_the_start_and_the_totals_are_real() {
+        let t = tempdir().unwrap();
+        let (mut j, p) = analyzed_job(t.path(), b"%PDF-1.4");
+        let gone = MergeInput { path: t.path().join("ya-no-esta.pdf"), password: None, pages: 5, size: Some(9), modified: Some(1), ranges: Vec::new(), piece: None };
+        j.inputs.push(gone);
+        let r = req(&t.path().join("out"), vec![j], Layout::Flat, Conflict::Rename);
+        let (res, events) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        assert_eq!(res[0].docs.len(), 1, "solo el documento que sigue ahí");
+        assert!(res[0].warning_msgs.iter().any(|w| w.code == "engine.excluded.gone"), "{:?}", res[0].warning_msgs);
+        let group = events.iter().find(|e| e.phase == "group").unwrap();
+        assert_eq!(group.excluded, 1);
+        let last = events.last().unwrap();
+        assert_eq!((last.pages_done, last.excluded), (3, 1));
+        assert!((last.pct - 1.0).abs() < 1e-9, "el 100 % es el real, sin las 5 páginas excluidas: {}", last.pct);
+        let _ = p;
+    }
+
+    #[test]
+    fn the_four_phases_are_announced_in_order_with_per_document_verification_events() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3, 4]), job(2, &[5])], Layout::Flat, Conflict::Rename);
+        let (_, events) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        let mut order: Vec<&str> = events.iter().map(|e| e.phase.as_str()).collect();
+        order.dedup();
+        assert_eq!(&order[..4], ["analyze", "group", "merge", "seal"]);
+        assert_eq!(order.last(), Some(&"seal"));
+        let verify = events.iter().filter(|e| e.phase == "analyze").filter_map(|e| e.doc.as_ref()).next_back().unwrap();
+        assert_eq!((verify.index, verify.total), (3, 3));
+    }
+
+    #[test]
+    fn a_progress_from_an_older_engine_still_deserializes() {
+        let p: Progress = serde_json::from_str(r#"{"phase":"merge","lot":1,"lotsTotal":2,"pdfsDone":0,"pagesDone":0,"lotsSealed":0,"pct":0.0}"#).unwrap();
+        assert_eq!((p.doc.clone(), p.paused, p.excluded, p.lot_name.clone()), (None, false, 0, None));
+        // Sin documento no viaja el campo.
+        assert!(!serde_json::to_string(&p).unwrap().contains("\"doc\""));
+    }
+
+    #[cfg(windows)]
+    fn mklink_junction(link: &Path, target: &Path) -> bool {
+        std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(link).arg(target).output().is_ok_and(|o| o.status.success())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_destination_that_is_a_junction_writes_in_the_real_folder() {
+        let t = tempdir().unwrap();
+        let real = t.path().join("real");
+        fs::create_dir(&real).unwrap();
+        let link = t.path().join("atajo");
+        if !mklink_junction(&link, &real) {
+            eprintln!("SALTADA: no se pudo crear la junction");
+            return;
+        }
+        let r = req(&link, vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed, "{res:?}");
+        assert!(real.join("Lote_001_p3.pdf").exists(), "escribe en la carpeta real");
+        assert!(!res[0].output.as_deref().unwrap().contains("atajo"), "{:?}", res[0].output);
+    }
+
+    #[test]
+    fn orphan_step_files_older_than_an_hour_are_removed_when_a_run_starts() {
+        let t = tempdir().unwrap();
+        let orphan = t.path().join("Lote_009.pdf.part.t2");
+        fs::write(&orphan, b"descifrado").unwrap();
+        fs::File::options().write(true).open(&orphan).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(7200)).unwrap();
+        let fresh = t.path().join("Lote_008.pdf.part.t1");
+        fs::write(&fresh, b"de otra instancia").unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(!orphan.exists(), "huérfano viejo");
+        assert!(fresh.exists(), "uno reciente puede ser de otra instancia que une ahora");
     }
 }

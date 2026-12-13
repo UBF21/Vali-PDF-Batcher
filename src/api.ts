@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AnalyzeProgress, ConflictFile, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
+import type { AnalyzeProgress, ConflictFile, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
 
 export const api = {
   /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
@@ -14,6 +14,10 @@ export const api = {
   startMerge: (request: MergeRequest) => invoke<void>("start_merge", { request }),
   /** Archivos del destino que se sobrescribirían (vacío con otra política); valida la petición como `startMerge`. */
   listConflicts: (request: MergeRequest) => invoke<ConflictFile[]>("list_conflicts", { request }),
+  /** Espacio libre (bytes) en el volumen de una carpeta; null si no se puede medir. */
+  freeSpace: (path: string) => invoke<number | null>("free_space", { path }),
+  /** ¿Cabe esta unión en el disco? Se consulta antes de empezar; el motor lo vuelve a comprobar lote a lote. */
+  estimateSpace: (request: MergeRequest) => invoke<SpaceCheck>("estimate_space", { request }),
   checkTemplate: (template: string, overwrite: boolean) => invoke<void>("check_template", { template, overwrite }),
   cancelMerge: () => invoke<void>("cancel_merge"),
   pauseMerge: (paused: boolean) => invoke<void>("pause_merge", { paused }),

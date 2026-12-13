@@ -208,7 +208,11 @@
     "wall": {
       "attention_one": "{{count}} needs attention",
       "attention_other": "{{count}} need attention"
-    }
+    },
+    "pausing": "Pausing…",
+    "pausingHint": "It finishes the current step and then stops.",
+    "excluded_one": "{{count}} document changed since the analysis and was left out.",
+    "excluded_other": "{{count}} documents changed since the analysis and were left out."
   },
   "result": {
     "recut": {
@@ -321,7 +325,9 @@
       "noIndex": "Merged without the index sheet: {{detail}}",
       "noBookmarks": "Merged without bookmarks: {{detail}}",
       "noMetadata": "Merged without the batch metadata: {{detail}}",
-      "sourceOutline": "The bookmarks that “{{name}}” already had were not kept: {{detail}}"
+      "sourceOutline": "The bookmarks that “{{name}}” already had were not kept: {{detail}}",
+      "lockedRetried": "A file was in use by another program; the merge was retried {{count}} time and succeeded.",
+      "stepFailed": "Step {{n}} of {{total}} of the merge failed: {{detail}}"
     },
     "changed": {
       "gone": "“{{name}}” is gone or cannot be read.",
@@ -357,7 +363,8 @@
         "corrupt": "Damaged",
         "unreadable": "Could not be opened",
         "zeroPages": "No pages",
-        "cloudOnly": "Online only"
+        "cloudOnly": "Online only",
+        "inUse": "In use"
       },
       "cause": {
         "pending": "Pending",
@@ -366,7 +373,8 @@
         "corrupt": "Damaged",
         "unreadable": "Could not be opened",
         "zeroPages": "0 pages",
-        "cloudOnly": "Online only"
+        "cloudOnly": "Online only",
+        "inUse": "In use by another program"
       },
       "detail": {
         "pending": "The document did not fit in any batch.",
@@ -375,7 +383,8 @@
         "corrupt": "The PDF is damaged or incomplete: it was not merged.",
         "unreadable": "The file could not be read (in use, no permission or inaccessible): it was not merged.",
         "zeroPages": "The PDF has no pages: it was not merged.",
-        "cloudOnly": "The file is online-only (OneDrive) and was not downloaded: it was not merged. Download it with “Always keep on this device” and add it again."
+        "cloudOnly": "The file is online-only (OneDrive) and was not downloaded: it was not merged. Download it with “Always keep on this device” and add it again.",
+        "inUse": "Another program had the file open and did not release it after several retries: it was not merged. Close it and retry reading."
       },
       "summary": {
         "yes": "yes",
@@ -448,7 +457,9 @@
       "missingPdfium": "pdfium.dll is missing: see docs/spike-motor-pdf.md ({{detail}})",
       "noExeDir": "the executable has no folder",
       "pdfiumThread": "The PDF reading engine (PDFium) could not start: {{detail}}",
-      "pdfiumEnded": "The PDF reading engine (PDFium) stopped before it started"
+      "pdfiumEnded": "The PDF reading engine (PDFium) stopped before it started",
+      "destChanged": "The destination folder changed while merging (a link now points elsewhere): the file was not written.",
+      "exportLink": "The destination file is a link: choose another name."
     },
     "plan": {
       "needLimit": "Turn on at least one limit (pages or weight).",
@@ -474,7 +485,8 @@
       "verifyFailed": "could not verify the copy of “{{name}}”: {{detail}}",
       "changedWhileCopying": "“{{name}}” changed while it was being copied: it was not touched.",
       "removeFailed": "“{{name}}” was copied but could not be removed from its source: {{detail}}",
-      "notVerified": "the batch PDF could not be verified: the originals were not touched."
+      "notVerified": "the batch PDF could not be verified: the originals were not touched.",
+      "isLink": "“{{name}}” is a link: its content was copied and the link was left where it was."
     },
     "sample": {
       "create": "Could not create {{name}}: {{detail}}",
@@ -543,7 +555,17 @@
       "readerNoRender": "$t(engine.err.leadIo) this reader does not draw pages",
       "readerNoDetails": "$t(engine.err.leadIo) this reader gives no details",
       "fileGone": "$t(engine.err.leadIo) the file no longer exists",
-      "notAFile": "$t(engine.err.leadIo) it is not a file"
+      "notAFile": "$t(engine.err.leadIo) it is not a file",
+      "locked": "$t(engine.err.leadIo) the file is in use by another program."
+    },
+    "naming": {
+      "shortened": "The lot name was shortened to “{{short}}” so the path fits in Windows (full: “{{full}}”)."
+    },
+    "path": {
+      "destTooLong": "The destination folder is too long to save files in Windows. Choose a shorter folder."
+    },
+    "space": {
+      "notEnough": "Not enough disk space: {{needed}} needed and {{free}} free. Free up space or choose another destination."
     }
   },
   "lots": {
@@ -727,7 +749,10 @@
       "savingOriginals": "Saving · moving the originals",
       "savingReports": "Saving · writing the reports",
       "saving": "Saving the result",
-      "lotOf": "Batch {{lot}} of {{total}}"
+      "lotOf": "Batch {{lot}} of {{total}}",
+      "verifyingDoc": "Verifying {{name}} · {{index}} of {{total}}",
+      "groupingLot": "Fixing the lot: {{name}}",
+      "mergingDoc": "Lot {{lot}} of {{total}} · {{name}} ({{index}} of {{docs}})"
     }
   },
   "errors": {
@@ -840,7 +865,11 @@
     "closeDesc": "A merge is in progress. Closing now cancels it: batches already sealed are kept, the batch in progress is discarded and your originals are not touched.",
     "closeKeep": "Keep merging",
     "closeConfirm": "Cancel and close",
-    "saveFailed": "Couldn’t save {{what}}: {{error}}"
+    "saveFailed": "Couldn’t save {{what}}: {{error}}",
+    "linksSkipped_one": "{{count}} symbolic link inside the folders was skipped.",
+    "linksSkipped_other": "{{count}} symbolic links inside the folders were skipped.",
+    "linksRejected_one": "{{count}} link that leads to the network or a device was rejected.",
+    "linksRejected_other": "{{count}} links that lead to the network or a device were rejected."
   },
   "viewer": {
     "badge": {
@@ -1202,7 +1231,9 @@
       "low_other": "batches almost empty",
       "exceeds_one": "exceeds",
       "exceeds_other": "exceed"
-    }
+    },
+    "inUse_one": "{{count}} document is open in another program and will not be merged. Close it and read it again.",
+    "inUse_other": "{{count}} documents are open in another program and will not be merged. Close them and read them again."
   },
   "list": {
     "view": "View",
@@ -1216,7 +1247,8 @@
       "unreadable": "Couldn't be opened",
       "zeroPages": "0 pages",
       "cloudOnly": "Online only",
-      "pending": "Pending"
+      "pending": "Pending",
+      "inUse": "In use"
     },
     "wontMerge": "{{status}} · won't be merged",
     "cloudHint": "It is online-only (OneDrive): download it with “Always keep on this device” and add it again",
@@ -1231,7 +1263,9 @@
     "details": "Details of {{name}}",
     "zoom": "Enlarge thumbnail of {{name}}",
     "zoomTitle": "Enlarge thumbnail",
-    "select": "Select {{name}}"
+    "select": "Select {{name}}",
+    "inUseHint": "Another program has this file open. Close it and try again.",
+    "retryInUse": "Retry reading"
   },
   "thumbui": {
     "locked": "Protected: no thumbnail until unlocked",
@@ -1298,5 +1332,13 @@
     "close": "Close",
     "sidebarTitle": "Sidebar",
     "sidebarDesc": "Shows the sidebar on small screens."
+  },
+  "space": {
+    "title": "Not enough disk space",
+    "body": "This merge needs about {{needed}} on {{volume}} and {{free}} are free.",
+    "bodyNoVolume": "This merge needs about {{needed}} and {{free}} are free.",
+    "advice": "Free up space or choose another destination folder.",
+    "critical": "Almost all the space is missing: it cannot continue.",
+    "continue": "Merge anyway"
   }
 }

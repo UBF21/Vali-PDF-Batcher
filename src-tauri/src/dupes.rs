@@ -1,6 +1,7 @@
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::fs::{self, File};
+use crate::retry::WaitBudget;
+use std::fs;
 use std::io::Read;
 use std::path::Path;
 
@@ -12,14 +13,14 @@ fn cache() -> &'static std::sync::Mutex<HashMap<HashKey, [u8; 32]>> {
     CACHE.get_or_init(Default::default)
 }
 
-fn cached_sha256(path: &Path) -> std::io::Result<[u8; 32]> {
+fn cached_sha256(path: &Path, budget: Option<&WaitBudget>) -> std::io::Result<[u8; 32]> {
     let meta = fs::metadata(path)?;
     let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as i64);
     let key = (path.to_path_buf(), meta.len(), mtime);
     if let Some(h) = cache().lock().ok().and_then(|c| c.get(&key).copied()) {
         return Ok(h);
     }
-    let h = sha256_of(path)?;
+    let h = sha256_of(path, budget)?;
     if let Ok(mut c) = cache().lock() {
         c.insert(key, h);
     }
@@ -28,11 +29,12 @@ fn cached_sha256(path: &Path) -> std::io::Result<[u8; 32]> {
 
 /// SHA-256 del contenido en hexadecimal (minúsculas), con caché.
 pub fn sha256_hex(path: &Path) -> std::io::Result<String> {
-    Ok(cached_sha256(path)?.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(cached_sha256(path, None)?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn sha256_of(path: &Path) -> std::io::Result<[u8; 32]> {
-    let mut file = File::open(path)?;
+fn sha256_of(path: &Path, budget: Option<&WaitBudget>) -> std::io::Result<[u8; 32]> {
+    // Un archivo abierto por otro programa se reintenta 3 veces (P5) antes de rendirse.
+    let mut file = crate::retry::open_read(path, None, budget)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {
@@ -60,10 +62,12 @@ pub fn find_duplicates(paths: &[String]) -> Vec<Vec<String>> {
         }
     }
     let mut groups: Vec<Vec<String>> = Vec::new();
+    // Un presupuesto de espera para toda la verificación: muchos archivos en uso no suman minutos.
+    let budget = WaitBudget::standard();
     for same_size in by_size.into_values().filter(|v| v.len() > 1) {
         let mut by_hash: HashMap<[u8; 32], Vec<String>> = HashMap::new();
         for p in same_size {
-            if let Ok(h) = cached_sha256(Path::new(p)) {
+            if let Ok(h) = cached_sha256(Path::new(p), Some(&budget)) {
                 by_hash.entry(h).or_default().push(p.clone());
             }
         }

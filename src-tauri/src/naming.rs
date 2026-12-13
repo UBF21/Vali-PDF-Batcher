@@ -1,4 +1,6 @@
 use crate::i18n::Msg;
+use crate::merge::Layout;
+use std::path::Path;
 pub struct NameVars {
     pub n: u32,
     /// Letra de las partes de un lote re-cortado por peso (`""`, `"b"`, `"c"`…): `{n}` rinde `003b`.
@@ -140,9 +142,136 @@ pub fn validate_template(template: &str, overwrite_conflict: bool) -> Result<(),
     Ok(())
 }
 
+/// Presupuesto de la ruta completa del `.part` de un lote (margen de 20 sobre MAX_PATH = 260 para `.t12`, copias «(2)»…).
+pub const MAX_TOTAL: usize = 240;
+/// Largo mínimo de un nombre acortado: por debajo, la carpeta de destino es demasiado larga para guardar nada.
+pub const MIN_BASE: usize = 24;
+/// `.pdf.part`: lo que se añade al nombre base para el archivo de trabajo.
+const WORK_SUFFIX: usize = ".pdf.part".len();
+
+/// Largo que cuenta Windows (unidades UTF-16), no caracteres ni bytes.
+fn u16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+/// Hash SHA-256 de 8 hex del nombre completo: estable entre ejecuciones y mucho más fuerte que FNV-32.
+fn sha8(s: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(s.as_bytes()).iter().take(4).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Cuánto ocupa la ruta de trabajo de un lote de nombre `base` en `dest` (con subcarpeta propia el nombre cuenta dos veces).
+fn work_len(dest: &Path, layout: Layout, base_len: usize, extra: usize) -> usize {
+    let folder = u16_len(&dest.to_string_lossy());
+    let sub = if layout == Layout::Subfolder { base_len + 1 } else { 0 };
+    folder + 1 + sub + base_len + WORK_SUFFIX + extra
+}
+
+/// Acorta `base` (ya saneado) para que la ruta del `.part` quepa en `MAX_TOTAL` unidades UTF-16 (P8): conserva el inicio y añade
+/// `~` + 8 hex de SHA-256 del nombre completo. Devuelve el nombre y si se acortó. Sin sitio ni con `MIN_BASE` caracteres, la carpeta de
+/// destino es demasiado larga y el lote no se une (`engine.path.destTooLong`). `extra` reserva sufijos adicionales. Pura.
+pub fn fit_to_path(dest: &Path, layout: Layout, base: &str, extra: usize) -> Result<(String, bool), Msg> {
+    let len = u16_len(base);
+    if work_len(dest, layout, len, extra) <= MAX_TOTAL {
+        return Ok((base.to_owned(), false));
+    }
+    let per_char = if layout == Layout::Subfolder { 2 } else { 1 };
+    let fixed = work_len(dest, layout, 0, extra);
+    let room = MAX_TOTAL.saturating_sub(fixed) / per_char;
+    if room < MIN_BASE {
+        return Err(Msg::new("engine.path.destTooLong"));
+    }
+    // `head` + «~» + 8 hex = `room` unidades como mucho.
+    let mut head = String::new();
+    let mut used = 0usize;
+    for c in base.chars() {
+        let w = c.len_utf16();
+        if used + w > room - 9 {
+            break;
+        }
+        head.push(c);
+        used += w;
+    }
+    let head = head.trim_end_matches(['.', ' ']);
+    Ok((format!("{head}~{}", sha8(base)), true))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    fn dest(n: usize) -> PathBuf {
+        // «C:» + relleno hasta n unidades.
+        PathBuf::from(format!("C:\\{}", "d".repeat(n - 3)))
+    }
+
+    #[test]
+    fn a_name_that_fits_is_left_alone() {
+        let (name, short) = fit_to_path(&dest(50), Layout::Flat, "Lote_001_p15", 0).unwrap();
+        assert_eq!((name.as_str(), short), ("Lote_001_p15", false));
+    }
+
+    #[test]
+    fn a_long_name_in_a_long_folder_is_shortened_with_a_stable_hash() {
+        let base = "A".repeat(120);
+        let (name, short) = fit_to_path(&dest(150), Layout::Flat, &base, 0).unwrap();
+        assert!(short);
+        // La ruta del .part cabe en el presupuesto y el nombre acaba en «~» + 8 hex.
+        assert!(work_len(&dest(150), Layout::Flat, name.encode_utf16().count(), 0) <= MAX_TOTAL, "{name}");
+        let (head, hash) = name.rsplit_once('~').unwrap();
+        assert_eq!(hash.len(), 8);
+        assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(base.starts_with(head));
+        // Estable entre ejecuciones y entre llamadas.
+        assert_eq!(fit_to_path(&dest(150), Layout::Flat, &base, 0).unwrap().0, name);
+        // Y el hash es el SHA-256 conocido del nombre completo (no FNV).
+        assert_eq!(sha8("abc"), "ba7816bf");
+    }
+
+    #[test]
+    fn two_names_sharing_their_first_100_characters_do_not_collide() {
+        let (a, b) = (format!("{}1", "x".repeat(119)), format!("{}2", "x".repeat(119)));
+        let (fa, fb) = (fit_to_path(&dest(150), Layout::Flat, &a, 0).unwrap().0, fit_to_path(&dest(150), Layout::Flat, &b, 0).unwrap().0);
+        assert_ne!(fa, fb);
+    }
+
+    #[test]
+    fn a_subfolder_per_lot_counts_the_name_twice() {
+        let base = "B".repeat(100);
+        let flat = fit_to_path(&dest(60), Layout::Flat, &base, 0).unwrap();
+        let sub = fit_to_path(&dest(60), Layout::Subfolder, &base, 0).unwrap();
+        assert!(!flat.1 && sub.1, "con subcarpeta el mismo nombre ya no cabe: {sub:?}");
+        assert!(work_len(&dest(60), Layout::Subfolder, sub.0.encode_utf16().count(), 0) <= MAX_TOTAL);
+    }
+
+    #[test]
+    fn a_destination_too_long_for_even_the_minimum_name_fails_with_a_code() {
+        let e = fit_to_path(&dest(232), Layout::Flat, &"C".repeat(60), 0).unwrap_err();
+        assert_eq!(e.code, "engine.path.destTooLong");
+        // Justo en el límite aún cabe un nombre mínimo.
+        assert!(fit_to_path(&dest(240 - 1 - WORK_SUFFIX - MIN_BASE), Layout::Flat, &"C".repeat(60), 0).is_ok());
+        assert!(fit_to_path(&dest(240 - 1 - WORK_SUFFIX - MIN_BASE + 1), Layout::Flat, &"C".repeat(60), 0).is_err());
+    }
+
+    #[test]
+    fn the_length_is_measured_in_utf16_units_not_characters() {
+        // «😀» son 2 unidades UTF-16 (4 bytes en UTF-8, 1 carácter): el recuento de Windows es el de unidades.
+        let base = "😀".repeat(60);
+        let (name, short) = fit_to_path(&dest(150), Layout::Flat, &base, 0).unwrap();
+        assert!(short);
+        assert!(work_len(&dest(150), Layout::Flat, name.encode_utf16().count(), 0) <= MAX_TOTAL, "{name}");
+        // El corte no parte un carácter de dos unidades.
+        assert!(name.is_char_boundary(name.len()));
+    }
+
+    #[test]
+    fn extra_reserves_room_for_more_suffixes() {
+        let base = "D".repeat(60);
+        let tight = dest(240 - 1 - WORK_SUFFIX - 60);
+        assert!(!fit_to_path(&tight, Layout::Flat, &base, 0).unwrap().1);
+        assert!(fit_to_path(&tight, Layout::Flat, &base, 10).unwrap().1);
+    }
 
     #[test]
     fn template_errors_carry_a_code_the_interface_translates() {

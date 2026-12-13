@@ -5,7 +5,7 @@ import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
 import { moveInOrder, moveToLot as moveToLotOrder } from "./manualOrder";
-import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
+import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings, SpaceCheck } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
 export function useTemplateCheck(template: string, overwrite: boolean): string | null {
@@ -469,6 +469,8 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
 
   // Archivos del destino que «Sobrescribir» reemplazaría: mientras no sea `null` se espera la decisión de la persona.
   const [overwriteAsk, setOverwriteAsk] = useState<ConflictFile[] | null>(null);
+  // La unión no cabe en el disco: mientras no sea `null` se espera la decisión (solo se ofrece seguir si no es crítico).
+  const [spaceAsk, setSpaceAsk] = useState<SpaceCheck | null>(null);
   // Hay una consulta de conflictos en vuelo: un segundo clic no lanza otra.
   const checkingRef = useRef(false);
 
@@ -498,29 +500,59 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
    * Inicia la unión. Con la política «sobrescribir» primero pregunta al motor qué archivos del destino se reemplazarían y,
    * si hay alguno, espera la confirmación explícita (`overwriteAsk`); si la consulta falla no se sobrescribe nada.
    */
+  /**
+   * Último paso antes de unir: pregunta al motor si la unión cabe en el disco. Si no cabe, espera la decisión (`spaceAsk`); si no se
+   * puede medir o la consulta falla, no bloquea (el motor vuelve a comprobarlo lote a lote y se detiene limpiamente si de verdad falta).
+   */
+  const checkSpaceThenLaunch = useCallback(async () => {
+    if (!ordered) return;
+    const check = await Promise.resolve()
+      .then(() => api.estimateSpace(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords)))
+      .catch(() => null);
+    if (check && !check.ok) setSpaceAsk(check);
+    else launch();
+  }, [ordered, settings, passwords, launch]);
+
   const start = useCallback(() => {
     if (runningRef.current || checkingRef.current || !ordered || !settings.destination) return;
     if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
-    if (settings.conflict !== "overwrite") {
-      launch();
-      return;
-    }
     checkingRef.current = true;
     setStartError(null);
-    api
-      .listConflicts(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords))
-      .then((files) => (files.length > 0 ? setOverwriteAsk(files) : launch()))
+    const conflicts = settings.conflict === "overwrite" ? api.listConflicts(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords)) : Promise.resolve([]);
+    conflicts
+      .then((files) => (files.length > 0 ? setOverwriteAsk(files) : checkSpaceThenLaunch()))
       .catch((e) => setStartError(describeError(e)))
       .finally(() => {
         checkingRef.current = false;
       });
-  }, [settings, ordered, ready, phase, previewing, passwords, launch]);
+  }, [settings, ordered, ready, phase, previewing, passwords, checkSpaceThenLaunch]);
 
   const confirmOverwrite = useCallback(() => {
     setOverwriteAsk(null);
-    launch();
-  }, [launch]);
+    void checkSpaceThenLaunch();
+  }, [checkSpaceThenLaunch]);
   const cancelOverwrite = useCallback(() => setOverwriteAsk(null), []);
+  const confirmSpace = useCallback(() => {
+    // «Unir de todos modos»: nunca con un faltante crítico.
+    if (spaceAsk?.critical) return;
+    setSpaceAsk(null);
+    launch();
+  }, [spaceAsk, launch]);
+  const cancelSpace = useCallback(() => setSpaceAsk(null), []);
+
+  /** Vuelve a leer los documentos que otro programa tenía abiertos (sin tocar el resto de la lista). */
+  const retryInUse = useCallback(async () => {
+    if (phase !== "idle") return;
+    const targets = (analysis?.docs ?? []).filter((d) => d.status === "inUse").map((d) => d.path);
+    if (targets.length === 0) return;
+    try {
+      const fresh = await api.analyzePdfs(targets, Object.fromEntries(targets.filter((p) => passwords[p]).map((p) => [p, passwords[p]])));
+      for (const d of fresh) if (docCache.current.has(d.path)) docCache.current.set(d.path, d);
+      republish();
+    } catch (e) {
+      setError(describeError(e));
+    }
+  }, [phase, analysis, passwords, republish]);
 
   /** Devuelve false si el backend no aceptó la cancelación, para que la interfaz pueda volver a ofrecerla. */
   const cancel = useCallback(async () => {
@@ -611,6 +643,11 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     overwriteAsk,
     confirmOverwrite,
     cancelOverwrite,
+    /** La unión no cabe en el disco y espera la decisión; `null` si no hay nada pendiente. */
+    spaceAsk,
+    confirmSpace,
+    cancelSpace,
+    retryInUse,
     cancel,
     pause,
     reset,

@@ -129,4 +129,23 @@ describe("RunPanel · pantalla rediseñada", () => {
     rerender(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} originalsMode="move" />);
     expect(screen.getByText(/no se tocan hasta el final/)).toBeTruthy();
   });
+
+  it("pedir la pausa muestra «Pausando…» hasta que el motor la confirma; entonces «En pausa»", async () => {
+    const onPause = vi.fn(async () => true);
+    const running = { ...progress, paused: false };
+    const { rerender } = render(<RunPanel progress={running} plan={plan} onCancel={() => undefined} onPause={onPause} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    expect(await screen.findByRole("button", { name: "Reanudar" })).toBeTruthy();
+    expect(screen.getAllByText(/Pausando…/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/En pausa/)).toBeNull();
+    rerender(<RunPanel progress={{ ...running, paused: true }} plan={plan} onCancel={() => undefined} onPause={onPause} />);
+    expect(screen.getByText(/En pausa/)).toBeTruthy();
+    expect(screen.queryByText(/Pausando…/)).toBeNull();
+  });
+  it("un motor que no informa la pausa (eventos antiguos) se da por detenido al aceptar la orden", async () => {
+    render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} onPause={async () => true} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    expect(await screen.findByText(/En pausa/)).toBeTruthy();
+    expect(screen.queryByText(/Pausando…/)).toBeNull();
+  });
 });

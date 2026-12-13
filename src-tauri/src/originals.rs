@@ -42,7 +42,8 @@ fn mtime_secs(meta: &fs::Metadata) -> i64 {
 
 /// ¿Tienen los dos archivos exactamente el mismo contenido? Lectura en bloques, sin cargarlos enteros.
 pub fn files_equal(a: &Path, b: &Path) -> io::Result<bool> {
-    let (mut fa, mut fb) = (fs::File::open(a)?, fs::File::open(b)?);
+    // Un archivo abierto por otro programa se reintenta 3 veces (P5): dar por distinto un original bloqueado un instante sería un falso «no coincide».
+    let (mut fa, mut fb) = (crate::retry::open_read(a, None, None)?, crate::retry::open_read(b, None, None)?);
     if fa.metadata()?.len() != fb.metadata()?.len() {
         return Ok(false);
     }
@@ -105,7 +106,7 @@ fn process_one(input: &crate::engine::MergeInput, dir: &Path, remove: bool, l: L
         let _ = fs::remove_file(long(target));
         fail(msg)
     };
-    let copied = fs::File::open(&src).and_then(|mut f| io::copy(&mut f, &mut out)).and_then(|_| out.flush()).and_then(|()| out.sync_all());
+    let copied = crate::retry::open_read(&src, None, None).and_then(|mut f| io::copy(&mut f, &mut out)).and_then(|_| out.flush()).and_then(|()| out.sync_all());
     if let Err(e) = copied {
         drop(out);
         return discard(&target, Msg::new("engine.originals.copyFailed").with("name", &name).with("detail", e));
@@ -128,6 +129,11 @@ fn process_one(input: &crate::engine::MergeInput, dir: &Path, remove: bool, l: L
     }
     let target_text = target.to_string_lossy().into_owned();
     if remove {
+        // Un enlace nunca se mueve ni se borra (P9): se copió su contenido y el enlace se queda donde estaba.
+        if fs::symlink_metadata(&src).is_ok_and(|m| m.file_type().is_symlink()) {
+            let msg = Msg::new("engine.originals.isLink").with("name", &name);
+            return OriginalOutcome { target: Some(target_text), error: Some(msg.render(l)), error_msg: Some(msg) };
+        }
         if let Err(e) = fs::remove_file(&src) {
             // La copia verificada queda; el original sigue donde estaba: no se pierde nada.
             let msg = Msg::new("engine.originals.removeFailed").with("name", &name).with("detail", e);
@@ -145,6 +151,11 @@ fn sealed_output_is_intact(r: &LotResult) -> bool {
 /// Aplica la opción de originales a los lotes sellados y anota el resultado en cada documento.
 /// Devuelve la carpeta usada, o `None` si no había nada que hacer (dejar, o ningún lote sellado).
 pub fn apply_originals(req: &MergeRequest, results: &mut [LotResult]) -> Option<PathBuf> {
+    apply_originals_with(req, results, &mut || {})
+}
+
+/// Como `apply_originals`; `between` se llama antes de tratar cada documento (la corrida lo usa para respetar la pausa).
+pub fn apply_originals_with(req: &MergeRequest, results: &mut [LotResult], between: &mut dyn FnMut()) -> Option<PathBuf> {
     if req.originals == OriginalsMode::Keep || !results.iter().any(|r| r.status == LotStatus::Sealed) {
         return None;
     }
@@ -157,6 +168,7 @@ pub fn apply_originals(req: &MergeRequest, results: &mut [LotResult]) -> Option<
         // Por ruta, no por posición: un documento excluido del lote (cambió o desapareció) no figura en `r.docs`.
         for doc in r.docs.iter_mut() {
             let Some(input) = job.inputs.iter().find(|i| i.path.to_string_lossy() == doc.path.as_str()) else { continue };
+            between();
             doc.original = Some(if intact {
                 process_one(input, &dir, remove, l)
             } else {

@@ -724,4 +724,30 @@ describe("BatchView: plan exportable y archivos solo en la nube (lote F)", () =>
     expect(note.textContent).toContain("1 documento está solo en la nube (OneDrive) y no se unirá");
     expect(screen.getByText(/Solo en la nube · no se unirá/)).toBeTruthy();
   });
+
+  it("un documento en uso por otro programa se avisa, queda pendiente y «Reintentar lectura» lo vuelve a leer", async () => {
+    let reads = 0;
+    mocked.analyzePdfs.mockImplementation(async (paths) =>
+      paths.map((p) => ({ ...doc(p.split("/").pop()!), ...(p.endsWith("uso.pdf") && reads++ === 0 ? { status: "inUse" as const, pages: null } : {}) })),
+    );
+    mocked.planLots.mockImplementation(async (docs) => {
+      const ok = docs.map((d, i) => (d.status === "ok" ? i : -1)).filter((i) => i >= 0);
+      return {
+        docs,
+        plan: {
+          lots: [{ n: 1, docs: ok, pages: ok.length * 10, estBytes: 100, exceeds: false }],
+          pending: docs.map((d, i) => (d.status === "ok" ? -1 : i)).filter((i) => i >= 0),
+          stats: { lots: 1, pages: ok.length * 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+        },
+      };
+    });
+    render(<Harness />);
+    await drop("C:/in/a.pdf", "C:/in/uso.pdf");
+    const note = await screen.findByTestId("inuse-notice");
+    expect(note.textContent).toContain("1 documento lo tiene abierto otro programa y no se unirá");
+    expect(screen.getByText(/En uso · no se unirá/)).toBeTruthy();
+    await userEvent.click(within(note).getByRole("button", { name: "Reintentar lectura" }));
+    await waitFor(() => expect(screen.queryByTestId("inuse-notice")).toBeNull());
+    expect(screen.queryByText(/En uso · no se unirá/)).toBeNull();
+  });
 });

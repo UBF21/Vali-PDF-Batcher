@@ -148,13 +148,14 @@ fn a_lot_with_many_documents_gets_all_its_bookmarks() {
 }
 
 #[test]
-fn bookmarks_work_when_the_output_path_is_longer_than_260_characters() {
+/// Desde P8 la ruta de salida nunca pasa de 240 caracteres (un destino más largo falla en Agrupar con `destTooLong`): se prueba cerca del tope.
+fn bookmarks_work_when_the_output_path_is_over_200_characters() {
     let e = require_engines!();
     let t = tempfile::tempdir().unwrap();
     let a = write_pdf(t.path(), "a.pdf", 1);
     let b = write_pdf(t.path(), "b.pdf", 2);
     let mut dest = t.path().to_path_buf();
-    while dest.as_os_str().len() < 270 {
+    while dest.as_os_str().len() < 200 {
         dest.push("carpeta_de_salida_con_nombre_largo");
     }
     let req = request(&dest, vec![lot(1, vec![input(&a, 1, None), input(&b, 2, None)])], true, OriginalsMode::Keep);

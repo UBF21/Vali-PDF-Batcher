@@ -15,7 +15,7 @@ afterEach(async () => {
   });
 });
 
-// Traza del arranque: desde el primer fotograma anota, 700 ms, el ancho de la barra, su estado de asentado y la clase de <html>.
+// Traza del arranque: desde el primer fotograma anota, hasta 30 fotogramas después de que aparezca el menú (tope de seguridad de 30 s, solo para no colgarse si nunca aparece), el ancho de la barra, su estado de asentado y la clase de <html>.
 let traceInstalled = false;
 async function installTrace() {
   if (traceInstalled) return;
@@ -40,7 +40,11 @@ async function installTrace() {
         cls: document.documentElement.className,
         bg: getComputedStyle(document.body).backgroundColor,
       });
-      if (performance.now() - t0 < 900) requestAnimationFrame(tick);
+      // El arranque en frío sirve los módulos de Vite y su duración varía con el estado de la máquina: lo que se mide es el aspecto
+      // del menú desde que aparece, no cuánto tarda la aplicación en llegar a pintarlo.
+      if (c && !window.__seen) window.__seen = frames.length;
+      if (performance.now() - t0 >= 30000 || (window.__seen && frames.length - window.__seen >= 30)) window.__traceDone = true;
+      else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
@@ -54,7 +58,7 @@ async function coldStart(storage) {
   }, storage);
   await page.reload();
   await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
-  await waitFor(() => page.evaluate(() => window.__trace?.at(-1)?.t > 800), "fin de la traza de arranque");
+  await waitFor(() => page.evaluate(() => window.__traceDone === true), "fin de la traza de arranque", 45000);
   return page.evaluate(() => window.__trace);
 }
 

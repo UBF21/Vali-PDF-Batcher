@@ -39,8 +39,13 @@ impl Throttle {
 #[derive(Debug)]
 pub struct MergeGate {
     throttle: Throttle,
-    last: Option<(String, u32, u32, usize, u32)>,
+    last: Option<GateKey>,
 }
+
+/// Lo que, al cambiar, hace que un evento de progreso pase siempre: fase, lote, sellados, desenlaces, partes extra, pausa y documentos
+/// excluidos. El documento en curso NO cuenta (viaja en los eventos que sí pasan por la cota de 30 por segundo), ni el lote durante
+/// «analyze» y «group», que recorren todos los lotes en una ráfaga.
+type GateKey = (String, u32, u32, usize, u32, bool, u32);
 
 impl MergeGate {
     pub fn new() -> Self {
@@ -48,7 +53,8 @@ impl MergeGate {
     }
 
     pub fn allow(&mut self, now: Instant, p: &crate::merge::Progress) -> bool {
-        let key = (p.phase.clone(), p.lot, p.lots_sealed, p.outcomes.len(), p.extra_lots);
+        let burst = matches!(p.phase.as_str(), "analyze" | "group");
+        let key = (p.phase.clone(), if burst { 0 } else { p.lot }, p.lots_sealed, p.outcomes.len(), p.extra_lots, p.paused, p.excluded);
         let changed = self.last.as_ref() != Some(&key);
         let ok = self.throttle.allow(now, changed || p.pct >= 1.0);
         if ok {
@@ -128,7 +134,7 @@ mod tests {
     }
 
     fn progress(phase: &str, lot: u32, sealed: u32, pct: f64) -> crate::merge::Progress {
-        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, pdfs_done: 0, pages_done: 0, lots_sealed: sealed, pct, outcomes: Vec::new(), extra_lots: 0, run_id: None }
+        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, lots_sealed: sealed, pct, ..Default::default() }
     }
 
     #[test]
@@ -140,6 +146,27 @@ mod tests {
         assert!(g.allow(ms(base, 4), &progress("merging", 2, 1, 0.4)), "cambio de lote");
         assert!(!g.allow(ms(base, 5), &progress("merging", 2, 1, 0.41)));
         assert!(g.allow(ms(base, 6), &progress("merging", 2, 1, 1.0)), "100 %");
+    }
+
+    #[test]
+    fn merge_gate_lets_pause_changes_through_but_rate_limits_documents_and_group_bursts() {
+        let base = Instant::now();
+        let mut g = MergeGate::new();
+        let with = |index: u32, paused: bool| {
+            let mut p = progress("merge", 1, 0, 0.1);
+            p.doc = Some(crate::merge::DocProgress { name: "a.pdf".into(), index, total: 9, lot: 1, fraction: 0.1 });
+            p.paused = paused;
+            p
+        };
+        assert!(g.allow(base, &with(1, false)));
+        assert!(!g.allow(ms(base, 2), &with(2, false)), "otro documento del mismo lote: dentro de la cota se descarta");
+        assert!(g.allow(ms(base, 4), &with(2, true)), "la pausa se ve de inmediato");
+        assert!(g.allow(ms(base, 5), &with(2, false)), "y la reanudación también");
+        // Agrupar recorre 500 lotes de golpe: solo pasan los que caen fuera de la cota, y el cambio a «merge» sí pasa.
+        let mut g = MergeGate::new();
+        let passed = (1..=500u32).filter(|n| g.allow(ms(base, u64::from(*n) / 100), &progress("group", *n, 0, 0.0))).count();
+        assert!(passed <= 2, "{passed} eventos de 500 en 5 ms");
+        assert!(g.allow(ms(base, 6), &progress("merge", 1, 0, 0.0)), "el cambio de fase pasa siempre");
     }
 
     #[test]

@@ -166,6 +166,15 @@ pub fn with_retry_budget_sleep<T>(
     run(attempts, cancel, Some(budget), &is_transient_lock, sleep, f)
 }
 
+/// Abre `path` para lectura reintentando bloqueos transitorios (150, 400 y 900 ms), con presupuesto de espera opcional.
+/// Un error que no es un bloqueo (no existe, permisos reales…) vuelve de inmediato.
+pub fn open_read(path: &Path, cancel: Option<&AtomicBool>, budget: Option<&WaitBudget>) -> io::Result<std::fs::File> {
+    match budget {
+        Some(b) => with_retry_budget(path, &LOCK_BACKOFF, cancel, b, || std::fs::File::open(path)),
+        None => with_retry_path(path, &LOCK_BACKOFF, cancel, || std::fs::File::open(path)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

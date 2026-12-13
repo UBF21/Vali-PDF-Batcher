@@ -15,6 +15,7 @@ const PENDING_KEY = {
   unreadable: "row.status.unreadable",
   zeroPages: "row.status.zeroPages",
   cloudOnly: "row.status.cloudOnly",
+  inUse: "row.status.inUse",
 } as const;
 
 /** ¿Protegido con contraseña? El ámbar es solo para esto; un documento dañado o vacío va en tinta neutra. */
@@ -119,7 +120,7 @@ export function PendingStatus({ doc }: { doc: DocInfo }) {
   return (
     <span
       className={`flex items-center gap-1 text-xs ${locked ? "text-warn" : "text-muted-foreground"}`}
-      title={doc.status === "cloudOnly" ? t("row.cloudHint") : undefined}
+      title={doc.status === "cloudOnly" ? t("row.cloudHint") : doc.status === "inUse" ? t("row.inUseHint") : undefined}
     >
       {locked ? <TriangleAlert className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
       {t("row.wontMerge", { status: t(PENDING_KEY[doc.status as keyof typeof PENDING_KEY] ?? "row.status.pending") })}

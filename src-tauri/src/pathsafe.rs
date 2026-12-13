@@ -85,6 +85,11 @@ fn is_link(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
+/// Algún ancestro de `path` (no la propia ruta) que exista es un enlace simbólico o una *junction*.
+pub fn has_link_ancestor(path: &Path) -> bool {
+    path.ancestors().skip(1).filter(|a| !a.as_os_str().is_empty()).any(is_link)
+}
+
 /// Clasifica `path` (estructura primero; enlaces después, con el destino canónico revalidado).
 pub fn classify(path: &Path) -> Kind {
     if let Some(problem) = structure_problem(path) {
@@ -129,7 +134,13 @@ pub fn resolve_for_write(path: &Path) -> Result<PathBuf, Msg> {
     let mut cur = path;
     loop {
         if cur.exists() {
-            let mut base = resolve_local(cur)?;
+            let mut base = match resolve_local(cur) {
+                Ok(b) => b,
+                // No se pudo canonizar (p. ej. una carpeta sin permiso de escritura niega abrirla): sin enlaces de por medio no hay nada que
+                // seguir y se usa tal cual; el error real (permisos) lo dará la escritura, con su explicación.
+                Err(m) if !m.code.starts_with("engine.cmd.") && !is_link(cur) && !has_link_ancestor(cur) => strip_verbatim(cur.to_path_buf()),
+                Err(m) => return Err(m),
+            };
             for part in missing.iter().rev() {
                 base.push(part);
             }
@@ -140,7 +151,8 @@ pub fn resolve_for_write(path: &Path) -> Result<PathBuf, Msg> {
                 missing.push(name);
                 cur = parent;
             }
-            _ => return Err(Msg::new("engine.cmd.pathInvalid")),
+            // Ningún ancestro existe (p. ej. una unidad que no está): no hay nada que seguir; crear la carpeta dará el error real.
+            _ => return Ok(path.to_path_buf()),
         }
     }
 }
@@ -165,6 +177,11 @@ fn norm(p: &Path) -> Vec<String> {
         .filter(|c| !matches!(c, Component::CurDir))
         .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
         .collect()
+}
+
+/// Las dos rutas son el mismo sitio por componentes (sin distinguir mayúsculas ni el prefijo `\\?\`), sin tocar el disco.
+pub fn same_place(a: &Path, b: &Path) -> bool {
+    norm(a) == norm(b)
 }
 
 /// `inner` está dentro de `outer` (o es la misma ruta). Comparación por componentes (no por prefijo de texto: `C:\ab` no está
@@ -232,6 +249,15 @@ mod tests {
         assert!(resolve_local(&t.path().join("no-existe")).is_err());
         assert_eq!(resolve_local(Path::new(r"\\srv\x")).unwrap_err().code, "engine.cmd.openRemote");
         assert_eq!(resolve_local(Path::new("a.pdf")).unwrap_err().code, "engine.cmd.pathInvalid");
+    }
+
+    #[test]
+    fn resolve_for_write_of_a_drive_that_does_not_exist_is_left_for_the_write_to_report() {
+        // Ningún ancestro existe: no hay enlaces que seguir y el error real (unidad ausente) lo da crear la carpeta, no esta validación.
+        let missing = Path::new(r"Q:\sin\unidad\salida");
+        if !Path::new(r"Q:\\").exists() {
+            assert_eq!(resolve_for_write(missing).unwrap(), missing);
+        }
     }
 
     #[test]

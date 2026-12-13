@@ -1,9 +1,16 @@
 use crate::engine::{EngineError, PdfReader, Secret};
 use crate::models::{DocInfo, DocStatus};
+use crate::retry::{self, WaitBudget};
 use std::fs;
 use std::path::Path;
 
+/// Analiza un documento con el presupuesto de espera estándar (30 s) para archivos en uso.
 pub fn inspect_one(reader: &dyn PdfReader, path: &str, password: Option<&str>) -> DocInfo {
+    inspect_one_with(reader, path, password, &WaitBudget::standard())
+}
+
+/// Como `inspect_one`; las esperas por archivos bloqueados se descuentan de `budget` (compartido por todo un análisis).
+pub fn inspect_one_with(reader: &dyn PdfReader, path: &str, password: Option<&str>, budget: &WaitBudget) -> DocInfo {
     let p = Path::new(path);
     let meta = fs::metadata(p).ok();
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.into());
@@ -21,6 +28,10 @@ pub fn inspect_one(reader: &dyn PdfReader, path: &str, password: Option<&str>) -
     if crate::cloud::is_cloud_only(p) {
         return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::CloudOnly, modified, created, read_only: false };
     }
+    // Archivo abierto por otro programa (escáner, Word, antivirus): se reintenta la lectura 3 veces y, si no cede, queda «en uso».
+    if meta.is_some() && retry::open_read(p, None, Some(budget)).is_err_and(|e| retry::is_transient_lock_for(&e, p)) {
+        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::InUse, modified, created, read_only: false };
+    }
     let (status, pages) = match reader.inspect(p, password) {
         Ok(i) if i.pages == 0 => (DocStatus::ZeroPages, Some(0)),
         Ok(i) => (DocStatus::Ok, Some(i.pages)),
@@ -29,6 +40,7 @@ pub fn inspect_one(reader: &dyn PdfReader, path: &str, password: Option<&str>) -
             if password.is_some() { DocStatus::WrongPassword } else { DocStatus::NeedsPassword },
             None,
         ),
+        Err(e) if e.is_lock() => (DocStatus::InUse, None),
         Err(EngineError::Io(_)) => (DocStatus::Unreadable, None),
         Err(_) => (DocStatus::Corrupt, None),
     };
@@ -44,11 +56,13 @@ pub fn inspect_all(
     on_progress: &mut dyn FnMut(u32, u32),
 ) -> Vec<DocInfo> {
     let total = paths.len() as u32;
+    // Un solo presupuesto por análisis: 500 archivos bloqueados no suman minutos de espera.
+    let budget = WaitBudget::standard();
     paths
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let doc = inspect_one(reader, p, passwords.get(p).map(Secret::expose));
+            let doc = inspect_one_with(reader, p, passwords.get(p).map(Secret::expose), &budget);
             on_progress(i as u32 + 1, total);
             doc
         })
@@ -125,6 +139,79 @@ mod tests {
         // Si se cuela en un lote, se excluye con aviso en vez de descargarlo.
         let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None, ranges: Vec::new(), piece: None };
         assert!(crate::merge::changed_since_analysis(&input).is_some_and(|m| m.contains("nube")));
+    }
+
+
+    /// Lector que da por bueno cualquier archivo: lo que importa es qué hace el análisis ANTES de abrirlo.
+    struct AlwaysOk;
+    impl PdfReader for AlwaysOk {
+        fn inspect(&self, _: &Path, _: Option<&str>) -> Result<Inspected, EngineError> {
+            Ok(Inspected { pages: 2 })
+        }
+    }
+
+    #[cfg(windows)]
+    fn hold(path: &str) -> fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new().read(true).share_mode(0).open(path).unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_released_within_the_retries_is_analyzed_without_intervention() {
+        let t = tempfile::tempdir().unwrap();
+        let p = file(t.path(), "escaner.pdf");
+        let held = hold(&p);
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            drop(held);
+        });
+        let d = inspect_one(&AlwaysOk, &p, None);
+        releaser.join().unwrap();
+        assert_eq!((d.status, d.pages), (DocStatus::Ok, Some(2)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_stays_locked_is_in_use_not_corrupt_and_the_wait_is_bounded() {
+        let t = tempfile::tempdir().unwrap();
+        let p = file(t.path(), "word.pdf");
+        let _held = hold(&p);
+        let started = std::time::Instant::now();
+        let d = inspect_one(&NeverOpens, &p, None);
+        assert_eq!((d.status, d.pages), (DocStatus::InUse, None));
+        assert_eq!(d.name, "word.pdf");
+        let waited = started.elapsed();
+        assert!(waited >= std::time::Duration::from_millis(1400), "debe agotar los 3 reintentos: {waited:?}");
+        assert!(waited < std::time::Duration::from_millis(3500), "ninguna espera supera ~1,45 s por archivo: {waited:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_wait_budget_is_shared_across_a_whole_analysis() {
+        let t = tempfile::tempdir().unwrap();
+        let (a, b) = (file(t.path(), "a.pdf"), file(t.path(), "b.pdf"));
+        let (_ha, _hb) = (hold(&a), hold(&b));
+        // Presupuesto de 200 ms: el primer archivo gasta 150 ms y el segundo ya no puede esperar nada.
+        let budget = WaitBudget::new(std::time::Duration::from_millis(200));
+        let started = std::time::Instant::now();
+        let docs = [&a, &b].map(|p| inspect_one_with(&NeverOpens, p, None, &budget));
+        assert!(docs.iter().all(|d| d.status == DocStatus::InUse));
+        assert!(started.elapsed() < std::time::Duration::from_millis(900), "el segundo no debe reintentar: {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_lock_reported_by_the_reader_is_in_use_too() {
+        struct LockedInside;
+        impl PdfReader for LockedInside {
+            fn inspect(&self, _: &Path, _: Option<&str>) -> Result<Inspected, EngineError> {
+                Err(EngineError::Io("El proceso no tiene acceso al archivo porque está siendo utilizado por otro proceso. (os error 32)".into()))
+            }
+        }
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(inspect_one(&LockedInside, &file(t.path(), "x.pdf"), None).status, DocStatus::InUse);
+        // Un Io cualquiera sigue siendo «no se pudo abrir».
+        assert_eq!(inspect_one(&Fake, &file(t.path(), "y.pdf"), None).status, DocStatus::Unreadable);
     }
 
     #[test]

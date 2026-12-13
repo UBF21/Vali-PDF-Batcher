@@ -117,22 +117,27 @@ export function RunPanel({
   originalsMode?: OriginalsMode;
 }) {
   const ctl = useRunControls(progress, onCancel, onPause);
-  const elapsed = useElapsed(ctl.paused);
+  // La pausa pedida solo está confirmada cuando el motor dice que se detuvo (entre tramos, lotes o documentos): hasta entonces es «Pausando…».
+  // Un motor que no informa `paused` (eventos antiguos) se da por detenido en cuanto se acepta la orden.
+  const stopped = ctl.paused && (progress?.paused ?? true);
+  const pausing = ctl.paused && !stopped;
+  const elapsed = useElapsed(stopped);
   const pct01 = clampPct(progress?.pct ?? 0);
   const pct = Math.round(pct01 * 100);
-  const model = useMemo(() => deriveRun(progress, plan, ctl.paused, docs), [progress, plan, ctl.paused, docs]);
+  const model = useMemo(() => deriveRun(progress, plan, stopped, docs), [progress, plan, stopped, docs]);
   return (
     <section className="flex min-h-0 w-full flex-1 animate-rise flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
-      <RunHeader progress={progress} model={model} paused={ctl.paused} pct={pct} />
+      <RunHeader progress={progress} model={model} paused={stopped} pausing={pausing} pct={pct} />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 pt-4 max-[900px]:px-4">
-        <RunPhases current={phaseOf(model)} paused={ctl.paused} />
+        <RunPhases current={phaseOf(model)} paused={stopped} />
         <ProgressBar value={pct} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-labelledby="run-lot-line" className="h-3 min-w-48 flex-1" />
       </div>
-      <RunBody model={model} paused={ctl.paused} docsDone={model.docsJoined} pagesDone={model.pagesJoined} elapsed={elapsed} pct01={pct01} />
+      <RunBody model={model} paused={stopped} docsDone={model.docsJoined} pagesDone={model.pagesJoined} elapsed={elapsed} pct01={pct01} />
       <Separator />
       <RunActions
         originals={originalsMode}
         paused={ctl.paused}
+        pausingNow={pausing}
         cancelling={ctl.cancelling}
         pausing={ctl.pausing}
         stalled={ctl.stalled}

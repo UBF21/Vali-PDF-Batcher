@@ -181,6 +181,7 @@ fn reason(l: Locale, s: DocStatus) -> String {
         DocStatus::Unreadable => "unreadable",
         DocStatus::ZeroPages => "zeroPages",
         DocStatus::CloudOnly => "cloudOnly",
+        DocStatus::InUse => "inUse",
     };
     tr(l, &format!("engine.report.reason.{key}"), &[])
 }
@@ -195,6 +196,7 @@ fn cause(l: Locale, s: DocStatus) -> (String, String) {
         DocStatus::Unreadable => "unreadable",
         DocStatus::ZeroPages => "zeroPages",
         DocStatus::CloudOnly => "cloudOnly",
+        DocStatus::InUse => "inUse",
     };
     (tr(l, &format!("engine.report.cause.{key}"), &[]), tr(l, &format!("engine.report.detail.{key}"), &[]))
 }
@@ -328,6 +330,8 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         ns.len()
     };
     let extra_parts = results.iter().filter(|r| r.part > 1).count();
+    // Nombres de lote que hubo que acortar para que la ruta cupiera en Windows (P8).
+    let shortened = results.iter().filter(|r| r.warning_msgs.iter().any(|m| m.code == "engine.naming.shortened")).count();
     let kv = |k: &str, v: String| vec![k.to_owned(), v];
     vec![
         strings(["campo", "valor"]),
@@ -340,6 +344,7 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         kv("lotes_fallidos", count(LotStatus::Failed).to_string()),
         kv("lotes_recortados", recut_lots.to_string()),
         kv("partes_extra", extra_parts.to_string()),
+        kv("nombres_acortados", shortened.to_string()),
         kv("documentos_unidos", docs.to_string()),
         kv("paginas_unidas", pages.to_string()),
         kv("pendientes_fuera", req.extras.left_out.len().to_string()),

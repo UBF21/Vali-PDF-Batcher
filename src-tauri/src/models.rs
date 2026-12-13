@@ -13,6 +13,8 @@ pub enum DocStatus {
     ZeroPages,
     /// Archivo solo en la nube (OneDrive «solo en línea»): leerlo lo descargaría; no se abre ni se une (spec §13).
     CloudOnly,
+    /// Otro programa tiene el archivo abierto y no cedió tras los reintentos (P5): se puede reintentar la lectura sin tocarlo.
+    InUse,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

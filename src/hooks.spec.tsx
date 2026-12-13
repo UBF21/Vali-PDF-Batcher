@@ -16,6 +16,7 @@ vi.mock("./api", () => ({
     pauseMerge: vi.fn(),
     findDuplicates: vi.fn(),
     listConflicts: vi.fn(),
+    estimateSpace: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -50,6 +51,7 @@ beforeEach(() => {
   mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => doc(p.split("/").pop()!)));
   mocked.planLots.mockImplementation(async (docs) => orderedOf(docs));
   mocked.startMerge.mockResolvedValue(undefined);
+  mocked.estimateSpace.mockResolvedValue({ needed: 1, free: 1000, volume: "C:", ok: true, critical: false });
   mocked.cancelMerge.mockResolvedValue(undefined);
   vi.mocked(onProgress).mockImplementation(async (cb) => {
     emitProgress = cb;
@@ -149,7 +151,7 @@ describe("useBatch: plan obsoleto", () => {
 describe("useBatch: iniciar y terminar", () => {
   it("el doble inicio solo envía una petición, con size y modified de cada documento", async () => {
     const h = await loaded();
-    act(() => {
+    await act(async () => {
       h.result.current.start();
       h.result.current.start();
     });
@@ -161,12 +163,12 @@ describe("useBatch: iniciar y terminar", () => {
     const h = setup({ ...settings, destination: "" });
     await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
     await waitFor(() => expect(h.result.current.ready).toBe(true));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     expect(mocked.startMerge).not.toHaveBeenCalled();
   });
   it("el progreso se refleja y merge-finished lleva a la fase terminada", async () => {
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitProgress(progress));
     expect(h.result.current.progress).toEqual(progress);
     act(() => emitFinished({ ...finished, error: "Se perdió el disco." }));
@@ -176,7 +178,7 @@ describe("useBatch: iniciar y terminar", () => {
   });
   it("tras terminar, reset vuelve a reposo con la lista vacía", async () => {
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitFinished(finished));
     act(() => h.result.current.reset());
     expect(h.result.current.phase).toBe("idle");
@@ -185,13 +187,13 @@ describe("useBatch: iniciar y terminar", () => {
   it("si startMerge falla muestra el motivo, vuelve a reposo y permite reintentar", async () => {
     mocked.startMerge.mockRejectedValueOnce("Error: missing field `dest`");
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     await waitFor(() => expect(h.result.current.phase).toBe("idle"));
     expect(h.result.current.error).toBe("Falta un dato obligatorio («dest»).");
     await waitFor(() => expect(h.result.current.ready).toBe(true));
     // Recalcular el plan al volver a reposo no borra el motivo del fallo: la persona tiene que poder leerlo.
     expect(h.result.current.error).toBe("Falta un dato obligatorio («dest»).");
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     expect(mocked.startMerge).toHaveBeenCalledTimes(2);
   });
 });
@@ -508,7 +510,7 @@ describe("useBatch: duplicados por contenido", () => {
     await waitFor(() => expect(h.result.current.error).toBe("sin acceso"));
     expect(h.result.current.duplicates.size).toBe(0);
     expect(h.result.current.ready).toBe(true);
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     expect(mocked.startMerge).toHaveBeenCalledTimes(1);
   });
 });
@@ -608,7 +610,7 @@ describe("useBatch: contraseñas", () => {
       await h.result.current.tryPassword("C:/in/c.pdf", "clave-x");
     });
     await waitFor(() => expect(h.result.current.ready).toBe(true));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     const req = mocked.startMerge.mock.calls[0][0];
     const byPath = Object.fromEntries(req.lots.flatMap((l) => l.inputs).map((i) => [i.path, i.password]));
     expect(byPath).toEqual({ "C:/in/a.pdf": null, "C:/in/c.pdf": "clave-x" });
@@ -653,7 +655,7 @@ describe("useBatch: contraseñas", () => {
   it("se puede unir sin resolver los pendientes", async () => {
     const h = await withEncrypted();
     expect(h.result.current.plan!.pending).toHaveLength(2);
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     expect(mocked.startMerge).toHaveBeenCalledTimes(1);
   });
 });
@@ -684,7 +686,7 @@ describe("useBatch: pendientes que quedan fuera", () => {
   });
   async function joined() {
     const h = await loaded(["C:/in/a.pdf", "C:/in/clave.pdf", "C:/in/roto.pdf"]);
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitFinished({ results: [{ n: 1, file: "L.pdf", pages: 10, bytes: 9, status: "sealed", error: null }], cancelled: false, error: null }));
     return h;
   }
@@ -699,7 +701,7 @@ describe("useBatch: pendientes que quedan fuera", () => {
   });
   it("si todo entra en lotes, leftOut queda vacío", async () => {
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitFinished({ ...finished, results: [] }));
     expect(h.result.current.leftOut).toEqual([]);
   });
@@ -722,7 +724,7 @@ describe("useBatch: pendientes que quedan fuera", () => {
     await waitFor(() => expect(h.result.current.ready).toBe(true));
     await act(async () => void (await h.result.current.tryPassword("C:/in/clave.pdf", "clave-x")));
     await waitFor(() => expect(h.result.current.ready).toBe(true));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     const req = mocked.startMerge.mock.calls[mocked.startMerge.mock.calls.length - 1][0];
     expect(req.lots).toHaveLength(1);
     expect(req.lots[0].inputs).toEqual([expect.objectContaining({ path: "C:/in/clave.pdf", password: "clave-x" })]);
@@ -731,7 +733,7 @@ describe("useBatch: pendientes que quedan fuera", () => {
     const h = await loaded(["C:/in/a.pdf", "C:/in/clave.pdf", "C:/in/roto.pdf"]);
     await act(async () => void (await h.result.current.tryPassword("C:/in/clave.pdf", "clave-x")));
     await waitFor(() => expect(h.result.current.plan?.lots[0].docs).toHaveLength(2));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitFinished({ results: [{ n: 1, file: "L.pdf", pages: 20, bytes: 9, status: "sealed", error: null }], cancelled: false, error: null }));
     expect(h.result.current.leftOut.map((l) => l.name)).toEqual(["roto.pdf"]);
     act(() => h.result.current.retryPending());
@@ -791,7 +793,7 @@ describe("useBatch: aviso al terminar una unión (para el historial)", () => {
     const h = withCallback(onRun);
     await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
     await waitFor(() => expect(h.result.current.ready).toBe(true));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     return h;
   }
 
@@ -823,7 +825,7 @@ describe("useBatch: aviso al terminar una unión (para el historial)", () => {
     const h = withCallback(onRun);
     await act(() => h.result.current.addPaths(["C:/in/a.pdf", "C:/in/p.pdf"]));
     await waitFor(() => expect(h.result.current.ready).toBe(true));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitFinished(finished));
     expect(onRun.mock.calls[0][1].leftOut).toEqual([{ path: "C:/in/p.pdf", name: "p.pdf", status: "needsPassword" }]);
   });
@@ -840,7 +842,7 @@ describe("useBatch: aviso al terminar una unión (para el historial)", () => {
     const h = setup();
     await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
     await waitFor(() => expect(h.result.current.ready).toBe(true));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitFinished(finished));
     expect(h.result.current.phase).toBe("finished");
   });
@@ -851,19 +853,19 @@ describe("useBatch: identidad de la corrida (runId)", () => {
 
   it("start genera un runId único por corrida y lo manda al motor", async () => {
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     const first = runIdOfStart();
     expect(first).toMatch(/^[0-9a-f-]{36}$/);
     act(() => emitFinished({ ...finished, runId: first }));
     act(() => h.result.current.reset());
     await act(() => h.result.current.addPaths(["C:/in/b.pdf"]));
     await waitFor(() => expect(h.result.current.ready).toBe(true));
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     expect(runIdOfStart()).not.toBe(first);
   });
   it("ignora el progreso y el final de otra corrida", async () => {
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitProgress({ ...progress, runId: "ajena" }));
     expect(h.result.current.progress).toBeNull();
     act(() => emitFinished({ ...finished, runId: "ajena", error: "no es mío" }));
@@ -881,7 +883,7 @@ describe("useBatch: identidad de la corrida (runId)", () => {
     expect(h.result.current.progress).toBeNull();
     act(() => emitFinished(finished));
     expect(h.result.current.phase).toBe("idle");
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     act(() => emitProgress(progress));
     expect(h.result.current.progress).toEqual(progress);
     act(() => emitFinished(finished));
@@ -890,7 +892,7 @@ describe("useBatch: identidad de la corrida (runId)", () => {
   it("si startMerge falla no queda corrida propia y los eventos sueltos se ignoran", async () => {
     mocked.startMerge.mockRejectedValueOnce("Error: x");
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     await waitFor(() => expect(h.result.current.phase).toBe("idle"));
     act(() => emitFinished(finished));
     expect(h.result.current.phase).toBe("idle");
@@ -910,19 +912,19 @@ describe("useBatch: confirmación de «Sobrescribir» (spec §5.4)", () => {
 
   it("con otra política no consulta nada y arranca directo", async () => {
     const h = await loaded();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     expect(mocked.listConflicts).not.toHaveBeenCalled();
     expect(mocked.startMerge).toHaveBeenCalledTimes(1);
   });
   it("con archivos que se pisarían, no arranca hasta que se confirma", async () => {
     mocked.listConflicts.mockResolvedValue(clash);
     const h = await loadedOverwrite();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     await waitFor(() => expect(h.result.current.overwriteAsk).toEqual(clash));
     expect(mocked.startMerge).not.toHaveBeenCalled();
     expect(h.result.current.phase).toBe("idle");
     expect(mocked.listConflicts.mock.calls[0][0].conflict).toBe("overwrite");
-    act(() => h.result.current.confirmOverwrite());
+    await act(async () => h.result.current.confirmOverwrite());
     expect(h.result.current.overwriteAsk).toBeNull();
     expect(mocked.startMerge).toHaveBeenCalledTimes(1);
     expect(h.result.current.phase).toBe("running");
@@ -930,7 +932,7 @@ describe("useBatch: confirmación de «Sobrescribir» (spec §5.4)", () => {
   it("cancelar cierra la pregunta y no lanza ni escribe nada", async () => {
     mocked.listConflicts.mockResolvedValue(clash);
     const h = await loadedOverwrite();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     await waitFor(() => expect(h.result.current.overwriteAsk).not.toBeNull());
     act(() => h.result.current.cancelOverwrite());
     expect(h.result.current.overwriteAsk).toBeNull();
@@ -940,14 +942,14 @@ describe("useBatch: confirmación de «Sobrescribir» (spec §5.4)", () => {
   it("sin conflictos reales arranca sin preguntar", async () => {
     mocked.listConflicts.mockResolvedValue([]);
     const h = await loadedOverwrite();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     await waitFor(() => expect(mocked.startMerge).toHaveBeenCalledTimes(1));
     expect(h.result.current.overwriteAsk).toBeNull();
   });
   it("si la consulta falla no sobrescribe: muestra el motivo y no arranca", async () => {
     mocked.listConflicts.mockRejectedValue("Error: carpeta ilegible");
     const h = await loadedOverwrite();
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
     await waitFor(() => expect(h.result.current.error).toBeTruthy());
     expect(mocked.startMerge).not.toHaveBeenCalled();
     expect(h.result.current.phase).toBe("idle");
@@ -956,10 +958,127 @@ describe("useBatch: confirmación de «Sobrescribir» (spec §5.4)", () => {
     let resolve!: (v: typeof clash) => void;
     mocked.listConflicts.mockImplementation(() => new Promise((r) => (resolve = r)));
     const h = await loadedOverwrite();
-    act(() => h.result.current.start());
-    act(() => h.result.current.start());
+    await act(async () => h.result.current.start());
+    await act(async () => h.result.current.start());
     expect(mocked.listConflicts).toHaveBeenCalledTimes(1);
     await act(async () => resolve(clash));
     expect(h.result.current.overwriteAsk).toEqual(clash);
+  });
+});
+
+describe("useBatch: espacio en disco antes de unir (P7)", () => {
+  const lacking = { needed: 2_000_000_000, free: 1_000_000_000, volume: "D:", ok: false, critical: false };
+
+  it("si no cabe, no arranca: espera la decisión con lo que falta", async () => {
+    mocked.estimateSpace.mockResolvedValue(lacking);
+    const h = await loaded();
+    await act(async () => h.result.current.start());
+    expect(h.result.current.spaceAsk).toEqual(lacking);
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+    expect(h.result.current.phase).toBe("idle");
+  });
+
+  it("«Unir de todos modos» arranca; cancelar no lanza nada", async () => {
+    mocked.estimateSpace.mockResolvedValue(lacking);
+    const h = await loaded();
+    await act(async () => h.result.current.start());
+    act(() => h.result.current.cancelSpace());
+    expect(h.result.current.spaceAsk).toBeNull();
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+    await act(async () => h.result.current.start());
+    act(() => h.result.current.confirmSpace());
+    expect(h.result.current.spaceAsk).toBeNull();
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
+    expect(h.result.current.phase).toBe("running");
+  });
+
+  it("con un faltante crítico confirmar no arranca nada", async () => {
+    mocked.estimateSpace.mockResolvedValue({ ...lacking, critical: true });
+    const h = await loaded();
+    await act(async () => h.result.current.start());
+    act(() => h.result.current.confirmSpace());
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+    expect(h.result.current.spaceAsk?.critical).toBe(true);
+  });
+
+  it("si no se puede medir (consulta fallida) no bloquea: arranca", async () => {
+    mocked.estimateSpace.mockRejectedValue(new Error("sin medida"));
+    const h = await loaded();
+    await act(async () => h.result.current.start());
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
+    expect(h.result.current.spaceAsk).toBeNull();
+  });
+
+  it("con «Sobrescribir», la pregunta de espacio llega después de confirmar el reemplazo", async () => {
+    mocked.estimateSpace.mockResolvedValue(lacking);
+    mocked.listConflicts.mockResolvedValue([{ path: "C:/out/L.pdf", name: "L.pdf", bytes: 1 }]);
+    const h = renderHook(() => useBatch({ ...settings, conflict: "overwrite" }));
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    await act(async () => h.result.current.start());
+    expect(h.result.current.overwriteAsk).not.toBeNull();
+    expect(h.result.current.spaceAsk).toBeNull();
+    await act(async () => h.result.current.confirmOverwrite());
+    expect(h.result.current.overwriteAsk).toBeNull();
+    expect(h.result.current.spaceAsk).toEqual(lacking);
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+  });
+});
+
+describe("useBatch: archivos en uso y lotes fallidos que vuelven (P5)", () => {
+  it("retryInUse vuelve a leer solo los documentos en uso y los incorpora al plan", async () => {
+    let calls = 0;
+    mocked.analyzePdfs.mockImplementation(async (paths) =>
+      paths.map((p) => ({ ...doc(p.split("/").pop()!), status: p.includes("busy") && calls++ === 0 ? ("inUse" as const) : ("ok" as const) })),
+    );
+    mocked.planLots.mockImplementation(async (docs) => ({
+      docs,
+      plan: {
+        lots: [{ n: 1, docs: docs.flatMap((d, i) => (d.status === "ok" ? [i] : [])), pages: 10, estBytes: 100, exceeds: false }],
+        pending: docs.flatMap((d, i) => (d.status === "ok" ? [] : [i])),
+        stats: { lots: 1, pages: 10, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+      },
+    }));
+    const h = await loaded(["C:/in/a.pdf", "C:/in/busy.pdf"]);
+    expect(h.result.current.docs.find((d) => d.name === "busy.pdf")?.status).toBe("inUse");
+    mocked.analyzePdfs.mockClear();
+    await act(async () => h.result.current.retryInUse());
+    expect(mocked.analyzePdfs).toHaveBeenCalledWith(["C:/in/busy.pdf"], {});
+    await waitFor(() => expect(h.result.current.docs.find((d) => d.name === "busy.pdf")?.status).toBe("ok"));
+    await waitFor(() => expect(h.result.current.plan?.pending).toEqual([]));
+  });
+
+  it("retryPending devuelve también los documentos de un lote que FALLÓ al escribirse, y no los de los sellados", async () => {
+    mocked.planLots.mockImplementation(async (docs) => ({
+      docs,
+      plan: {
+        lots: docs.map((_, i) => ({ n: i + 1, docs: [i], pages: 10, estBytes: 100, exceeds: false })),
+        pending: [],
+        stats: { lots: docs.length, pages: 10 * docs.length, fill: 1, estBytes: 100, low: 0, exceeds: 0 },
+      },
+    }));
+    const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf", "C:/in/c.pdf"]);
+    await act(async () => h.result.current.start());
+    const lot = (n: number, status: "sealed" | "failed", path: string) => ({
+      n,
+      file: status === "sealed" ? `L${n}.pdf` : null,
+      pages: 10,
+      bytes: 9,
+      status,
+      error: status === "failed" ? "disco lleno" : null,
+      docs: [{ name: path.split("/").pop()!, path, pages: 10, startPage: 1, endPage: 10, size: 100, modified: 1, original: null }],
+    });
+    act(() => emitFinished({ results: [lot(1, "sealed", "C:/in/a.pdf"), lot(2, "failed", "C:/in/b.pdf"), lot(3, "failed", "C:/in/c.pdf")] as unknown as Finished["results"], cancelled: false, error: null }));
+    expect(h.result.current.phase).toBe("finished");
+    mocked.analyzePdfs.mockClear();
+    act(() => h.result.current.retryPending());
+    expect(h.result.current.paths).toEqual(["C:/in/b.pdf", "C:/in/c.pdf"]);
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    expect(h.result.current.docs.map((d) => d.name)).toEqual(["b.pdf", "c.pdf"]);
+    expect(mocked.analyzePdfs).not.toHaveBeenCalled();
+    // y se puede volver a unir: la nueva petición lleva solo esos dos.
+    await act(async () => h.result.current.start());
+    const req = mocked.startMerge.mock.calls[mocked.startMerge.mock.calls.length - 1][0];
+    expect(req.lots.flatMap((l) => l.inputs.map((i) => i.path))).toEqual(["C:/in/b.pdf", "C:/in/c.pdf"]);
   });
 });

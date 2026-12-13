@@ -208,7 +208,11 @@
     "wall": {
       "attention_one": "{{count}} requiere atención",
       "attention_other": "{{count}} requieren atención"
-    }
+    },
+    "pausing": "Pausando…",
+    "pausingHint": "Termina el tramo en curso y se detiene.",
+    "excluded_one": "{{count}} documento cambió desde el análisis y quedó fuera.",
+    "excluded_other": "{{count}} documentos cambiaron desde el análisis y quedaron fuera."
   },
   "result": {
     "recut": {
@@ -321,7 +325,9 @@
       "noIndex": "Se unió sin hoja índice: {{detail}}",
       "noBookmarks": "Se unió sin marcadores: {{detail}}",
       "noMetadata": "Se unió sin metadatos del lote: {{detail}}",
-      "sourceOutline": "No se conservaron los marcadores que ya traía «{{name}}»: {{detail}}"
+      "sourceOutline": "No se conservaron los marcadores que ya traía «{{name}}»: {{detail}}",
+      "lockedRetried": "Algún archivo estaba en uso por otro programa; la unión se reintentó {{count}} vez y salió bien.",
+      "stepFailed": "Falló el tramo {{n}} de {{total}} de la unión: {{detail}}"
     },
     "changed": {
       "gone": "«{{name}}» ya no está o no se puede leer.",
@@ -357,7 +363,8 @@
         "corrupt": "Dañado",
         "unreadable": "No se pudo abrir",
         "zeroPages": "Sin páginas",
-        "cloudOnly": "Solo en la nube"
+        "cloudOnly": "Solo en la nube",
+        "inUse": "En uso"
       },
       "cause": {
         "pending": "Pendiente",
@@ -366,7 +373,8 @@
         "corrupt": "Dañado",
         "unreadable": "No se pudo abrir",
         "zeroPages": "0 páginas",
-        "cloudOnly": "Solo en la nube"
+        "cloudOnly": "Solo en la nube",
+        "inUse": "En uso por otro programa"
       },
       "detail": {
         "pending": "El documento no entró en ningún lote.",
@@ -375,7 +383,8 @@
         "corrupt": "El PDF está dañado o incompleto: no se unió.",
         "unreadable": "El archivo no se pudo leer (en uso, sin permiso o inaccesible): no se unió.",
         "zeroPages": "El PDF no tiene páginas: no se unió.",
-        "cloudOnly": "El archivo está solo en la nube (OneDrive) y no se descargó: no se unió. Descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo."
+        "cloudOnly": "El archivo está solo en la nube (OneDrive) y no se descargó: no se unió. Descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo.",
+        "inUse": "Otro programa tenía el archivo abierto y no lo soltó tras varios reintentos: no se unió. Ciérralo y reintenta la lectura."
       },
       "summary": {
         "yes": "sí",
@@ -448,7 +457,9 @@
       "missingPdfium": "Falta pdfium.dll: consulta docs/spike-motor-pdf.md ({{detail}})",
       "noExeDir": "sin carpeta del ejecutable",
       "pdfiumThread": "No se pudo iniciar el motor de lectura de PDF (PDFium): {{detail}}",
-      "pdfiumEnded": "El motor de lectura de PDF (PDFium) terminó antes de iniciar"
+      "pdfiumEnded": "El motor de lectura de PDF (PDFium) terminó antes de iniciar",
+      "destChanged": "La carpeta de destino cambió mientras se unía (un enlace apuntó a otro sitio): no se escribió el archivo.",
+      "exportLink": "El archivo de destino es un enlace: elige otro nombre."
     },
     "plan": {
       "needLimit": "Activa al menos un límite (páginas o peso).",
@@ -474,7 +485,8 @@
       "verifyFailed": "no se pudo verificar la copia de «{{name}}»: {{detail}}",
       "changedWhileCopying": "«{{name}}» cambió mientras se copiaba: no se tocó.",
       "removeFailed": "«{{name}}» se copió pero no se pudo retirar del origen: {{detail}}",
-      "notVerified": "el PDF del lote no se pudo verificar: los originales no se tocaron."
+      "notVerified": "el PDF del lote no se pudo verificar: los originales no se tocaron.",
+      "isLink": "«{{name}}» es un enlace: se copió su contenido y el enlace se dejó donde estaba."
     },
     "sample": {
       "create": "No se pudo crear {{name}}: {{detail}}",
@@ -543,7 +555,17 @@
       "readerNoRender": "$t(engine.err.leadIo) este lector no dibuja páginas",
       "readerNoDetails": "$t(engine.err.leadIo) este lector no da detalles",
       "fileGone": "$t(engine.err.leadIo) el archivo ya no existe",
-      "notAFile": "$t(engine.err.leadIo) no es un archivo"
+      "notAFile": "$t(engine.err.leadIo) no es un archivo",
+      "locked": "$t(engine.err.leadIo) el archivo está en uso por otro programa."
+    },
+    "naming": {
+      "shortened": "El nombre del lote se acortó a «{{short}}» para que la ruta cupiera en Windows (completo: «{{full}}»)."
+    },
+    "path": {
+      "destTooLong": "La carpeta de destino es demasiado larga para guardar archivos en Windows. Elige una carpeta más corta."
+    },
+    "space": {
+      "notEnough": "No hay espacio suficiente en el disco: se necesitan {{needed}} y quedan {{free}} libres. Libera espacio o elige otro destino."
     }
   },
   "lots": {
@@ -727,7 +749,10 @@
       "savingOriginals": "Guardando · moviendo los originales",
       "savingReports": "Guardando · escribiendo los reportes",
       "saving": "Guardando el resultado",
-      "lotOf": "Lote {{lot}} de {{total}}"
+      "lotOf": "Lote {{lot}} de {{total}}",
+      "verifyingDoc": "Verificando {{name}} · {{index}} de {{total}}",
+      "groupingLot": "Fijando el lote: {{name}}",
+      "mergingDoc": "Lote {{lot}} de {{total}} · {{name}} ({{index}} de {{docs}})"
     }
   },
   "errors": {
@@ -840,7 +865,11 @@
     "closeDesc": "Hay una unión en curso. Si cierras ahora se cancela: los lotes ya sellados se conservan, el lote en curso se descarta y tus originales no se tocan.",
     "closeKeep": "Seguir uniendo",
     "closeConfirm": "Cancelar y cerrar",
-    "saveFailed": "No se pudo guardar {{what}}: {{error}}"
+    "saveFailed": "No se pudo guardar {{what}}: {{error}}",
+    "linksSkipped_one": "Se omitió {{count}} enlace simbólico dentro de las carpetas.",
+    "linksSkipped_other": "Se omitieron {{count}} enlaces simbólicos dentro de las carpetas.",
+    "linksRejected_one": "Se rechazó {{count}} enlace que lleva a la red o a un dispositivo.",
+    "linksRejected_other": "Se rechazaron {{count}} enlaces que llevan a la red o a un dispositivo."
   },
   "viewer": {
     "badge": {
@@ -1202,7 +1231,9 @@
       "low_other": "lotes casi vacíos",
       "exceeds_one": "excede",
       "exceeds_other": "exceden"
-    }
+    },
+    "inUse_one": "{{count}} documento lo tiene abierto otro programa y no se unirá. Ciérralo y vuelve a leerlo.",
+    "inUse_other": "{{count}} documentos los tiene abiertos otro programa y no se unirán. Ciérralos y vuelve a leerlos."
   },
   "list": {
     "view": "Vista",
@@ -1216,7 +1247,8 @@
       "unreadable": "No se pudo abrir",
       "zeroPages": "0 páginas",
       "cloudOnly": "Solo en la nube",
-      "pending": "Pendiente"
+      "pending": "Pendiente",
+      "inUse": "En uso"
     },
     "wontMerge": "{{status}} · no se unirá",
     "cloudHint": "Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo",
@@ -1231,7 +1263,9 @@
     "details": "Detalles de {{name}}",
     "zoom": "Ampliar miniatura de {{name}}",
     "zoomTitle": "Ampliar miniatura",
-    "select": "Seleccionar {{name}}"
+    "select": "Seleccionar {{name}}",
+    "inUseHint": "Otro programa tiene este archivo abierto. Ciérralo y reintenta.",
+    "retryInUse": "Reintentar lectura"
   },
   "thumbui": {
     "locked": "Protegido: sin miniatura hasta desbloquear",
@@ -1298,5 +1332,13 @@
     "close": "Cerrar",
     "sidebarTitle": "Menú lateral",
     "sidebarDesc": "Muestra el menú lateral en pantallas pequeñas."
+  },
+  "space": {
+    "title": "No hay espacio suficiente en el disco",
+    "body": "Esta unión necesita unos {{needed}} en {{volume}} y quedan {{free}} libres.",
+    "bodyNoVolume": "Esta unión necesita unos {{needed}} y quedan {{free}} libres.",
+    "advice": "Libera espacio o elige otra carpeta de destino.",
+    "critical": "Falta casi todo el espacio: no se puede continuar.",
+    "continue": "Unir de todos modos"
   }
 }

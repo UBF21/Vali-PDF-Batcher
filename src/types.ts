@@ -1,6 +1,6 @@
 import type { LanguagePref } from "./i18n/resources";
 
-export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages" | "cloudOnly";
+export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages" | "cloudOnly" | "inUse";
 export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages" | "manual";
 export type Layout = "flat" | "subfolder";
 export type Conflict = "rename" | "skip" | "overwrite";
@@ -140,6 +140,26 @@ export interface LotMark {
  * Progreso real de la unión. `phase` es lo que el motor anuncia: analyze, group, merge (un lote empieza), index (hoja índice),
  * seal (un lote terminó) y, ya sin lotes, save, originals y reports. `outcomes` dice qué pasó con cada lote ya tratado.
  */
+/** El documento que se está verificando o uniendo ahora (solo el nombre del archivo, nunca la ruta). */
+export interface DocProgress {
+  name: string;
+  /** Posición (desde 1) dentro del lote en unión, o dentro de toda la lista al verificar. */
+  index: number;
+  total: number;
+  lot: number;
+  /** Fracción de las páginas del lote ya unidas (0 a 1). */
+  fraction: number;
+}
+/** ¿Cabe la unión en el disco? Lo que responde `estimate_space` antes de empezar. */
+export interface SpaceCheck {
+  needed: number;
+  /** null = no se pudo medir: no bloquea. */
+  free: number | null;
+  volume: string;
+  ok: boolean;
+  /** Menos del 5 % de lo necesario: no se ofrece «Unir de todos modos». */
+  critical: boolean;
+}
 export interface Progress {
   phase: string;
   lot: number;
@@ -153,6 +173,14 @@ export interface Progress {
   extraLots?: number;
   /** Corrida a la que pertenece este progreso (ausente en eventos antiguos). */
   runId?: string;
+  /** Documento en curso (ausente en eventos antiguos o fuera de verificar/unir). */
+  doc?: DocProgress;
+  /** El motor está detenido esperando que se reanude (ausente en eventos antiguos: se da por confirmada la pausa pedida). */
+  paused?: boolean;
+  /** Documentos que cambiaron desde el análisis y quedaron fuera al verificar. */
+  excluded?: number;
+  /** Nombre final (sin extensión) del lote que se fija o se une. */
+  lotName?: string;
 }
 export type LotStatus = "sealed" | "skipped" | "failed";
 /** Lo que pasó con el original de un documento: su nuevo lugar si se copió o movió, o el motivo si no. */

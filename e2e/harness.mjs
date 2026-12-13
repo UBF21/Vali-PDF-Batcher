@@ -161,13 +161,19 @@ async function launch(opts = {}) {
       WEBVIEW2_USER_DATA_FOLDER: path.join(WORK, "webview"),
       // Solo en el binario de depuración: abrir/mostrar se anota aquí en vez de abrir el Explorador (en release se ignora).
       VALI_OPENER_LOG: OPENER_LOG,
+      // Solo depuración: ajustes del motor que una prueba concreta necesita (p. ej. un disco pequeño imaginario).
+      ...(opts.env ?? {}),
     },
   });
   const cdp = `http://127.0.0.1:${CDP_PORT}`;
-  await waitFor(() => reachable(`${cdp}/json/version`), "puerto de depuración de WebView2", 40000);
-  browser = await chromium.connectOverCDP(cdp);
-  page = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith(appUrl)), "la ventana de la app");
+  // Arranque en frío con la CPU ocupada (otra compilación, antivirus…): el límite es un tope, no una espera; en una máquina libre sale a los pocos segundos.
+  await waitFor(() => reachable(`${cdp}/json/version`), "puerto de depuración de WebView2", 90000);
+  browser = await chromium.connectOverCDP(cdp, { timeout: 90000 });
+  page = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith(appUrl)), "la ventana de la app", 90000);
   page.setDefaultTimeout(15000);
+  // Causa raíz de la intermitencia del e2e: con la CPU ocupada (p. ej. un `cargo` en paralelo) Vite tarda más de los 15 s por omisión en
+  // servir los módulos tras `page.reload()` y el evento «load» no llega a tiempo (TimeoutError en resetApp). Las navegaciones tienen su propio margen.
+  page.setDefaultNavigationTimeout(90000);
   await installDialogStub();
   // La app guarda sus ajustes iniciales al arrancar: se espera a que se asiente antes de sembrar.
   await sleep(1500);
@@ -177,6 +183,8 @@ async function launch(opts = {}) {
 /** `opts.exe`: binario con la interfaz embebida (p. ej. el de `target/release`, que lleva el build de producción); sin él, el de depuración con Vite. */
 export function useApp(opts = {}) {
   before(async () => {
+    // El `after` de una suite anterior del mismo archivo borra WORK: se recrea para alojar la copia de los datos reales.
+    fs.mkdirSync(WORK, { recursive: true });
     if (fs.existsSync(APPDATA)) fs.renameSync(APPDATA, BACKUP);
     await launch(opts);
   });
@@ -212,7 +220,7 @@ export async function resetApp(settings = {}) {
   writeStore("profiles", []);
   writeStore("history", []);
   await page.reload();
-  await page.getByText(/Arrastra tus PDFs o una carpeta|Drag your PDFs or a folder here/).first().waitFor();
+  await page.getByText(/Arrastra tus PDFs o una carpeta|Drag your PDFs or a folder here/).first().waitFor({ timeout: 60000 });
 }
 
 /** Elige una opción de un Select de shadcn (Radix): abre el combobox por su nombre y pulsa la opción por su texto exacto. */
