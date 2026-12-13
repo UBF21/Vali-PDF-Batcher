@@ -45,10 +45,10 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 5.3 máx. páginas y peso, al menos uno, validación inline | `RulesPanel`, `settings.ts` | U; E `layout` | Cumplido | |
 | 5.3 presets 25/50/100 págs y 5/10/20 MB | `LimitPresets.tsx` | U (3) | Cumplido | Sin e2e ni captura propios; la prueba del componente se escribió junto con él |
 | 5.4 barra «Guardar en» visible | `BatchView` | E `layout` | Cumplido | |
-| 5.4 destino por defecto `Unidos` junto al origen | `destination.ts`, `App.tsx` | U; E `destino-acciones` (188) | Parcial | Con un solo origen sí; con varios no propone «la última usada» |
+| 5.4 destino por defecto `Unidos` junto al origen | `destination.ts`, `App.tsx` | U; E `destino-acciones` (188) | Parcial | `App.tsx:118-122`: con todos los PDFs en una carpeta propone `Unidos` si aún no hay destino. El destino elegido se guarda en ajustes y se conserva (eso hace de «último usado»), pero con varios orígenes y sin destino previo no propone nada |
 | 5.4 disposición plana o subcarpeta | `merge.rs`, `naming.rs` | U; `e2e_real` | Cumplido | |
 | 5.4 plantilla con variables y vista previa | `naming.rs` | U | Cumplido | |
-| 5.4 conflictos renombrar, omitir, sobrescribir | `merge.rs` | `e2e_real conflict_policies` | Cumplido | La confirmación explícita de «Sobrescribir» en la UI no se verificó en e2e |
+| 5.4 conflictos renombrar, omitir, sobrescribir | `merge.rs`, `RulesOutput.tsx:49` | `e2e_real conflict_policies` | Parcial | El motor aplica las tres políticas (probado). El spec pide «sobrescribir (con confirmación explícita)» y la interfaz NO la tiene: elegir «Sobrescribir» en el selector basta (solo avisa de la plantilla sin `{n}`, `BatchView.tsx:123`). Cerrable por código |
 | 5.4 escritura atómica `.part` | `merge.rs` | U; `e2e_real` | Cumplido | |
 | 5.5 dejar, copiar, mover, verificar antes de borrar | `originals.rs` | U; E `originales`; `originals_bookmarks_real.rs` | Cumplido | |
 | 5.5 cancelar deja los originales intactos | `merge.rs` | E `cancelar-pausar` (150-152) | Cumplido | |
@@ -71,12 +71,12 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 5.19 carpeta vigilada | no | n/a | No cumplido | diferido por spec (v2) |
 | 5.20 plan visible sin ejecutar | plan en vivo | E `layout` | Cumplido | |
 | 5.20 exportar el plan como CSV | `planCsv.ts`, botón «Exportar plan» en `BatchView` (diálogo de guardar existente + `export_text`) | U `planCsv.spec`, `BatchView.spec` (3); E `plan-destello` (páginas y pesos reales contra qpdf, pendientes, cancelar, error) | Cumplido | lote F |
-| 5.20 pausar, reanudar, cancelar | `RunPanel`, `merge.rs` | U; E `cancelar-pausar` (150-152) | Parcial | La pausa actúa entre lotes, no entre documentos |
-| 5.20 reintentar solo fallidos | «Reintentar pendientes» | U BatchView | Parcial | Reintenta pendientes; el reintento de lotes fallidos no se verificó |
+| 5.20 pausar, reanudar, cancelar | `RunPanel`, `RunActions`, `merge.rs:833` (espera entre lotes), `lib.rs` `pause_merge` | U `RunPanel.spec` (70-105), `merge.rs` (`a_paused_run_waits_between_lots_and_resumes`, `cancelling_while_paused…`); E `cancelar-pausar` (150-152), `escena-union` | Parcial | Límite del motor: la pausa actúa entre lotes, no entre documentos (qpdf une cada lote de una vez). Un lote en curso termina antes de detenerse |
+| 5.20 reintentar solo fallidos | `hooks.ts` `retryPending` (pendientes + documentos de lotes fallidos, `LotResult.docs` desde `merge.rs`), `ResultBanner.tsx` (etiqueta «pendientes» / «lotes fallidos» / ambos) | U `hooks.spec` (705-740, solo pendientes), `ResultBanner.spec` (137, botón «Reintentar lotes fallidos»); e2e `escena-union` provoca un lote fallido real pero NO pulsa el reintento | Parcial | Implementado (lote G). Falta una prueba del hook con un lote fallido (qué rutas vuelven) y un e2e que reintente tras el fallo real. Cerrable por código |
 | 5.20 atajos de teclado | `shortcuts`, `rowKeys.ts`, `paste.ts` | U; E `ventana-teclado` (180-187) | Cumplido | |
 | 5.20 paleta de comandos | `CommandPalette.tsx`, `paletteCommands.ts` | U (4+3+1); E `ventana-teclado` (192) | Cumplido | lote E |
 | 5.20 interfaz en español e inglés, preparada para más idiomas | `src/i18n/*`, `src/locales/{es,en}.json` y `{es,en}.docs.json` (la ayuda, de carga perezosa; el inglés también se descarga bajo demanda), `src-tauri/src/i18n.rs`, selector en Ajustes, `docs/i18n-anadir-un-idioma.md` | U: guardias de paridad es↔en, variables, plurales, claves usadas y sin usar, ratchet de literales (baseline vacío), `i18nAppEn.spec` (recorrido completo de la app en inglés sin español residual), `i18nViewsEn.spec`, `docsContent.en.spec`, `toyLocale.spec` (idioma de juguete `xx`: solo catálogos + entrada en `LOCALES`), `docs.spec`/`catalogs.spec` (carga bajo demanda); Rust: `cargo test` (reportes, hoja índice con título «Contents» y mensajes en inglés, diagnósticos del motor traducidos `engine/detail_tests.rs`); E `idioma-completo` (ventana real: todas las pantallas en inglés, unión con `Reporte_` en `,` y columnas estables, hoja índice en inglés leída del PDF, `Pendientes_`/`Resumen_` en inglés, notificación en inglés, error del motor traducido, ayuda, Automático con idioma de sistema simulado, cambio en caliente que conserva el lote, sin desbordes a 1280/900/720 px) y `idioma-deshacer` | Cumplido | CA6 y CA7 cumplidos (paquete principal 1 123,06 → 1 020,98 kB; crecimiento neto de i18n ≈ 72 kB < 80). Límites: el texto de error que no es de la aplicación (stderr de qpdf, biblioteca PDFium, errores del sistema operativo) viaja sin traducir dentro de su frase traducida; los nombres de las variables de plantilla (`{paginas}`, `{peso}`…) y de las columnas CSV son estables a propósito; las entradas de historial guardadas antes de la migración se muestran en el idioma en que se escribieron; no hay revisión de un hablante nativo; los diálogos del sistema operativo siguen el idioma de Windows |
-| 5.20 modo claro/oscuro/sistema | `theme.ts`, `ThemeToggle.tsx` | U; E `tema-movimiento` (170-179) | Cumplido | lote E; contraste AA medido en cada vista |
+| 5.20 modo claro/oscuro/sistema | `theme.ts`, `ThemeMenu.tsx` | U `theme.spec`, `ThemeMenu.spec`; E `tema-movimiento` (170-179) | Cumplido | lote E; contraste AA medido en cada vista |
 | 5.20 notificación de Windows | `tauri-plugin-notification`, `notify.ts`, ajuste `notifyOnFinish` | U `notify.spec`; E `ajustes` (decisión, módulo sustituido); E `notificacion-real` (plugin y backend reales, sin sustituir nada) | Cumplido | e2e `notificacion-real`: la app termina una unión real con la ventana sin foco y el servicio de notificaciones de Windows (WPN, `wpndatabase.db`) recibe el aviso «Unión terminada» / «1 lote unido.» (el binario de depuración se atribuye al AppUserModelID de PowerShell). Atribución instalada: el instalador NSIS generado (`target/release/nsis/x64/installer.nsi` + `shell.nsh`) fija el AppUserModelID `vali.pdf.batcher` (= `identifier`, el que usa el plugin en la app instalada) en los accesos directos; no se pudo ejecutar el instalador aquí (la ejecución fue denegada), por eso la comprobación visual del banner y de la atribución instalada queda en la guía manual 7.5 |
 
 ## §6. Contraseñas
@@ -101,8 +101,8 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 7.3 menú contextual por fila, tarjeta, lote y archivo generado | `contextMenu/` (`menuModel.ts` puro, `RowContextMenu.tsx`, `performAction.ts`, `useMenuPerform.tsx`, `MoveDialog.tsx`, `suppressNative.ts`), `ResultLots.tsx` (`OutputMenu`) | U `menuModel.spec` (26), `targets.spec`, `RowContextMenu.spec`, `performAction.spec`, `useMenuPerform.spec`, `MoveDialog.spec`, `ResultLots.spec`, `suppressNative.spec`; E `menu-contextual` (ratón, Mayús+F10 y tecla Menú, copiar, quitar y deshacer, mover a otro lote, selección múltiple, lote con confirmación, contraseña, miniaturas, archivo generado, 500 documentos), `menu-nativo-produccion` (exe de producción); C 171, 172 | Cumplido | Clic derecho, tecla Menú y Mayús+F10; el foco vuelve a la fila al cerrar; abre en < 100 ms con 500 documentos. «Abrir PDF» y «Mostrar» pasan por comandos propios que validan y llaman al plugin oficial `opener` desde Rust (la ventana no tiene permisos `opener:*`). Lo que no se pudo ver aquí: lector de pantalla real (paso manual 7.9) |
 | 7.4 cuadrícula por lote | `LotGrid.tsx` | U; E `miniaturas` | Cumplido | |
 | 7.4 virtualización con muchos documentos | Lista (`virtualRows.ts`, `DocRow.tsx`) y rejilla de Miniaturas (`gridVirtual/`, `LotGridVirtual.tsx`, `LotCard.tsx` `memo`, `anchor.ts`) | U `LotListVirtual.spec`, `DocRow.spec`, `virtualJump.spec`, `LotGridVirtual.spec`, `LotCard.spec`, `LotGridParts.spec`, `gridKeys.spec`, `gridLayout.spec`, `useGridWidth.spec`, `anchor.spec`; E `virtualizacion` (500 documentos), `rejilla-virtual` (500 facturas reales: decenas de tarjetas pintadas, Inicio/Fin, flechas 2D, un solo tope de Tab, selección que sobrevive al desplazamiento, ancla Lista↔Miniaturas y al cambiar de ancho, quitar a mitad sin salto, miniaturas solo de lo visible), `rendimiento-rejilla`; C 173 | Cumplido | Con más de 120 documentos la rejilla solo pinta las tarjetas visibles (≈ 20 de 500). Hallado y corregido en el e2e: el ancla al cambiar de vista o de columnas se quedaba a varias filas hasta medir las alturas reales (`settleScroll`) y tomaba como referencia la primera fila pintada, no la primera visible |
-| 7.5 panel de reglas | `RulesPanel` | U | Parcial | Faltan las opciones avanzadas de v1.1 y v2 |
-| 7.6 ejecución: fases, documento, Pausar, Cancelar | `RunPanel` | U; E `cancelar-pausar` | Parcial | Más simple que la animación aprobada |
+| 7.5 panel de reglas | `RulesPanel.tsx` (acordeón: Límites, Orden, Salida, Extras), `RulesLimits.tsx` (selector de perfil), `RulesMore.tsx`, `RulesOutput.tsx`, `PendingPasswords.tsx` (`CommonPassword`, contraseña común) | U `RulesPanel*.spec` (6 archivos, 42 pruebas), `rulesDirty.spec`, `rulesSummary.spec`; E `reglas-panel`, `reglas-ui` | Cumplido | Cubre límites, orden, salida con plantilla y vista previa, originales, perfil activo y recálculo al instante. La contraseña común vive en la barra de pendientes, no en el panel. Las «opciones avanzadas» (optimizar, dividir, blancas, normalizar, cifrar) no existen porque el spec las difiere (filas 5.8, 5.9, 5.12 a 5.14) |
+| 7.6 ejecución: fases, documento, Pausar, Cancelar | `RunPanel`, `RunPhases` (fases anunciadas por el motor), `RunHeader`, `RunWall`, `RunRail`, `RunLots`, `RunStats`, `RunActions` | U `RunScene.spec`, `RunStage.spec`, `RunPanel.spec`, `RunLots.spec`, `RunStats.spec`, `runModel.spec`; E `escena-union` (fases en orden, lote fallido en vivo), `cancelar-pausar`, sin scroll global (capturas 212) | Parcial | Hay porcentaje, fases reales, lotes sellados/en curso/fallidos, lista de lotes, Pausar y Cancelar. Falta el «documento actual» por nombre: qpdf une el lote entero, así que solo se muestra el lote en curso (límite del motor) |
 | 7.7 resultado y acciones | `ResultBanner` | U; E `jornada-real` (71) | Cumplido | |
 
 ## §8. Datos de salida
@@ -124,10 +124,10 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 10.2 errores en tinta neutra | componentes de error | E `errores` (160-166) | Cumplido | Capturas 162 y 165 revisadas a ojo |
 | 10.5 iconos | lucide-react | n/a | Cumplido | |
 | 11.1 reglas de movimiento | CSS | E `tema-movimiento` | Cumplido | |
-| 11.2 animación de proceso aprobada | `RunPanel` | n/a | Parcial | No comparada contra la referencia 02 |
+| 11.2 animación de proceso aprobada | `RunStage.tsx`, `RunWall.tsx`, `RunRail.tsx`, `RunLotCard.tsx` (anillo, montón, cuadernillo con lomo y cinta), `runFlight.ts`/`useRunFlights.ts` (vuelo con estela, onda), `run-motion.css`, `RunHeader.tsx` (NumberFlow 48 px), `RunStats.tsx` (tiempo y ETA) | U `useRunFlights.spec`, `RunStage.spec`, `RunScene.spec`, `RunStats.spec`; E `escena-union` (capturas 212, 266-268, 273) | Parcial | Implementados los puntos 1 a 3, 5 (vuelo, anillo, onda, sello, cuadernillo, riel), 7 en parte y 9 (ETA). No hay: aceleración progresiva de ritmo (+70 %), lista de verificaciones de «Guardar» (marcadores, originales, reporte) ni lista de actividad con FLIP, ni cierre con número de lotes y ola de barras. Nunca se comparó punto por punto con la referencia 02 |
 | 11.3 contadores rodantes | contador | U | Cumplido | |
 | 11.4 reducir movimiento | CSS | E `tema-movimiento` (`document.getAnimations()`) | Cumplido | |
-| 11.5 la animación refleja el trabajo real | `RunPanel` | U | Cumplido | |
+| 11.5 la animación refleja el trabajo real | `runModel.ts`, `RunPhases.tsx`, `merge-progress.outcomes` | U `runModel.spec`, `RunScene.spec`; E `escena-union` | Cumplido | Fases y estado de cada lote vienen del motor; no hay simulación |
 
 ## §12. Arquitectura
 
@@ -140,7 +140,8 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 12.5 limitar eventos a 30/s | `throttle.rs` (`Throttle`, `MergeGate`, `AnalyzeGate`), `lib.rs` | U Rust (7); E `virtualizacion` (análisis de 500 documentos: 33 eventos, máximo 30/s, el último siempre llega) | Cumplido | lote F; el cambio de lote y el 100 % nunca se descartan |
 | 12.6 miniaturas y caché | `thumbs.rs` | U; E | Cumplido | |
 | 12.7 persistencia JSON atómica | `settings`, `profiles`, `history` | U | Cumplido | |
-| 12.8 plan de 1000 documentos, 100 archivos en menos de 5 s | `plan.rs`, `e2e_real.rs` | los G4 son `ignored` | Parcial | G4 de 100 y 500 documentos no ejecutados en este lote |
+| 12.8 analizar 100 PDFs en menos de 5 s | `e2e_real.rs` (`g4_hundred_files…`, `g4_five_hundred_files…`, NO ignorados) | `cargo test --test e2e_real g4`: 100 archivos, análisis 88 ms y unión 1,49 s; 500 archivos, análisis 760 ms y unión 2,41 s | Cumplido | Corpus sintético de 3 páginas por archivo, no «PDFs típicos de 5 MB»; la cota del test es holgada (60 s y 120 s). Solo se ignora `write_g4_corpus_for_memory_measurement` |
+| 12.8 `plan_lots` de 1000 documentos en menos de 20 ms | `plan.rs` | n/a | Parcial | Hay pruebas de propiedades, pero ninguna mide el tiempo con 1000 documentos. Cerrable con una prueba corta |
 | 12.8 60 fps con 500 filas virtualizadas | `LotList` virtualizada, filas `memo` | E `rendimiento-lista` (build de producción: `target/release`, interfaz empaquetada, 500 facturas reales, desplazamiento sostenido 3 s): 1500, 3000 (3 pasadas) y 6000 px/s: 179 fotogramas, media 16,67 ms (60,0 fps), p95 16,8 a 17,2 ms, máx 17,4 ms; umbral del e2e: media ≥ 58 fps y p95 ≤ 20 ms | Cumplido | Medido en producción, sin optimizaciones adicionales ni umbral rebajado; en desarrollo (React en modo dev) daba ≈ 54 fps y ya no se asevera allí. Es el techo del monitor (60 Hz): todo fotograma llegó a tiempo. Rejilla de Miniaturas (e2e `rendimiento-rejilla`, mismo método y umbrales, 500 facturas reales): 1500, 3000 (3 pasadas) y 6000 px/s: 179 fotogramas, media 16,67 ms (60,0 fps), p95 17,0 a 17,1 ms, máx 17,2 ms. |
 | 12.8 memoria pico menor de 1 GB con PDFs de 100 MB | n/a | n/a | NV | Requiere corpus grande y medición manual |
 
@@ -152,7 +153,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 0 páginas | `engine` | U | Cumplido | |
 | Cifrado sin clave o errónea | §6 | E | Cumplido | |
 | Sin espacio en disco | `qpdf.rs merge_failure` | U | Parcial | Se clasifica el error de escritura; no hay estimación previa |
-| Ruta larga o caracteres inválidos | `naming.rs` | U | Parcial | Se sanean; no se acorta con hash |
+| Ruta larga o caracteres inválidos | `naming.rs:46-62` (`sanitize`, `MAX_NAME` 120, sufijo `~hash` FNV) | U `long_names_that_differ_only_after_the_cut_stay_distinct`, `long_names_are_capped_at_120` | Parcial | Los nombres se sanean y los largos se acortan con hash (esto ya estaba mal descrito). No se controla el largo de la ruta completa (carpeta de destino profunda + nombre > 260), y no hay prueba de ello |
 | Archivo bloqueado o en uso | `originals.rs` | E `originales` (88) | Parcial | Aviso en originales; el reintento x3 al leer no se verificó |
 | Origen cambia o desaparece | `merge.rs seal_one`, `lib.rs check_request` | U (4 nuevos); `e2e_real`; E `errores` | Cumplido | lote E: se excluye con aviso y el resto del lote se une |
 | Conflicto de nombre | §5.4 | `e2e_real` | Cumplido | |
@@ -194,11 +195,14 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 16.1 integración con PDFs reales | `tests/*_real.rs` | `cargo test` | Cumplido | |
 | 16.1 UI con Vitest | `src/*.spec.*` | `pnpm vitest run` | Cumplido | |
 | 16.1 e2e, claro/oscuro, movimiento reducido, capturas | `e2e/` | E | Parcial | Las capturas se guardan y se revisan a ojo; no se comparan automáticamente con las de referencia |
-| 16.1 rendimiento 100 y 500 documentos | `e2e_real.rs` | `ignored` | Parcial | No ejecutado en este lote |
+| 16.1 rendimiento 100 y 500 documentos | `e2e_real.rs` (G4), e2e `rendimiento-lista`, `rendimiento-rejilla`, `virtualizacion` | G4 ejecutado en la revisión final (ver 12.8); 500 facturas reales a 60 fps | Cumplido | Las cotas de G4 son holgadas (detectan regresiones de órdenes de magnitud, no miden contra un objetivo fino) |
 | 16.2 instalador NSIS por usuario | `tauri.conf.json` | n/a | NV | Guía manual 7.4 |
 | 16.2 firma de código | n/a | n/a | NV | Sin certificado |
 | 16.3 M0 a M2 | | | Cumplido | |
-| 16.3 M3 (re-corte, verificación completa), M4, M5 | | | No cumplido | diferido por spec |
+| 16.3 M3: miniaturas, duplicados, límite por peso con re-corte | ver 5.15, 5.11, 4.2 | ver esas filas | Cumplido | Estaban en «No cumplido» por error de redacción |
+| 16.3 M3: páginas en blanco, «verificación completa» | n/a | n/a | No cumplido | Páginas en blanco: diferido por spec (v1.1). «Verificación completa» no está definida en el spec; la verificación existente es la de la copia antes de borrar originales (5.5) |
+| 16.3 M4: hoja índice | `indexsheet.rs`, `merge.rs` | E `reportes-b2` (94) | Cumplido | Ver 5.7 |
+| 16.3 M4 (dividir, optimizar relleno, cifrar, normalizar) y M5 | n/a | n/a | No cumplido | diferido por spec |
 
 ## §17. Decisiones abiertas y riesgos
 
@@ -254,3 +258,52 @@ Bitdefender, diálogos nativos reales, Explorador real, instalador NSIS firmado,
 **D. Revisión visual real.** El `resize_window` de Chrome MCP no cambia el tamaño real de la ventana; se usó `playwright-core` sobre Chrome real con emulación CDP (`Emulation.setDeviceMetricsOverride`) a 1600/1200/900/720, claro y oscuro, y `reducedMotion`. No es un iframe. Correcciones hechas: resultados a 720×560 (estadísticas compactas, acciones siempre visibles), visor de PDF a <900 px (la vista previa y el detalle ya no se tapan; el zoom funciona) y **foco por teclado** (contorno de 2 px con `--focus-ring`, ≥3:1 en claro y oscuro, comprobado en `contrast.spec.ts`). Capturas finales 274-298 en `docs/design/screenshots/` (`NNN-revision-*`).
 
 Límites: no se abrió una a una cada combinación oscuro × cada ancho (se abrieron representativas); la emulación de reducir movimiento la cubre el e2e existente, no una captura propia nueva.
+
+## Conciliación posterior a los lotes F y G
+
+Cada fila se contrastó con el código y las pruebas de la rama (`2ed86c0`). Se confirmó que existen los archivos y las pruebas citados, salvo `ThemeToggle.tsx` (hoy `ThemeMenu.tsx`, corregido). Estado de las pruebas en esa fecha: `pnpm vitest run` 1179 pruebas en verde; `cargo test --test e2e_real g4` en verde (100 archivos: análisis 88 ms, unión 1,49 s; 500 archivos: análisis 760 ms, unión 2,41 s). No se volvieron a correr los e2e de ventana real: su evidencia es la registrada en cada fila.
+
+Filas cambiadas: 5.4 conflictos (Cumplido a Parcial: falta la confirmación explícita de «Sobrescribir»), 5.4 destino (matizada), 5.20 reintentar fallidos (matizada, sigue Parcial), 5.20 pausar (evidencia), 5.20 tema (archivo corregido), 7.5 (Parcial a Cumplido), 7.6 (matizada, sigue Parcial), 11.2 (matizada con lo hecho y lo que falta, sigue Parcial), 11.5 (evidencia), 12.8 (dividida: análisis de 100 archivos Cumplido; plan de 1000 documentos Parcial sin medición), 13 ruta larga (la descripción anterior era falsa: ya hay recorte con hash), 16.1 rendimiento (Parcial a Cumplido) y 16.3 (dividida por hito; M3 sin «No cumplido» indebido).
+
+## Trabajo restante
+
+Lista cerrada y priorizada. Nada de lo que no está aquí queda pendiente en el alcance del MVP.
+
+### (a) Parciales cerrables por código
+
+1. **Confirmación explícita de «Sobrescribir»** (§5.4): el spec la pide y la interfaz no la tiene. Un `ConfirmDialog` al elegir la opción o al pulsar Unir, más prueba unitaria y e2e. Es la única diferencia del spec que cambia el comportamiento de forma visible y con riesgo de pérdida de datos.
+2. **Reintento de lotes fallidos** (§5.20): prueba de `retryPending` con un lote `failed` que trae `docs` (qué rutas vuelven y cuáles no) y un e2e que reintente tras el fallo real de `escena-union`.
+3. **Medir `plan_lots` con 1000 documentos < 20 ms** (§12.8): una prueba corta en `plan.rs`.
+4. **Lista de verificaciones de «Guardar» y cierre de la animación** (§11.2 puntos 6 y 7): se pueden enlazar a las fases `index`, `originals`, `reports` que el motor ya anuncia. Aceleración progresiva y lista de actividad con FLIP son cosméticos y pueden quedar fuera.
+5. **Destino por defecto con varios orígenes** (§5.4): decidir una regla (p. ej. carpeta del primer documento) o dejar el comportamiento actual documentado.
+6. **Ruta completa larga** (§13): comprobar que destino + nombre no pasa de 260 caracteres y avisar o acortar; con prueba.
+7. **Orden manual: persistencia y arrastre** (§5.2): guardar el orden manual con el perfil o la sesión. El arrastre sigue bloqueado por `dragDropEnabled` (ver c).
+8. **Objetivos táctiles de 40 px en el resto de controles** (§15): solo se midieron las acciones de tarjetas; extender la medición del e2e a filas, barra lateral y botones de iconos.
+9. **Reintento ×3 al leer un archivo en uso** (§13) y **estimación previa de espacio en disco** (§13): hoy se clasifica el error y se avisa, sin reintento ni estimación.
+10. **Enlaces simbólicos en rutas de entrada y destino** (§14): `check_request` no los trata; solo se canoniza en `open_document`.
+
+### (b) Diferidos por el spec (v1.1, v2, M3 a M5)
+
+- v1.1: optimizar relleno (5.8), modo dividir (5.9), páginas en blanco (5.12), cifrado de la salida (5.14), encadenar con el descompresor y argumentos de línea de comandos (5.18).
+- v2: normalización de tamaño (5.13), carpeta vigilada (5.19).
+- Opciones avanzadas del panel de reglas (7.5) y «verificación completa» de M3, esta última sin definición en el spec: dependen de lo anterior o requieren definirla primero.
+
+### (c) Límites conocidos (no se corrigen sin cambiar de diseño)
+
+- La pausa y el «documento actual» actúan por lote, no por documento: qpdf une cada lote de una vez (§5.20, §7.6).
+- Arrastrar filas para reordenar choca con `dragDropEnabled` de Tauri (se cubre con Subir/Bajar, «Mover a otro lote…» y teclado).
+- Texto de error ajeno a la app (stderr de qpdf, PDFium, sistema operativo) viaja sin traducir dentro de su frase traducida; nombres de variables de plantilla y columnas CSV son estables a propósito; los diálogos nativos siguen el idioma de Windows.
+- La app no descarga archivos «solo en la nube»: los deja pendientes (decisión de producto).
+- Los e2e comparan a ojo con las capturas de referencia; no hay comparación automática de píxeles (§16.1).
+- Los G4 usan un corpus sintético de pocas páginas y cotas holgadas, no PDFs de 5 MB ni de 100 MB.
+
+### (d) Pasos manuales del usuario (guía `docs/verificacion-manual-m1.md`, 7.1 a 7.7)
+
+1. Escaneo de Bitdefender y falsos positivos del antivirus (§14, §17).
+2. Instalar el NSIS generado, ver el banner de notificación con la atribución instalada, la X real de la barra de título y la impresión de fluidez con la app instalada.
+3. Diálogos nativos reales (elegir carpeta, abrir archivos) y Explorador real.
+4. Lector de pantalla real (NVDA o Narrador) sobre roles ARIA y `aria-live` (§15).
+5. Memoria pico con PDFs de 100 MB (§12.8, < 1 GB).
+6. Certificado de firma de código: decidir si se compra; sin él quedan los avisos de SmartScreen (§16.2).
+7. Revisión de un hablante nativo del catálogo inglés.
+8. Comparar la animación de proceso con la referencia 02 a ojo, para decidir cuánto del punto (a)4 hace falta.
