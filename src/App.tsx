@@ -6,6 +6,7 @@ import { notifyFinished } from "./notify";
 import type { Finished } from "./types";
 import type { RunInfo } from "./hooks";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { OverwriteDialog } from "./OverwriteDialog";
 import { defaultDestination } from "./destination";
 import { useBatch } from "./hooks";
 import { MenuButton } from "./MenuButton";
@@ -171,6 +172,7 @@ export default function App() {
         destructive={false}
         onConfirm={apply.confirm}
       />
+      <OverwriteDialog files={batch.overwriteAsk} onCancel={batch.cancelOverwrite} onConfirm={batch.confirmOverwrite} />
       <ConfirmDialog
         open={closeGuard.asking}
         onOpenChange={(open) => !open && closeGuard.keepRunning()}

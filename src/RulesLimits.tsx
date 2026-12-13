@@ -105,7 +105,7 @@ function MoreOptions({ children, startOpen }: { children: ReactNode; startOpen: 
   const [open, setOpen] = useState(startOpen);
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="grid gap-1">
-      <CollapsibleTrigger className="flex items-center gap-1 justify-self-start rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+      <CollapsibleTrigger className="relative hit-40 flex items-center gap-1 justify-self-start rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
         <ChevronRight className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} aria-hidden />
         {t("rules.limits.more")}
       </CollapsibleTrigger>
@@ -162,7 +162,7 @@ export function LimitsSection({
         </Field>
         <Field label={t("rules.limits.weight")}>
           {(id) => (
-            <InputGroup className="h-8">
+            <InputGroup className="h-10">
               <InputGroupInput id={id}
                 aria-label={t("rules.limits.weightAria")}
                 className="px-2 text-sm tabular-nums"
@@ -182,7 +182,7 @@ export function LimitsSection({
       <MoreOptions startOpen={s.slackPercent !== DEFAULT_SETTINGS.slackPercent || s.exceedsIgnoresSlack !== DEFAULT_SETTINGS.exceedsIgnoresSlack || !s.recutByWeight}>
         <Field label={t("rules.limits.slack")} help={{ topic: t("rules.limits.slackTopic"), text: t("rules.limits.slackHelp") }}>
           {(id) => (
-            <InputGroup className="h-8">
+            <InputGroup className="h-10">
               <InputGroupInput id={id}
                 className="px-2 text-sm tabular-nums"
                 inputMode="numeric"

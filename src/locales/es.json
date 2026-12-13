@@ -438,6 +438,9 @@
       "exportRemote": "Solo se puede guardar el reporte en una carpeta local.",
       "exportCsv": "El reporte debe guardarse como archivo .csv.",
       "openRemote": "Solo se pueden abrir rutas locales",
+      "pathInvalid": "La ruta no es válida.",
+      "badRanges": "Los rangos de páginas de un documento no son válidos.",
+      "linkRemote": "La ruta es un enlace que apunta a un recurso de red o dispositivo: no se admite.",
       "folderGone": "La carpeta ya no existe",
       "fileGone": "El archivo ya no existe",
       "onlyPdf": "Solo se pueden abrir PDF locales",
@@ -818,6 +821,15 @@
     "addFiles": "Añadir PDFs…",
     "addFolder": "Añadir una carpeta…",
     "welcome": "Ver la bienvenida"
+  },
+  "overwrite": {
+    "title": "¿Sobrescribir archivos existentes?",
+    "body_one": "En la carpeta de destino ya existe {{count}} archivo con el nombre de un lote. Si continúas, se reemplazará y no se puede deshacer.",
+    "body_other": "En la carpeta de destino ya existen {{count}} archivos con nombres de lotes. Si continúas, se reemplazarán y no se puede deshacer.",
+    "listAria": "Archivos que se sobrescribirán",
+    "more_one": "y {{count}} más",
+    "more_other": "y {{count}} más",
+    "confirm": "Sobrescribir"
   },
   "app": {
     "applyTitle": "¿Aplicar el perfil «{{name}}»?",

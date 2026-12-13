@@ -96,11 +96,34 @@ fn real_binaries_read_and_merge_tiny_pdfs() {
     for (name, _, qpdf) in &available {
         let out = tmp.path().join(format!("out-{}.pdf", name.len()));
         let inputs = [
-            MergeInput { path: a.clone(), password: None, pages: 1, size: None, modified: None },
-            MergeInput { path: b.clone(), password: None, pages: 2, size: None, modified: None },
+            MergeInput { path: a.clone(), password: None, pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None },
+            MergeInput { path: b.clone(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None },
         ];
         let written = QpdfMerger::new(qpdf.clone()).merge(&inputs, &out).unwrap_or_else(|e| panic!("[{name}] {e}"));
         assert_eq!(written, 3, "[{name}]");
         assert_eq!(reader.inspect(&out, None).unwrap().pages, 3, "[{name}] PDFium relee la unión");
     }
+}
+
+/// F-RANGOS con el qpdf real: una entrada con rangos aporta solo esas páginas, en orden, junto a otra entera.
+#[test]
+fn real_qpdf_merges_only_the_selected_page_ranges() {
+    if !cfg!(windows) {
+        eprintln!("saltada: los binarios descargados son de Windows");
+        return;
+    }
+    let Some((_, _, qpdf)) = layouts().into_iter().rev().find(|(_, res, q)| res.join("pdfium.dll").is_file() && q.is_file()) else {
+        eprintln!("saltada: no hay binarios descargados");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let a = write_pdf(tmp.path(), "a.pdf", 10);
+    let b = write_pdf(tmp.path(), "b.pdf", 2);
+    let mut ranged = MergeInput::plain(a, None, 10);
+    ranged.ranges = vec![vali_pdf_batcher_lib::engine::PageRange { from: 1, to: 3 }, vali_pdf_batcher_lib::engine::PageRange { from: 5, to: 5 }, vali_pdf_batcher_lib::engine::PageRange { from: 9, to: 10 }];
+    assert!(ranged.check_ranges().is_ok());
+    let inputs = [ranged, MergeInput::plain(b, None, 2)];
+    let out = tmp.path().join("out.pdf");
+    let written = QpdfMerger::new(qpdf).merge(&inputs, &out).unwrap();
+    assert_eq!(written, 6 + 2, "6 páginas seleccionadas de a.pdf y las 2 de b.pdf");
 }

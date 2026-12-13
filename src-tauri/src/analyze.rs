@@ -123,7 +123,7 @@ mod tests {
         // Escanear la carpeta lo incluye (por su extensión) sin leerlo.
         assert_eq!(crate::scan::expand_paths(&[t.path().to_string_lossy().into_owned()]), vec![p.clone()]);
         // Si se cuela en un lote, se excluye con aviso en vez de descargarlo.
-        let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None };
+        let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None, ranges: Vec::new(), piece: None };
         assert!(crate::merge::changed_since_analysis(&input).is_some_and(|m| m.contains("nube")));
     }
 

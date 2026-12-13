@@ -105,7 +105,7 @@ function useCarousel(selected: string) {
   return { ref, edges, handlers };
 }
 
-const ITEM = "h-6 min-w-0 px-2 text-[11px] tabular-nums";
+const ITEM = "h-10 min-w-10 px-2 text-[11px] tabular-nums";
 
 /** Un grupo de chips de una sola elección; volver a pulsar el elegido no lo quita (el límite se borra en su campo). */
 function ChipGroup({ label, values, unit, current, disabled, onPick }: { label: string; values: number[]; unit: "pages" | "mb"; current: string; disabled: boolean; onPick: (v: string) => void }) {

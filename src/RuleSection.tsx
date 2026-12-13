@@ -43,7 +43,7 @@ export function RuleSection({ title, icon: Icon, summary, open, changed, onToggl
     <Collapsible open={open} onOpenChange={onToggle} asChild>
       <section ref={ref} className={`border-t first:border-t-0 ${open ? "bg-muted/30" : ""}`}>
         <h3 className="m-0">
-          <CollapsibleTrigger className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 focus-visible:outline-none">
+          <CollapsibleTrigger className="flex min-h-10 w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 focus-visible:outline-none">
             <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 text-[13px] font-semibold">

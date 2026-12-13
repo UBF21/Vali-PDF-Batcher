@@ -116,7 +116,8 @@ describe("lote fallido en vivo", { skip }, () => {
       await page.getByText(/En pausa/).waitFor();
       await sleep(900);
       const st = await page.evaluate(() => [...document.querySelectorAll("[data-testid=run-rail] [data-lot]")].map((e) => [Number(e.getAttribute("data-lot")), e.getAttribute("data-status")]));
-      if (st.some(([, s]) => s === "failed") && st.some(([, s]) => s === "pending")) seen = st;
+      // Se espera a que el lote 3 ya esté sellado: pausar justo entre el 2 y el 3 es una carrera de la prueba, no del producto.
+      if (st.some(([, s]) => s === "failed") && st.some(([, s]) => s === "pending") && st.find(([n]) => n === 3)?.[1] === "sealed") seen = st;
       else await page.getByRole("button", { name: "Reanudar" }).click();
       await sleep(120);
     }

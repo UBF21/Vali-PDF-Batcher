@@ -82,6 +82,27 @@ export interface MergeRequest {
   bookmarks: boolean;
   /** Reportes automáticos, metadatos y reglas aplicadas (spec §5.7, §8). */
   extras: RunExtras;
+  /** Identidad de la corrida: el motor la repite en `Progress` y `Finished`; la interfaz ignora los eventos de otra corrida. */
+  runId?: string;
+  /** Pasos sobre cada PDF unido (cifrado, normalizado, verificación). Solo existe en la petición; nunca se guarda. */
+  post?: PostProcess;
+}
+/** Un archivo del destino que la unión sobrescribiría (política «sobrescribir»). */
+export interface ConflictFile {
+  path: string;
+  name: string;
+  bytes: number;
+}
+/** Rango de páginas de un documento (desde 1, inclusivo). */
+export interface PageRange {
+  from: number;
+  to: number;
+}
+/** Pasos opcionales sobre el PDF unido; cada spec (cifrado, normalizar, verificar) añade los suyos. */
+export interface PostProcess {
+  verify?: "fast" | "standard" | "full";
+  verifyExhaustive?: boolean;
+  normalizeBestEffort?: boolean;
 }
 /** Un pendiente que quedó fuera del plan, para `Pendientes_…csv` (sin contraseñas). */
 export interface LeftOutRef {
@@ -130,6 +151,8 @@ export interface Progress {
   outcomes: LotMark[];
   /** Partes extra creadas por re-cortes por peso hasta ahora (ya contadas en `lotsTotal`). Ausente = 0. */
   extraLots?: number;
+  /** Corrida a la que pertenece este progreso (ausente en eventos antiguos). */
+  runId?: string;
 }
 export type LotStatus = "sealed" | "skipped" | "failed";
 /** Lo que pasó con el original de un documento: su nuevo lugar si se copió o movió, o el motivo si no. */
@@ -199,6 +222,8 @@ export interface Finished {
   originals?: { mode: OriginalsMode; dir: string } | null;
   /** Reportes CSV que el motor escribió en el destino; ausente si ningún lote se selló. */
   reports?: AutoReports | null;
+  /** Corrida a la que pertenece el resultado (ausente en eventos antiguos). */
+  runId?: string;
 }
 export type ReportKind = "report" | "pending" | "summary";
 export interface AutoReports {

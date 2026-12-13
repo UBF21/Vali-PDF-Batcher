@@ -44,7 +44,7 @@ function Brand() {
   const { t } = useLocale();
   return (
     <div className="flex items-center gap-3 px-1 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0">
-      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-primary text-primary-foreground ring-1 ring-border group-data-[collapsible=icon]:size-8" aria-hidden>
+      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-primary text-primary-foreground ring-1 ring-border group-data-[collapsible=icon]:size-10" aria-hidden>
         <Merge className="size-5" />
       </span>
       <div className="min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
@@ -56,7 +56,7 @@ function Brand() {
 }
 
 const ITEM_CLASS =
-  "relative data-active:bg-primary/10 data-active:text-foreground data-active:[&>svg]:text-primary data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-primary group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>span]:hidden";
+  "relative data-active:bg-primary/10 data-active:text-foreground data-active:[&>svg]:text-primary data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-full data-active:before:bg-primary group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>span]:hidden";
 
 function NavItem({ item, active, count, onGo }: { item: Item; active: boolean; count?: number; onGo: (id: View) => void }) {
   const { t } = useLocale();

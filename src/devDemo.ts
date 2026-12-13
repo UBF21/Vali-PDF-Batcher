@@ -311,6 +311,8 @@ export function installDevDemo(): boolean {
     open_folder: (_c, a) => toast(`open_folder → ${a.path}`),
     reveal_in_folder: (_c, a) => toast(`reveal_in_folder → ${a.path}`),
     open_document: (_c, a) => toast(`open_document → ${a.path}`),
+    // Sin archivos previos en la demo: nada que sobrescribir.
+    list_conflicts: () => [],
     cancel_merge: () => {
       cancelled = true;
     },

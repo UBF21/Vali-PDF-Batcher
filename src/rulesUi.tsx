@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 /** Piezas compartidas del panel de reglas, hechas con los componentes de shadcn (Label, Select, Switch, Tooltip). */
 export const LABEL = "text-xs font-medium text-muted-foreground";
 /** Campo compacto: más bajo que el predeterminado de shadcn para que el panel quepa. */
-export const FIELD = "h-8 px-2 text-sm md:text-sm";
+export const FIELD = "h-10 px-2 text-sm md:text-sm";
 
 interface Help {
   /** Nombre corto del tema, para el nombre accesible del «?». */

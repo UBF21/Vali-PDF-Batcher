@@ -51,7 +51,7 @@ export function PasswordField({
         data-password-for={path}
         type="password"
         autoComplete="off"
-        className="h-9 max-w-64 flex-1 short:h-8"
+        className="h-10 max-w-64 flex-1"
         placeholder={t("pw.placeholder")}
         aria-label={t("pw.label", { name })}
         aria-invalid={wrong || undefined}
@@ -103,14 +103,14 @@ export function CommonPassword({ onApply }: { onApply: (password: string) => Pro
         id="common-password"
         type="password"
         autoComplete="off"
-        className="h-9 max-w-64 flex-1 short:h-8"
+        className="h-10 max-w-64 flex-1"
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
           setNote(null);
         }}
       />
-      <Button type="submit" variant="outline" className="short:h-8" aria-busy={busy || undefined} disabled={busy}>
+      <Button type="submit" variant="outline" aria-busy={busy || undefined} disabled={busy}>
         {t("pw.common.apply")}
       </Button>
       {note && (

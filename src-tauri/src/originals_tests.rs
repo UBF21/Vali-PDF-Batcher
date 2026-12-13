@@ -9,7 +9,7 @@ fn source(dir: &Path, name: &str, content: &[u8]) -> MergeInput {
     let p = dir.join(name);
     fs::write(&p, content).unwrap();
     let m = fs::metadata(&p).unwrap();
-    MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)) }
+    MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)), ranges: Vec::new(), piece: None }
 }
 
 fn req(dest: &Path, mode: OriginalsMode, lots: Vec<Vec<MergeInput>>) -> MergeRequest {
@@ -26,6 +26,8 @@ fn req(dest: &Path, mode: OriginalsMode, lots: Vec<Vec<MergeInput>>) -> MergeReq
         originals: mode,
         originals_dir: String::new(),
         bookmarks: false,
+        run_id: None,
+        post: Default::default(),
         extras: Default::default(),
     }
 }
@@ -59,6 +61,7 @@ fn sealed(r: &MergeRequest, status: impl Fn(u32) -> LotStatus) -> Vec<LotResult>
                     .map(|i| LotDoc {
                         name: i.path.file_name().unwrap().to_string_lossy().into_owned(),
                         path: i.path.to_string_lossy().into_owned(),
+                        piece: None,
                         pages: 1,
                         start_page: 1,
                         end_page: 1,
@@ -243,7 +246,7 @@ fn long_paths_over_260_characters_are_handled() {
     let p = deep.join("a.pdf");
     fs::write(long(&p), b"larga").unwrap();
     let m = fs::metadata(long(&p)).unwrap();
-    let a = MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)) };
+    let a = MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)), ranges: Vec::new(), piece: None };
     let r = req(&t.path().join("out"), OriginalsMode::Move, vec![vec![a.clone()]]);
     let mut res = sealed(&r, all_sealed);
     let dir = apply_originals(&r, &mut res).unwrap();

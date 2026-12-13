@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AnalyzeProgress, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
+import type { AnalyzeProgress, ConflictFile, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
 
 export const api = {
   /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
@@ -12,6 +12,8 @@ export const api = {
   planLots: (docs: DocInfo[], config: PlanConfig, order: OrderKey, descending: boolean) =>
     invoke<OrderedPlan>("plan_lots", { docs, config, order, descending }),
   startMerge: (request: MergeRequest) => invoke<void>("start_merge", { request }),
+  /** Archivos del destino que se sobrescribirían (vacío con otra política); valida la petición como `startMerge`. */
+  listConflicts: (request: MergeRequest) => invoke<ConflictFile[]>("list_conflicts", { request }),
   checkTemplate: (template: string, overwrite: boolean) => invoke<void>("check_template", { template, overwrite }),
   cancelMerge: () => invoke<void>("cancel_merge"),
   pauseMerge: (paused: boolean) => invoke<void>("pause_merge", { paused }),

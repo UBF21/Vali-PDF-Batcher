@@ -15,6 +15,7 @@ vi.mock("./api", () => ({
     checkTemplate: vi.fn(),
     pauseMerge: vi.fn(),
     findDuplicates: vi.fn(),
+    listConflicts: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -842,5 +843,123 @@ describe("useBatch: aviso al terminar una unión (para el historial)", () => {
     act(() => h.result.current.start());
     act(() => emitFinished(finished));
     expect(h.result.current.phase).toBe("finished");
+  });
+});
+
+describe("useBatch: identidad de la corrida (runId)", () => {
+  const runIdOfStart = () => (mocked.startMerge.mock.calls.at(-1)![0] as { runId?: string }).runId!;
+
+  it("start genera un runId único por corrida y lo manda al motor", async () => {
+    const h = await loaded();
+    act(() => h.result.current.start());
+    const first = runIdOfStart();
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    act(() => emitFinished({ ...finished, runId: first }));
+    act(() => h.result.current.reset());
+    await act(() => h.result.current.addPaths(["C:/in/b.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    act(() => h.result.current.start());
+    expect(runIdOfStart()).not.toBe(first);
+  });
+  it("ignora el progreso y el final de otra corrida", async () => {
+    const h = await loaded();
+    act(() => h.result.current.start());
+    act(() => emitProgress({ ...progress, runId: "ajena" }));
+    expect(h.result.current.progress).toBeNull();
+    act(() => emitFinished({ ...finished, runId: "ajena", error: "no es mío" }));
+    expect(h.result.current.phase).toBe("running");
+    expect(h.result.current.error).toBeNull();
+    const mine = runIdOfStart();
+    act(() => emitProgress({ ...progress, runId: mine }));
+    expect(h.result.current.progress?.runId).toBe(mine);
+    act(() => emitFinished({ ...finished, runId: mine }));
+    expect(h.result.current.phase).toBe("finished");
+  });
+  it("un evento sin runId se acepta solo con una corrida propia en curso", async () => {
+    const h = await loaded();
+    act(() => emitProgress(progress));
+    expect(h.result.current.progress).toBeNull();
+    act(() => emitFinished(finished));
+    expect(h.result.current.phase).toBe("idle");
+    act(() => h.result.current.start());
+    act(() => emitProgress(progress));
+    expect(h.result.current.progress).toEqual(progress);
+    act(() => emitFinished(finished));
+    expect(h.result.current.phase).toBe("finished");
+  });
+  it("si startMerge falla no queda corrida propia y los eventos sueltos se ignoran", async () => {
+    mocked.startMerge.mockRejectedValueOnce("Error: x");
+    const h = await loaded();
+    act(() => h.result.current.start());
+    await waitFor(() => expect(h.result.current.phase).toBe("idle"));
+    act(() => emitFinished(finished));
+    expect(h.result.current.phase).toBe("idle");
+  });
+});
+
+describe("useBatch: confirmación de «Sobrescribir» (spec §5.4)", () => {
+  const overwrite: Settings = { ...settings, conflict: "overwrite" };
+  const clash = [{ path: "C:/out/Lote_001_p10.pdf", name: "Lote_001_p10.pdf", bytes: 100 }];
+
+  async function loadedOverwrite() {
+    const h = setup(overwrite);
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    return h;
+  }
+
+  it("con otra política no consulta nada y arranca directo", async () => {
+    const h = await loaded();
+    act(() => h.result.current.start());
+    expect(mocked.listConflicts).not.toHaveBeenCalled();
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
+  });
+  it("con archivos que se pisarían, no arranca hasta que se confirma", async () => {
+    mocked.listConflicts.mockResolvedValue(clash);
+    const h = await loadedOverwrite();
+    act(() => h.result.current.start());
+    await waitFor(() => expect(h.result.current.overwriteAsk).toEqual(clash));
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+    expect(h.result.current.phase).toBe("idle");
+    expect(mocked.listConflicts.mock.calls[0][0].conflict).toBe("overwrite");
+    act(() => h.result.current.confirmOverwrite());
+    expect(h.result.current.overwriteAsk).toBeNull();
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
+    expect(h.result.current.phase).toBe("running");
+  });
+  it("cancelar cierra la pregunta y no lanza ni escribe nada", async () => {
+    mocked.listConflicts.mockResolvedValue(clash);
+    const h = await loadedOverwrite();
+    act(() => h.result.current.start());
+    await waitFor(() => expect(h.result.current.overwriteAsk).not.toBeNull());
+    act(() => h.result.current.cancelOverwrite());
+    expect(h.result.current.overwriteAsk).toBeNull();
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+    expect(h.result.current.phase).toBe("idle");
+  });
+  it("sin conflictos reales arranca sin preguntar", async () => {
+    mocked.listConflicts.mockResolvedValue([]);
+    const h = await loadedOverwrite();
+    act(() => h.result.current.start());
+    await waitFor(() => expect(mocked.startMerge).toHaveBeenCalledTimes(1));
+    expect(h.result.current.overwriteAsk).toBeNull();
+  });
+  it("si la consulta falla no sobrescribe: muestra el motivo y no arranca", async () => {
+    mocked.listConflicts.mockRejectedValue("Error: carpeta ilegible");
+    const h = await loadedOverwrite();
+    act(() => h.result.current.start());
+    await waitFor(() => expect(h.result.current.error).toBeTruthy());
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+    expect(h.result.current.phase).toBe("idle");
+  });
+  it("un segundo clic mientras se consulta no lanza otra consulta", async () => {
+    let resolve!: (v: typeof clash) => void;
+    mocked.listConflicts.mockImplementation(() => new Promise((r) => (resolve = r)));
+    const h = await loadedOverwrite();
+    act(() => h.result.current.start());
+    act(() => h.result.current.start());
+    expect(mocked.listConflicts).toHaveBeenCalledTimes(1);
+    await act(async () => resolve(clash));
+    expect(h.result.current.overwriteAsk).toEqual(clash);
   });
 });

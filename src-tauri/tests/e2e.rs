@@ -39,7 +39,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path) -> MergeRequest {
                 inputs: l
                     .docs
                     .iter()
-                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap(), size: None, modified: None })
+                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap(), size: None, modified: None, ranges: Vec::new(), piece: None })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap()].name.clone(),
@@ -53,6 +53,8 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path) -> MergeRequest {
         originals: Default::default(),
         originals_dir: String::new(),
         bookmarks: false,
+        run_id: None,
+        post: Default::default(),
         extras: Default::default(),
     }
 }

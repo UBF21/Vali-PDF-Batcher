@@ -19,7 +19,7 @@ pub fn build_args(inputs: &[MergeInput], output: &Path) -> Vec<String> {
         if let Some(pw) = &i.password {
             a.push(format!("--password={}", pw.expose()));
         }
-        a.push("1-z".into());
+        a.push(i.ranges_spec());
     }
     a.push("--".into());
     a.push(output.to_string_lossy().into_owned());
@@ -918,7 +918,7 @@ mod tests {
     }
 
     fn input(p: &str, pw: Option<&str>) -> MergeInput {
-        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None }
+        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None }
     }
 
     #[test]
@@ -930,6 +930,21 @@ mod tests {
         assert_eq!(
             args,
             vec!["--empty", "--pages", "a.pdf", "1-z", "b.pdf", "--password=s3cr3t", "1-z", "--", "out.pdf.part"]
+        );
+    }
+
+    #[test]
+    fn builds_the_page_selector_from_the_ranges_of_each_input() {
+        let mut a = input("a.pdf", None);
+        a.pages = 10;
+        a.ranges = vec![crate::engine::PageRange { from: 1, to: 3 }, crate::engine::PageRange { from: 5, to: 5 }, crate::engine::PageRange { from: 7, to: 10 }];
+        let mut b = input("b.pdf", Some("s3cr3t"));
+        b.pages = 100;
+        b.ranges = vec![crate::engine::PageRange { from: 1, to: 40 }];
+        let args = build_args(&[a, b, input("c.pdf", None)], Path::new("out.pdf.part"));
+        assert_eq!(
+            args,
+            vec!["--empty", "--pages", "a.pdf", "1-3,5,7-z", "b.pdf", "--password=s3cr3t", "1-40", "c.pdf", "1-z", "--", "out.pdf.part"]
         );
     }
 

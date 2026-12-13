@@ -228,6 +228,76 @@ pub struct MergeInput {
     pub size: Option<u64>,
     #[serde(default)]
     pub modified: Option<i64>,
+    /// Vacío = todas las páginas. Rangos ordenados, sin solaparse, dentro de `1..=pages` (modo dividir, páginas omitidas).
+    #[serde(default)]
+    pub ranges: Vec<PageRange>,
+    /// Trazabilidad de una pieza generada por el plan («informe_parte2.pdf»); solo informativa.
+    #[serde(default)]
+    pub piece: Option<PieceInfo>,
+}
+
+/// Un rango de páginas de un documento: 1-based, inclusivo, `from <= to`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageRange {
+    pub from: u32,
+    pub to: u32,
+}
+
+/// De qué pieza de un documento dividido viene esta entrada. Solo datos de trazabilidad (reporte, marcadores).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceInfo {
+    /// Posición de la pieza (desde 1) y cuántas piezas tiene el documento.
+    pub n: u32,
+    pub total: u32,
+    pub from: u32,
+    pub to: u32,
+    pub original_pages: u32,
+}
+
+impl MergeInput {
+    /// Entrada con todas las páginas y sin metadatos (lo habitual en pruebas y herramientas).
+    pub fn plain(path: impl Into<PathBuf>, password: Option<Secret>, pages: u32) -> Self {
+        Self { path: path.into(), password, pages, size: None, modified: None, ranges: Vec::new(), piece: None }
+    }
+
+    /// Páginas que esta entrada aporta a la unión: la suma de sus rangos, o todas si no hay rangos.
+    pub fn selected_pages(&self) -> u32 {
+        if self.ranges.is_empty() {
+            self.pages
+        } else {
+            self.ranges.iter().map(|r| r.to.saturating_sub(r.from) + 1).sum()
+        }
+    }
+
+    /// Los rangos deben estar ordenados, no solaparse y caber en `1..=pages`. Un documento sin páginas no admite rangos.
+    pub fn check_ranges(&self) -> Result<(), crate::i18n::Msg> {
+        let bad = || crate::i18n::Msg::new("engine.cmd.badRanges");
+        let mut last = 0u32;
+        for r in &self.ranges {
+            if r.from < 1 || r.from > r.to || r.to > self.pages || r.from <= last {
+                return Err(bad());
+            }
+            last = r.to;
+        }
+        Ok(())
+    }
+
+    /// El selector de páginas de qpdf: `1-z` sin rangos; con rangos, `1-3,5,7-z` (el último tramo llega a `z` si cubre hasta el final).
+    pub fn ranges_spec(&self) -> String {
+        if self.ranges.is_empty() {
+            return "1-z".into();
+        }
+        self.ranges
+            .iter()
+            .map(|r| match (r.from == r.to, r.to == self.pages) {
+                (true, _) => r.from.to_string(),
+                (false, true) => format!("{}-z", r.from),
+                (false, false) => format!("{}-{}", r.from, r.to),
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
 }
 
 impl fmt::Debug for MergeInput {
@@ -236,8 +306,83 @@ impl fmt::Debug for MergeInput {
             .field("path", &self.path)
             .field("password", &self.password.as_ref().map(|_| "<redacted>"))
             .field("pages", &self.pages)
+            .field("ranges", &self.ranges)
             .finish()
     }
+}
+
+/// Cifrado de salida (spec D). Solo estructura: las claves viajan como `Secret` y nunca se imprimen ni se serializan de vuelta.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EncryptSpec {
+    /// Clave de apertura (puede faltar si solo hay clave de permisos).
+    #[serde(default)]
+    pub user: Option<Secret>,
+    /// Clave de permisos (si falta, qpdf usa la de apertura).
+    #[serde(default)]
+    pub owner: Option<Secret>,
+    #[serde(default)]
+    pub print: bool,
+    #[serde(default)]
+    pub copy: bool,
+    #[serde(default)]
+    pub modify: bool,
+    #[serde(default)]
+    pub annotate: bool,
+    #[serde(default)]
+    pub assemble: bool,
+}
+
+impl fmt::Debug for EncryptSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EncryptSpec")
+            .field("user", &self.user.as_ref().map(|_| "<redacted>"))
+            .field("owner", &self.owner.as_ref().map(|_| "<redacted>"))
+            .field("print", &self.print)
+            .field("copy", &self.copy)
+            .field("modify", &self.modify)
+            .field("annotate", &self.annotate)
+            .field("assemble", &self.assemble)
+            .finish()
+    }
+}
+
+/// Tamaño de página al que normalizar (spec F).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum PageTarget {
+    A4,
+    Letter,
+    /// El tamaño de la primera página del lote.
+    First,
+    /// Puntos (1 pt = 1/72 pulgada).
+    Custom { w: f64, h: f64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FitMode {
+    Fit,
+    Fill,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NormalizeSpec {
+    pub target: PageTarget,
+    pub mode: FitMode,
+    #[serde(default)]
+    pub keep_orientation: bool,
+}
+
+/// Cuánto se verifica cada lote sellado (spec H).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VerifyLevel {
+    #[default]
+    Fast,
+    Standard,
+    Full,
 }
 
 /// Un marcador de lote: título y página de destino (desde 1) dentro del PDF, con sus hijos anidados.
@@ -305,7 +450,7 @@ pub struct FakeMerger;
 
 impl PdfMerger for FakeMerger {
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
-        let pages: u32 = inputs.iter().map(|i| i.pages).sum();
+        let pages: u32 = inputs.iter().map(MergeInput::selected_pages).sum();
         std::fs::write(output, format!("%PDF-1.7 fake {pages}")).map_err(|e| EngineError::Io(e.to_string().into()))?;
         Ok(pages)
     }
@@ -320,8 +465,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("o.pdf.part");
         let inputs = vec![
-            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None },
-            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None },
+            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None },
+            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None },
         ];
         assert_eq!(FakeMerger.merge(&inputs, &out).unwrap(), 7);
         assert!(crate::scan::is_pdf(&out));
@@ -349,9 +494,60 @@ mod tests {
         assert_eq!((with_meta.size, with_meta.modified), (Some(10), Some(5)));
     }
 
+    fn with_ranges(pages: u32, r: &[(u32, u32)]) -> MergeInput {
+        let mut i = MergeInput::plain("a.pdf", None, pages);
+        i.ranges = r.iter().map(|&(from, to)| PageRange { from, to }).collect();
+        i
+    }
+
+    #[test]
+    fn ranges_spec_keeps_the_whole_document_selector_when_there_are_no_ranges() {
+        assert_eq!(MergeInput::plain("a.pdf", None, 9).ranges_spec(), "1-z");
+        assert_eq!(MergeInput::plain("a.pdf", None, 9).selected_pages(), 9);
+    }
+
+    #[test]
+    fn ranges_spec_and_selected_pages_follow_the_ranges() {
+        let i = with_ranges(10, &[(1, 3), (5, 5), (7, 10)]);
+        assert_eq!(i.ranges_spec(), "1-3,5,7-z");
+        assert_eq!(i.selected_pages(), 8);
+        assert_eq!(with_ranges(100, &[(1, 40)]).ranges_spec(), "1-40");
+        assert_eq!(with_ranges(100, &[(41, 100)]).ranges_spec(), "41-z");
+    }
+
+    #[test]
+    fn check_ranges_rejects_unordered_overlapping_and_out_of_bounds_ranges() {
+        assert!(with_ranges(10, &[]).check_ranges().is_ok());
+        assert!(with_ranges(10, &[(1, 3), (4, 10)]).check_ranges().is_ok());
+        for bad in [&[(0, 3)][..], &[(3, 2)], &[(1, 11)], &[(1, 5), (5, 7)], &[(5, 7), (1, 3)], &[(1, 5), (3, 4)]] {
+            let e = with_ranges(10, bad).check_ranges().unwrap_err();
+            assert_eq!(e.code, "engine.cmd.badRanges", "{bad:?}");
+        }
+        assert!(with_ranges(0, &[(1, 1)]).check_ranges().is_err());
+    }
+
+    #[test]
+    fn a_request_input_without_ranges_or_piece_still_deserializes() {
+        let i: MergeInput = serde_json::from_str(r#"{"path":"a.pdf","password":null,"pages":2}"#).unwrap();
+        assert!(i.ranges.is_empty() && i.piece.is_none());
+        let j: MergeInput = serde_json::from_str(
+            r#"{"path":"a.pdf","pages":9,"ranges":[{"from":1,"to":3}],"piece":{"n":1,"total":3,"from":1,"to":3,"originalPages":9}}"#,
+        )
+        .unwrap();
+        assert_eq!((j.selected_pages(), j.piece.map(|p| p.total)), (3, Some(3)));
+    }
+
+    #[test]
+    fn encrypt_spec_debug_never_prints_the_keys() {
+        let e: EncryptSpec = serde_json::from_str(r#"{"user":"clave-e2e-u","owner":"clave-e2e-o","print":true}"#).unwrap();
+        let d = format!("{e:?}");
+        assert!(!d.contains("clave-e2e"), "{d}");
+        assert!(d.contains("<redacted>"));
+    }
+
     #[test]
     fn merge_input_debug_redacts_password() {
-        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None };
+        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None };
         let d = format!("{:?}", input);
         assert!(!d.contains("s3cr3t"));
         assert!(d.contains("<redacted>"));

@@ -438,6 +438,9 @@
       "exportRemote": "You can only save the report to a local folder.",
       "exportCsv": "The report must be saved as a .csv file.",
       "openRemote": "Only local paths can be opened",
+      "pathInvalid": "The path is not valid.",
+      "badRanges": "The page ranges of a document are not valid.",
+      "linkRemote": "The path is a link that points to a network or device resource: it is not allowed.",
       "folderGone": "The folder no longer exists",
       "fileGone": "The file no longer exists",
       "onlyPdf": "Only local PDFs can be opened",
@@ -818,6 +821,15 @@
     "addFiles": "Add PDFs…",
     "addFolder": "Add a folder…",
     "welcome": "Show the welcome tour"
+  },
+  "overwrite": {
+    "title": "Overwrite existing files?",
+    "body_one": "The destination folder already has {{count}} file named like a batch. If you continue it will be replaced, and this cannot be undone.",
+    "body_other": "The destination folder already has {{count}} files named like batches. If you continue they will be replaced, and this cannot be undone.",
+    "listAria": "Files that will be overwritten",
+    "more_one": "and {{count}} more",
+    "more_other": "and {{count}} more",
+    "confirm": "Overwrite"
   },
   "app": {
     "applyTitle": "Apply the “{{name}}” profile?",

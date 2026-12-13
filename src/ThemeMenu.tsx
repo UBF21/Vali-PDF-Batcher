@@ -45,7 +45,7 @@ export function ThemeMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={t("theme.appearance")} className="justify-start gap-2 text-muted-foreground group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0">
+        <Button variant="ghost" size="sm" aria-label={t("theme.appearance")} className="justify-start gap-2 text-muted-foreground group-data-[collapsible=icon]:size-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0">
           <Icon />
           <span className="group-data-[collapsible=icon]:hidden">{t("theme.appearance")}</span>
         </Button>

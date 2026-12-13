@@ -48,7 +48,7 @@ Marca de estado por fila: la columna Estado lleva una sola palabra de estado al 
 | 5.4 destino por defecto `Unidos` junto al origen | `destination.ts`, `App.tsx` | U; E `destino-acciones` (188) | Parcial | `App.tsx:118-122`: con todos los PDFs en una carpeta propone `Unidos` si aún no hay destino. El destino elegido se guarda en ajustes y se conserva (eso hace de «último usado»), pero con varios orígenes y sin destino previo no propone nada |
 | 5.4 disposición plana o subcarpeta | `merge.rs`, `naming.rs` | U; `e2e_real` | Cumplido | |
 | 5.4 plantilla con variables y vista previa | `naming.rs` | U | Cumplido | |
-| 5.4 conflictos renombrar, omitir, sobrescribir | `merge.rs`, `RulesOutput.tsx:49` | `e2e_real conflict_policies` | Parcial | El motor aplica las tres políticas (probado). El spec pide «sobrescribir (con confirmación explícita)» y la interfaz NO la tiene: elegir «Sobrescribir» en el selector basta (solo avisa de la plantilla sin `{n}`, `BatchView.tsx:123`). Cerrable por código |
+| 5.4 conflictos renombrar, omitir, sobrescribir | `merge.rs` (`overwrite_targets`), `lib.rs` (`list_conflicts`), `hooks.ts` (`start`), `OverwriteDialog.tsx` | U `merge`/`lib`/`hooks.spec`/`OverwriteDialog.spec`; E `sobrescribir` (212); `e2e_real conflict_policies` | Cumplido | Con «Sobrescribir» y archivos ya presentes con el nombre de un lote (incluidas partes extra `b`, `c` si hay re-corte), la interfaz pregunta antes de lanzar la unión: lista los archivos, avisa de que no se puede deshacer, foco en «Cancelar»; Esc y Cancelar no tocan nada; si la consulta falla no se sobrescribe. Sin conflictos reales o con otra política no pregunta |
 | 5.4 escritura atómica `.part` | `merge.rs` | U; `e2e_real` | Cumplido | |
 | 5.5 dejar, copiar, mover, verificar antes de borrar | `originals.rs` | U; E `originales`; `originals_bookmarks_real.rs` | Cumplido | |
 | 5.5 cancelar deja los originales intactos | `merge.rs` | E `cancelar-pausar` (150-152) | Cumplido | |
@@ -271,7 +271,7 @@ Lista cerrada y priorizada. Nada de lo que no está aquí queda pendiente en el 
 
 ### (a) Parciales cerrables por código
 
-1. **Confirmación explícita de «Sobrescribir»** (§5.4): el spec la pide y la interfaz no la tiene. Un `ConfirmDialog` al elegir la opción o al pulsar Unir, más prueba unitaria y e2e. Es la única diferencia del spec que cambia el comportamiento de forma visible y con riesgo de pérdida de datos.
+1. ~~**Confirmación explícita de «Sobrescribir»** (§5.4)~~ **Hecha** (tarea 0-X, ver fila 5.4): el spec la pide y la interfaz no la tenía. Un `ConfirmDialog` al elegir la opción o al pulsar Unir, más prueba unitaria y e2e. Es la única diferencia del spec que cambia el comportamiento de forma visible y con riesgo de pérdida de datos.
 2. **Reintento de lotes fallidos** (§5.20): prueba de `retryPending` con un lote `failed` que trae `docs` (qué rutas vuelven y cuáles no) y un e2e que reintente tras el fallo real de `escena-union`.
 3. **Medir `plan_lots` con 1000 documentos < 20 ms** (§12.8): una prueba corta en `plan.rs`.
 4. **Lista de verificaciones de «Guardar» y cierre de la animación** (§11.2 puntos 6 y 7): se pueden enlazar a las fases `index`, `originals`, `reports` que el motor ya anuncia. Aceleración progresiva y lista de actividad con FLIP son cosméticos y pueden quedar fuera.

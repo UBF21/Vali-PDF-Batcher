@@ -5,7 +5,7 @@ import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
 import { moveInOrder, moveToLot as moveToLotOrder } from "./manualOrder";
-import type { AnalyzeProgress, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
+import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
 export function useTemplateCheck(template: string, overwrite: boolean): string | null {
@@ -30,7 +30,24 @@ export function useTemplateCheck(template: string, overwrite: boolean): string |
 }
 
 /** Avisa al historial de la unión que acaba de terminar; lo que falle aquí no afecta a la unión. */
-function reportRun(f: Finished, runRef: { current: { startedAt: number; settings: Settings; leftOut: LeftOut[] } | null }, cb?: (f: Finished, run: RunInfo) => void) {
+/** Una corrida de esta ventana: su identidad es la que el motor repite en cada evento. */
+interface OwnRun {
+  startedAt: number;
+  settings: Settings;
+  leftOut: LeftOut[];
+  runId: string;
+}
+
+/**
+ * ¿El evento es de la corrida propia? Con identidad, solo si coincide; sin ella (motor o pruebas antiguos) solo si hay una
+ * corrida propia en curso. Sin corrida propia, cualquier evento es ajeno.
+ */
+export function isOwnEvent(eventRunId: string | undefined, own: { runId: string } | null): boolean {
+  if (!own) return false;
+  return eventRunId === undefined || eventRunId === own.runId;
+}
+
+function reportRun(f: Finished, runRef: { current: OwnRun | null }, cb?: (f: Finished, run: RunInfo) => void) {
   const run = runRef.current;
   runRef.current = null;
   if (!cb || !run) return;
@@ -104,7 +121,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const runningRef = useRef(false);
   // Datos de la unión en curso y callback vigente: el listener de eventos se registra una sola vez.
-  const runRef = useRef<{ startedAt: number; settings: Settings; leftOut: LeftOut[] } | null>(null);
+  const runRef = useRef<OwnRun | null>(null);
   const onRunRef = useRef(onRunFinished);
   onRunRef.current = onRunFinished;
   // Documentos ya analizados por ruta: quitar un archivo no obliga a reanalizar los demás.
@@ -255,11 +272,11 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
         .catch((e) => {
           if (!cancelled) setError(describeError(e));
         });
-    track(onProgress((p) => !cancelled && setProgress(p)));
+    track(onProgress((p) => !cancelled && isOwnEvent(p.runId, runRef.current) && setProgress(p)));
     track(onAnalyzeProgress((p) => !cancelled && setAnalyzeProgress(p)));
     track(
       onFinished((f) => {
-        if (cancelled) return;
+        if (cancelled || !isOwnEvent(f.runId, runRef.current)) return;
         runningRef.current = false;
         reportRun(f, runRef, onRunRef.current);
         setFinished(f);
@@ -450,25 +467,60 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     [ordered, passwords],
   );
 
-  const start = useCallback(() => {
+  // Archivos del destino que «Sobrescribir» reemplazaría: mientras no sea `null` se espera la decisión de la persona.
+  const [overwriteAsk, setOverwriteAsk] = useState<ConflictFile[] | null>(null);
+  // Hay una consulta de conflictos en vuelo: un segundo clic no lanza otra.
+  const checkingRef = useRef(false);
+
+  const launch = useCallback(() => {
     if (runningRef.current || !ordered || !settings.destination) return;
     if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
     const o = ordered;
     runningRef.current = true;
     const left = o.plan.pending.map((i) => ({ path: o.docs[i].path, name: o.docs[i].name, status: o.docs[i].status }));
-    runRef.current = { startedAt: Date.now(), settings, leftOut: left };
+    const runId = crypto.randomUUID();
+    runRef.current = { startedAt: Date.now(), settings, leftOut: left, runId };
     setLeftOut(left);
     setError(null);
     setStartError(null);
     setProgress(null);
     setFinished(null);
     setPhase("running");
-    api.startMerge(buildMergeRequest(o.docs, o.plan, settings, passwords)).catch((e) => {
+    api.startMerge({ ...buildMergeRequest(o.docs, o.plan, settings, passwords), runId }).catch((e) => {
       runningRef.current = false;
+      runRef.current = null;
       setStartError(describeError(e));
       setPhase("idle");
     });
   }, [settings, ordered, ready, phase, previewing, passwords]);
+
+  /**
+   * Inicia la unión. Con la política «sobrescribir» primero pregunta al motor qué archivos del destino se reemplazarían y,
+   * si hay alguno, espera la confirmación explícita (`overwriteAsk`); si la consulta falla no se sobrescribe nada.
+   */
+  const start = useCallback(() => {
+    if (runningRef.current || checkingRef.current || !ordered || !settings.destination) return;
+    if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
+    if (settings.conflict !== "overwrite") {
+      launch();
+      return;
+    }
+    checkingRef.current = true;
+    setStartError(null);
+    api
+      .listConflicts(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords))
+      .then((files) => (files.length > 0 ? setOverwriteAsk(files) : launch()))
+      .catch((e) => setStartError(describeError(e)))
+      .finally(() => {
+        checkingRef.current = false;
+      });
+  }, [settings, ordered, ready, phase, previewing, passwords, launch]);
+
+  const confirmOverwrite = useCallback(() => {
+    setOverwriteAsk(null);
+    launch();
+  }, [launch]);
+  const cancelOverwrite = useCallback(() => setOverwriteAsk(null), []);
 
   /** Devuelve false si el backend no aceptó la cancelación, para que la interfaz pueda volver a ofrecerla. */
   const cancel = useCallback(async () => {
@@ -555,6 +607,10 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     retry,
     clear: reset,
     start,
+    /** Archivos que «Sobrescribir» reemplazaría y espera confirmación; `null` si no hay nada pendiente de confirmar. */
+    overwriteAsk,
+    confirmOverwrite,
+    cancelOverwrite,
     cancel,
     pause,
     reset,

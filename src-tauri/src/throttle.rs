@@ -128,7 +128,7 @@ mod tests {
     }
 
     fn progress(phase: &str, lot: u32, sealed: u32, pct: f64) -> crate::merge::Progress {
-        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, pdfs_done: 0, pages_done: 0, lots_sealed: sealed, pct, outcomes: Vec::new(), extra_lots: 0 }
+        crate::merge::Progress { phase: phase.into(), lot, lots_total: 3, pdfs_done: 0, pages_done: 0, lots_sealed: sealed, pct, outcomes: Vec::new(), extra_lots: 0, run_id: None }
     }
 
     #[test]

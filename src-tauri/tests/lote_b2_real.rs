@@ -13,7 +13,7 @@ use vali_pdf_batcher_lib::merge::{run_merge, Conflict, Layout, LotJob, LotResult
 fn input(path: &Path, pages: u32, password: Option<&str>) -> MergeInput {
     let m = fs::metadata(path).unwrap();
     let modified = m.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-    MergeInput { path: path.into(), password: password.map(Into::into), pages, size: Some(m.len()), modified: Some(modified) }
+    MergeInput { path: path.into(), password: password.map(Into::into), pages, size: Some(m.len()), modified: Some(modified), ranges: Vec::new(), piece: None }
 }
 
 fn request(dest: &Path, inputs: Vec<MergeInput>) -> MergeRequest {
@@ -26,6 +26,8 @@ fn request(dest: &Path, inputs: Vec<MergeInput>) -> MergeRequest {
         originals: OriginalsMode::Keep,
         originals_dir: String::new(),
         bookmarks: true,
+        run_id: None,
+        post: Default::default(),
         extras: Default::default(),
     }
 }
@@ -176,7 +178,7 @@ fn nested_outlines_work_with_a_source_path_longer_than_260_characters() {
     let src = dir.join("larga.pdf");
     let m = e.merger();
     let got = m
-        .source_outline(&MergeInput { path: src, password: None, pages: 2, size: None, modified: None })
+        .source_outline(&MergeInput { path: src, password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None })
         .expect("una ruta larga se lee por una copia temporal");
     assert_eq!(got.iter().map(|b| (b.title.as_str(), b.page)).collect::<Vec<_>>(), vec![("L marcador 1", 1), ("L marcador 2", 2)]);
 }

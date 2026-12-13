@@ -47,8 +47,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str
                         pages: docs[*i].pages.unwrap_or(0),
                         // Como la interfaz: lo que vio el análisis, para revalidar antes de unir.
                         size: Some(docs[*i].size),
-                        modified: Some(docs[*i].modified),
-                    })
+                        modified: Some(docs[*i].modified), ranges: Vec::new(), piece: None })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap_or(&l.docs[0])].name.clone(),
@@ -62,6 +61,8 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str
         originals: Default::default(),
         originals_dir: String::new(),
         bookmarks: false,
+        run_id: None,
+        post: Default::default(),
         extras: Default::default(),
     }
 }
@@ -449,8 +450,7 @@ fn invoice_request(e: &Engines, files: &[PathBuf], dest: &Path, max_bytes: Optio
                 password: None,
                 pages: e.reader.inspect(p, None).unwrap().pages,
                 size: Some(meta.len()),
-                modified: Some(meta.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64),
-            }
+                modified: Some(meta.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64), ranges: Vec::new(), piece: None }
         })
         .collect();
     let mut extras = vali_pdf_batcher_lib::report::Extras { index_sheet: true, metadata: true, ..Default::default() };
@@ -465,6 +465,8 @@ fn invoice_request(e: &Engines, files: &[PathBuf], dest: &Path, max_bytes: Optio
         originals: Default::default(),
         originals_dir: String::new(),
         bookmarks: true,
+        run_id: None,
+        post: Default::default(),
         extras,
     }
 }

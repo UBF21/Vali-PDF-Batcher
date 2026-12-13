@@ -104,7 +104,7 @@ export function PreviewTrigger({
       data-preview-trigger={doc.path}
       aria-label={t("row.zoom", { name: doc.name })}
       title={t("row.zoomTitle")}
-      className={cn("h-auto w-auto rounded-md p-0 hover:bg-transparent dark:hover:bg-transparent", className)}
+      className={cn("relative hit-40 h-auto w-auto rounded-md p-0 hover:bg-transparent dark:hover:bg-transparent", className)}
       onClick={() => onPreview(doc.path, false)}
     >
       {children}

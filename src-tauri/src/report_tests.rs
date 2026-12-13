@@ -10,6 +10,7 @@ fn doc(name: &str, start: u32, end: u32) -> LotDoc {
         path: format!(r"C:\entrada\{name}"),
         pages: end - start + 1,
         start_page: start,
+        piece: None,
         end_page: end,
         size: Some(1000),
         sha256: None,
@@ -55,6 +56,8 @@ fn request(dest: &Path) -> MergeRequest {
         originals: OriginalsMode::Keep,
         originals_dir: String::new(),
         bookmarks: true,
+        run_id: None,
+        post: Default::default(),
         extras: Extras::default(),
     }
 }

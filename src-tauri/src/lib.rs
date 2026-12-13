@@ -9,9 +9,12 @@ pub mod models;
 pub mod originals;
 pub mod naming;
 pub mod order;
+pub mod pathsafe;
 pub mod plan;
+pub mod retry;
 pub mod report;
 pub mod sample;
+pub mod space;
 pub mod thumbs;
 pub mod scan;
 pub mod throttle;
@@ -209,6 +212,9 @@ struct Finished {
     originals: Option<OriginalsSummary>,
     /// Reportes CSV escritos en el destino (spec §8.1); `None` si ningún lote se selló.
     reports: Option<report::Reports>,
+    /// Identidad de la corrida (la de `MergeRequest.run_id`); la interfaz ignora los finales que no son de su corrida.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    run_id: Option<String>,
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -281,7 +287,7 @@ fn run_guarded_at(
     }
     let reports = std::panic::catch_unwind(AssertUnwindSafe(|| report::write_reports(request, &results, elapsed, &now)))
         .unwrap_or_else(|_| Some(report::Reports { errors: vec![Msg::new("engine.cmd.reportsInternal").render(Locale::parse(&request.extras.locale))], ..Default::default() }));
-    Finished { results, cancelled, error, originals, reports }
+    Finished { results, cancelled, error, originals, reports, run_id: request.run_id.clone() }
 }
 
 /// La carpeta de destino debe ser una ruta absoluta no vacía.
@@ -294,9 +300,7 @@ fn check_dest(dest: &Path) -> Result<(), Msg> {
     }
     // Recursos de red y rutas de dispositivo (`\\srv\x`, `//srv/x`, `\\.\`, `\\?\UNC\`) quedan fuera:
     // solo carpetas locales (spec §14). `\\?\C:\...` es una ruta local con prefijo verbatim.
-    let text = dest.to_string_lossy();
-    let verbatim_local = text.strip_prefix(r"\\?\").is_some_and(|rest| !rest.to_ascii_uppercase().starts_with("UNC\\"));
-    if (text.starts_with("\\\\") || text.starts_with("//")) && !verbatim_local {
+    if pathsafe::is_remote_text(&dest.to_string_lossy(), true) {
         return Err(Msg::new("engine.cmd.destRemote"));
     }
     Ok(())
@@ -316,6 +320,7 @@ fn check_request(req: &MergeRequest) -> Result<(), String> {
         }
         // Un archivo que desapareció pero del que se conoce tamaño y fecha lo revalida el motor: se excluye con aviso
         // (spec §13) en vez de rechazar toda la unión. Una carpeta o un archivo sin forma de revalidarlo, no.
+        input.check_ranges().map_err(|m| m.to_ipc(l))?;
         let revalidated = input.size.is_some() || input.modified.is_some();
         if !input.path.is_file() && (input.path.exists() || !revalidated) {
             return Err(Msg::new("engine.cmd.docGone").with("path", input.path.display()).to_ipc(l));
@@ -340,7 +345,7 @@ fn check_qpdf(exe: &Path) -> Result<(), String> {
 /// El reporte solo se guarda como .csv y en una ruta local.
 fn check_export_path(path: &str) -> Result<(), String> {
     let p = path.trim();
-    if p.starts_with("\\\\") || p.starts_with("//") {
+    if pathsafe::is_remote_text(p, false) {
         return Err(Msg::new("engine.cmd.exportRemote").ipc());
     }
     let is_csv = Path::new(p).extension().is_some_and(|e| e.eq_ignore_ascii_case("csv"));
@@ -389,6 +394,42 @@ fn start_merge(app: AppHandle, state: State<Runner>, engines: State<Engines>, re
     Ok(())
 }
 
+/// Un archivo que ya existe en el destino y que la unión sobrescribiría.
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct ConflictFile {
+    path: String,
+    name: String,
+    bytes: u64,
+}
+
+/// Los archivos del destino que la unión sobrescribiría con la política «sobrescribir»; vacío con cualquier otra política.
+/// La interfaz lo consulta antes de `start_merge` para pedir confirmación (spec §5.4). Valida la petición como `start_merge`.
+fn conflicts_of(request: &MergeRequest, now: &chrono::DateTime<chrono::Local>) -> Result<Vec<ConflictFile>, String> {
+    check_request(request)?;
+    naming::validate_template(&request.template, request.conflict == merge::Conflict::Overwrite)?;
+    if request.conflict != merge::Conflict::Overwrite {
+        return Ok(Vec::new());
+    }
+    let l = Locale::parse(&request.extras.locale);
+    let targets = merge::overwrite_targets(request, now).map_err(|m| m.to_ipc(l))?;
+    Ok(targets
+        .into_iter()
+        .map(|p| ConflictFile {
+            name: p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            bytes: fs::metadata(&p).map_or(0, |m| m.len()),
+            path: p.to_string_lossy().into_owned(),
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn list_conflicts(request: MergeRequest) -> Result<Vec<ConflictFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || conflicts_of(&request, &chrono::Local::now()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn cancel_merge(state: State<Runner>) {
     state.cancel.store(true, Ordering::Relaxed);
@@ -410,22 +451,15 @@ fn export_text(path: String, content: String) -> Result<(), String> {
 /// Canoniza una ruta local ya validada y le quita el prefijo verbatim `\\?\`; rechaza UNC y URLs.
 fn local_canonical(p: &str, exists_msg: &str, is_kind: impl Fn(&Path) -> bool) -> Result<PathBuf, String> {
     let p = p.trim();
-    if p.starts_with("\\\\") || p.starts_with("//") || p.contains("://") {
+    if pathsafe::is_remote_text(p, false) {
         return Err(Msg::new("engine.cmd.openRemote").ipc());
     }
     let path = Path::new(p);
     if !is_kind(path) {
         return Err(Msg::new(exists_msg).ipc());
     }
-    let canon = path.canonicalize().map_err(|e| e.to_string())?;
-    let text = canon.to_string_lossy();
-    if text.starts_with(r"\\?\UNC\") {
-        return Err(Msg::new("engine.cmd.openRemote").ipc());
-    }
-    Ok(match text.strip_prefix(r"\\?\") {
-        Some(rest) => PathBuf::from(rest),
-        None => canon,
-    })
+    // La validación (también del canónico: un enlace a un recurso de red se rechaza) vive en `pathsafe`.
+    pathsafe::resolve_local(path).map_err(|m| m.ipc())
 }
 
 /// Valida que `path` sea una carpeta local existente y devuelve su ruta canónica sin prefijo verbatim.
@@ -537,7 +571,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, cancel_merge, pause_merge, export_text,
+            load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text,
             open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats,
         ])
         .run(tauri::generate_context!())
@@ -562,7 +596,7 @@ mod tests {
     }
 
     fn request(dest: &Path) -> MergeRequest {
-        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None };
+        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None };
         MergeRequest {
             lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }],
             dest: dest.to_path_buf(),
@@ -572,6 +606,8 @@ mod tests {
             originals: Default::default(),
             originals_dir: String::new(),
             bookmarks: false,
+            run_id: None,
+            post: Default::default(),
             extras: Default::default(),
         }
     }
@@ -632,6 +668,67 @@ mod tests {
     }
 
     #[test]
+    fn list_conflicts_names_the_files_an_overwrite_would_replace_and_nothing_else() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.conflict = Conflict::Overwrite;
+        let now = fixed_now();
+        assert_eq!(conflicts_of(&r, &now), Ok(vec![]), "el destino aún no existe");
+        fs::create_dir_all(&r.dest).unwrap();
+        fs::write(r.dest.join("Lote_001_p3.pdf"), b"viejo-contenido").unwrap();
+        fs::write(r.dest.join("Otro.pdf"), b"x").unwrap();
+        let found = conflicts_of(&r, &now).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].name.as_str(), found[0].bytes), ("Lote_001_p3.pdf", 15));
+        assert!(Path::new(&found[0].path).is_absolute());
+        for other in [Conflict::Rename, Conflict::Skip] {
+            r.conflict = other;
+            assert_eq!(conflicts_of(&r, &now), Ok(vec![]), "solo «sobrescribir» pisa archivos");
+        }
+    }
+
+    #[test]
+    fn list_conflicts_validates_the_request_like_start_merge() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.conflict = Conflict::Overwrite;
+        r.dest = PathBuf::from("//srv/x");
+        assert!(conflicts_of(&r, &fixed_now()).is_err());
+        let mut r = valid_request(t.path());
+        r.conflict = Conflict::Overwrite;
+        r.lots.clear();
+        assert!(conflicts_of(&r, &fixed_now()).is_err());
+        let mut r = valid_request(t.path());
+        r.conflict = Conflict::Overwrite;
+        r.template = "{n:3".into();
+        assert!(conflicts_of(&r, &fixed_now()).is_err());
+    }
+
+    #[test]
+    fn check_request_validates_the_page_ranges_of_every_input() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.lots[0].inputs[0].pages = 10;
+        r.lots[0].inputs[0].ranges = vec![engine::PageRange { from: 2, to: 4 }];
+        assert_eq!(check_request(&r), Ok(()));
+        r.lots[0].inputs[0].ranges = vec![engine::PageRange { from: 2, to: 11 }];
+        assert_eq!(Msg::from_err(check_request(&r).unwrap_err()).code, "engine.cmd.badRanges");
+        r.lots[0].inputs[0].ranges = vec![engine::PageRange { from: 5, to: 6 }, engine::PageRange { from: 2, to: 3 }];
+        assert!(check_request(&r).is_err());
+    }
+
+    #[test]
+    fn a_finished_run_echoes_the_run_id_and_omits_it_without_one() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = request(&t.path().join("salida"));
+        let f = run_guarded(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
+        assert!(!serde_json::to_string(&f).unwrap().contains("runId"));
+        r.run_id = Some("corrida-7".into());
+        let f = run_guarded(&r, &FakeMerger, &AtomicBool::new(false), &AtomicBool::new(false), &mut |_| {});
+        assert!(serde_json::to_string(&f).unwrap().contains(r#""runId":"corrida-7""#));
+    }
+
+    #[test]
     fn check_request_rejects_a_request_without_lots() {
         let t = tempfile::tempdir().unwrap();
         let mut r = valid_request(t.path());
@@ -689,7 +786,7 @@ mod tests {
         let mut r = request(t.path());
         r.lots.push(LotJob {
             n: 2,
-            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None }],
+            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None }],
             first: "b".into(),
             last: "b".into(),
             folder: String::new(),
@@ -757,7 +854,7 @@ mod tests {
         let mut r = request(&t.join("salida"));
         let job = |n: u32, p: &Path| LotJob {
             n,
-            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None }],
+            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None }],
             first: "x".into(),
             last: "x".into(),
             folder: String::new(),
