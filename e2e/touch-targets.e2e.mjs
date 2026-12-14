@@ -3,8 +3,8 @@
 // si alguno mide < 40 px en alguna dimensión (salvo la lista blanca: data-hit="inline", barras de desplazamiento, asas de Resizable).
 // El informe lista nombre accesible y selector. Usa PDFs sintéticos (makeInput), no necesita el corpus de facturas reales.
 //
-// PENDIENTE (aún no existen en la app): «hoja de páginas en blanco» y «vigilancia de carpeta». Cuando se implementen (spec P3/P5),
-// añadir sus pasos en `SCREENS` para completar las 12 pantallas del §3.10.
+// La «hoja de páginas en blanco» (spec C) ya se mide en el paso 9b. PENDIENTE (aún no existe en la app): «vigilancia de carpeta»;
+// cuando se implemente (spec P5), añadir su paso para completar las 12 pantallas del §3.10.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -125,6 +125,19 @@ async function scenario(tag) {
   await page.getByText("protegida.pdf", { exact: true }).first().waitFor({ timeout: 30000 });
   await sleep(1500);
   await measure(`${tag} · con pendientes`);
+
+  // 9b. hoja de revisión de páginas en blanco (con miniaturas por página) y su aviso en la lista
+  await resetApp({ blankAction: "omit" });
+  const scan = makeInput([{ name: "escaneado.pdf", pages: 8, blank: [2, 5], link: [7] }]);
+  await drop(scan);
+  await page.getByRole("button", { name: /^Revisar páginas en blanco/ }).waitFor({ timeout: 60000 });
+  await measure(`${tag} · aviso de páginas en blanco`);
+  await page.getByRole("button", { name: /^Revisar páginas en blanco/ }).click();
+  await page.getByTestId("blank-sheet").waitFor();
+  await page.getByRole("checkbox", { name: "Omitir página 2" }).waitFor();
+  await measure(`${tag} · hoja de páginas en blanco`);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("blank-sheet").waitFor({ state: "detached" });
 
   // 10. bienvenida (primera vez)
   await resetApp({ onboarded: false });

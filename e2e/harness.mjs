@@ -62,20 +62,34 @@ export async function waitFor(fn, what, ms = 20000) {
 // PDFs de prueba (mismos que genera el motor: válidos para qpdf y PDFium)
 // ---------------------------------------------------------------------------------------------
 
-export function buildPdf(label, pages) {
+/**
+ * `opts` (spec C, páginas en blanco; números de página desde 1): `blank` = sin ningún objeto, `link` = en blanco pero con una anotación
+ * de enlace, `faint` = solo una marca diminuta de tinta, `solid` = páginas con un bloque de tinta
+ * grande (una factura de verdad no es una etiqueta de 24 pt: con solo eso saldría «casi en blanco»).
+ */
+export function buildPdf(label, pages, opts = {}) {
+  const blank = new Set(opts.blank ?? []);
+  const withLink = new Set(opts.link ?? []);
+  const faint = new Set(opts.faint ?? []);
+  const solid = opts.solid ?? false;
   const pageId = (i) => 4 + i;
   const contentId = (i) => 4 + pages + i;
+  const linkId = (i) => 4 + 2 * pages + i;
   const objs = [
     [1, "<< /Type /Catalog /Pages 2 0 R >>"],
     [2, `<< /Type /Pages /Kids [${Array.from({ length: pages }, (_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages} >>`],
     [3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"],
   ];
   for (let i = 0; i < pages; i++) {
-    objs.push([pageId(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId(i)} 0 R >>`]);
+    const annots = withLink.has(i + 1) ? ` /Annots [${linkId(i)} 0 R]` : "";
+    objs.push([pageId(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId(i)} 0 R${annots} >>`]);
   }
   for (let i = 0; i < pages; i++) {
-    const text = `BT /F1 24 Tf 60 760 Td (${label} p${i + 1}) Tj ET`;
+    const text = blank.has(i + 1) || withLink.has(i + 1) ? "" : faint.has(i + 1) ? "BT /F1 6 Tf 60 400 Td (fin) Tj ET" : `BT /F1 24 Tf 60 760 Td (${label} p${i + 1}) Tj ET${solid ? " 0.3 g 60 300 475 300 re f" : ""}`;
     objs.push([contentId(i), `<< /Length ${text.length} >>\nstream\n${text}\nendstream`]);
+  }
+  for (let i = 0; i < pages; i++) {
+    if (withLink.has(i + 1)) objs.push([linkId(i), "<< /Type /Annot /Subtype /Link /Rect [60 60 200 100] /Border [0 0 0] >>"]);
   }
   let out = "%PDF-1.4\n";
   const offsets = [];
@@ -104,8 +118,8 @@ function writeEncrypted(dir, name, bytes, password) {
   return target;
 }
 
-function writeSpec(dir, { name, pages, encrypt, damage }) {
-  const bytes = buildPdf(name.replace(/.pdf$/i, ""), pages);
+function writeSpec(dir, { name, pages, encrypt, damage, blank, link, faint, solid }) {
+  const bytes = buildPdf(name.replace(/.pdf$/i, ""), pages, { blank, link, faint, solid: solid ?? !!(blank || link || faint) });
   if (encrypt) return writeEncrypted(dir, name, bytes, encrypt);
   const target = path.join(dir, name);
   fs.writeFileSync(target, damage ? bytes.subarray(0, Math.floor(bytes.length / 2)) : bytes);

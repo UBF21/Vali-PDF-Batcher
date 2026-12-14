@@ -13,6 +13,7 @@ export function summarizeRules(r: ProfileRules): { label: string; value: string 
   const recut = r.recutByWeight === false ? [{ label: t("profiles.summary.recut"), value: t("profiles.summary.no") }] : [];
   const optional = [
     ...(r.splitOversized ? [{ label: t("profiles.summary.splitOversized"), value: t("profiles.summary.yes") }] : []),
+    ...(r.blankAction !== "none" ? [{ label: t("profiles.summary.blank"), value: t(`profiles.summary.blank_${r.blankAction}`) }] : []),
     ...(r.fillOptimize ? [{ label: t("profiles.summary.fillOptimize"), value: t("profiles.brief.fill", { count: r.fillLookahead }) }] : []),
   ];
   return [

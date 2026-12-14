@@ -6,7 +6,7 @@ const KEYS: Record<RuleSection, readonly (keyof ProfileRules)[]> = {
   limits: ["maxPages", "maxBytes", "slackPercent", "exceedsIgnoresSlack", "recutByWeight", "splitOversized"],
   order: ["order", "descending", "checkDuplicates", "fillOptimize", "fillLookahead"],
   output: ["layout", "conflict", "template", "originals", "originalsDir"],
-  extras: ["bookmarks", "indexSheet", "lotMetadata", "summary"],
+  extras: ["bookmarks", "indexSheet", "lotMetadata", "summary", "blankAction", "blankSensitivity", "blankAutoOmit"],
 };
 const ORDER: readonly RuleSection[] = ["limits", "order", "output", "extras"];
 

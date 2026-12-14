@@ -159,6 +159,14 @@ impl<R: PdfReader> PdfReader for WithRestrictions<R> {
         self.inner.page_info(path, password)
     }
 
+    fn page_blankness(&self, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<super::PageBlankness>, EngineError> {
+        self.inner.page_blankness(path, password, first, count)
+    }
+
+    fn render_page(&self, path: &Path, password: Option<&str>, page: u32, width: u32) -> Result<Rendered, EngineError> {
+        self.inner.render_page(path, password, page, width)
+    }
+
     fn encryption(&self, path: &Path, password: Option<&str>) -> Option<EncryptionInfo> {
         if !declares_encryption(path) {
             return None;
@@ -934,7 +942,7 @@ mod tests {
     }
 
     fn input(p: &str, pw: Option<&str>) -> MergeInput {
-        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }
+        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }
     }
 
     #[test]

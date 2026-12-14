@@ -12,6 +12,8 @@ export interface ThumbRequest {
   size: number;
   modified: number;
   password?: string;
+  /** Página (desde 1) en vez de la primera: la hoja de páginas en blanco. Ausente = la primera página (la miniatura del documento). */
+  page?: number;
   /** Menor = antes. La cola atiende primero lo más cercano al centro de la pantalla; sin valor cuenta 0 (FIFO entre iguales). */
   priority?: number;
 }
@@ -39,7 +41,7 @@ export interface ThumbServiceOptions {
 
 /** Clave de memoria: nunca incluye la contraseña, solo si había (así no queda rastro de ella en ninguna estructura). */
 export function thumbKey(r: ThumbRequest): string {
-  return [r.path, r.width, r.size, r.modified, r.password ? "p" : "-"].join("|");
+  return [r.path, r.width, r.size, r.modified, r.password ? "p" : "-", r.page ?? ""].join("|");
 }
 
 interface Job {

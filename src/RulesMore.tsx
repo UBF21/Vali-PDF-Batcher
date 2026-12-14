@@ -6,6 +6,7 @@ import { orderOptions } from "./labels";
 import { Field, SwitchRule, SelectRule } from "./rulesUi";
 import type { SectionProps } from "./RulesLimits";
 import { parseLookahead } from "./settings";
+import { BlankRule } from "./RulesBlank";
 
 /**
  * «Optimizar relleno»: si un documento no cabe, se busca entre los siguientes uno que sí. Con el orden manual no actúa (la persona ya
@@ -84,13 +85,14 @@ export function OrderSection({ s, onChange, disabled, stats }: SectionProps) {
 const EXTRAS = ["bookmarks", "indexSheet", "lotMetadata", "summary"] as const;
 
 /** «Extras»: marcadores, hoja índice, metadatos y resumen. */
-export function ExtrasSection({ s, onChange, disabled }: SectionProps) {
+export function ExtrasSection({ s, onChange, disabled, stats }: SectionProps) {
   const { t } = useLocale();
   return (
     <>
       {EXTRAS.map((key) => (
         <SwitchRule key={key} label={t(`rules.extras.${key}.label`)} checked={s[key]} disabled={disabled} onChange={(v) => onChange({ ...s, [key]: v })} help={{ topic: t(`rules.extras.${key}.topic`), text: t(`rules.extras.${key}.help`) }} />
       ))}
+      <BlankRule s={s} onChange={onChange} disabled={disabled} stats={stats} />
     </>
   );
 }

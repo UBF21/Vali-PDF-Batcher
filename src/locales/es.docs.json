@@ -605,6 +605,40 @@
           }
         }
       },
+      "blanco": {
+        "title": "Páginas en blanco",
+        "lead": "Detecta páginas sin contenido visible (hojas vacías de un escáner) para marcarlas u omitirlas de la unión. Apagado por defecto.",
+        "points": {
+          "i01": {
+            "title": "Dónde se activa",
+            "text": "En «Reglas», sección «Extras», «Páginas en blanco»: elige «Solo marcarlas» u «Omitirlas en la unión». Con «Nada» no se lee ninguna página."
+          },
+          "i02": {
+            "title": "Qué cuenta como en blanco",
+            "text": "Se mira cada página dibujada a baja resolución, sin sus márgenes del 3 %. Una página con anotaciones o con algo de tinta se considera «casi en blanco» y nunca se omite sola."
+          },
+          "i03": {
+            "title": "Sensibilidad",
+            "text": "«Estricta» solo detecta páginas totalmente vacías, «Normal» tolera el ruido de un escáner y «Permisiva» admite algo más de manchas. Cambiarla vuelve a medir."
+          },
+          "i04": {
+            "title": "Revisión obligatoria",
+            "text": "Con «Omitirlas» se abre «Revisar páginas en blanco»: cada página con su miniatura, el motivo y la casilla «Omitir». Nada se omite hasta que confirmas; de entrada solo están marcadas las «en blanco»."
+          },
+          "i05": {
+            "title": "Omitir sin revisar",
+            "text": "Interruptor que omite directamente las páginas «en blanco» sin abrir la hoja. Las «casi en blanco» siempre se conservan."
+          },
+          "i06": {
+            "title": "Qué cambia",
+            "text": "Los conteos, el índice, los marcadores y la división por páginas usan las páginas que quedan. Si todas las páginas de un documento están en blanco, queda en Pendientes."
+          },
+          "i07": {
+            "title": "En el reporte",
+            "text": "El CSV añade la columna «paginas_omitidas» (por ejemplo 2;5) y una nota en cada documento. Tus originales no se modifican nunca."
+          }
+        }
+      },
       "cancelar": {
         "title": "Cancelar y pausar",
         "lead": "Mientras se une puedes pausar o cancelar sin riesgo para tus originales.",

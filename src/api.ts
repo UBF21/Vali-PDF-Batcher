@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AnalyzeProgress, ConflictFile, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
+import type { AnalyzeProgress, BlankResult, BlankSensitivity, ConflictFile, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
 
 export const api = {
   /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
@@ -34,6 +34,13 @@ export const api = {
   openDocument: (path: string) => invoke<void>("open_document", { path }),
   /** PNG de la primera página (bytes crudos). La contraseña solo se envía para PDFs que el usuario ya desbloqueó. */
   thumbnail: (path: string, width: number, password?: string) => invoke<ArrayBuffer>("thumbnail", { path, width, password: password ?? null }),
+  /** Una página (desde 1) como PNG (bytes crudos): miniaturas de la hoja de páginas en blanco. Nunca pasa por la caché de disco. */
+  renderPage: (path: string, page: number, width: number, password?: string) => invoke<ArrayBuffer>("render_page", { path, page, width, password: password ?? null }),
+  /** Busca páginas en blanco (solo lee). Un resultado por documento, con su `error` si no se pudo medir. Las contraseñas solo son de documentos ya desbloqueados. */
+  detectBlankPages: (paths: string[], passwords: Record<string, string>, sensitivity: BlankSensitivity) =>
+    invoke<BlankResult[]>("detect_blank_pages", { paths, passwords, sensitivity }),
+  /** Detiene la detección de páginas en blanco en curso. */
+  cancelBlank: () => invoke<void>("cancel_blank"),
   /** Metadatos del panel de detalle: páginas, tamaño de página, versión, cifrado, peso y fecha. */
   documentDetails: (path: string, password?: string) => invoke<DocumentDetails>("document_details", { path, password: password ?? null }),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
@@ -44,6 +51,8 @@ export const onProgress = (cb: (p: Progress) => void): Promise<UnlistenFn> =>
   listen<Progress>("merge-progress", (e) => cb(e.payload));
 export const onAnalyzeProgress = (cb: (p: AnalyzeProgress) => void): Promise<UnlistenFn> =>
   listen<AnalyzeProgress>("analyze-progress", (e) => cb(e.payload));
+export const onBlankProgress = (cb: (p: AnalyzeProgress) => void): Promise<UnlistenFn> =>
+  listen<AnalyzeProgress>("blank-progress", (e) => cb(e.payload));
 export const onFinished = (cb: (f: Finished) => void): Promise<UnlistenFn> =>
   listen<Finished>("merge-finished", (e) => cb(e.payload));
 

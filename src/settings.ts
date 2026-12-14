@@ -1,5 +1,5 @@
 import { asLanguagePref } from "./i18n/detect";
-import { DEFAULT_SETTINGS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VIEW_MODES, type RuleSection, type Settings } from "./types";
+import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VIEW_MODES, type RuleSection, type Settings } from "./types";
 
 /** Secciones abiertas guardadas: solo las conocidas y sin repetir; si no es una lista, las de por defecto. */
 function sanitizeOpenSections(v: unknown): RuleSection[] {
@@ -65,6 +65,10 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     splitAck: merged.splitAck === true,
     fillOptimize: merged.fillOptimize === true,
     fillLookahead: sanitizeLookahead(merged.fillLookahead),
+    // Páginas en blanco: un valor desconocido vuelve a «nada» / «normal» y «sin revisar» solo se activa con `true`.
+    blankAction: BLANK_ACTIONS.includes(merged.blankAction) ? merged.blankAction : DEFAULT_SETTINGS.blankAction,
+    blankSensitivity: BLANK_SENSITIVITIES.includes(merged.blankSensitivity) ? merged.blankSensitivity : DEFAULT_SETTINGS.blankSensitivity,
+    blankAutoOmit: merged.blankAutoOmit === true,
     rulesOpen: sanitizeOpenSections(merged.rulesOpen),
     // Abierto salvo que se haya guardado cerrado a propósito.
     rulesPanelOpen: merged.rulesPanelOpen !== false,

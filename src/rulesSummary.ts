@@ -35,6 +35,7 @@ export function extrasSummary(s: Settings): string {
     s.indexSheet && t("profiles.brief.indexSheet"),
     s.lotMetadata && t("profiles.brief.metadata"),
     s.summary && t("profiles.brief.runSummary"),
+    s.blankAction !== "none" && t(`profiles.brief.blank_${s.blankAction}`),
   ].filter(Boolean);
   return on.length > 0 ? on.join(", ") : t("profiles.brief.noExtras");
 }

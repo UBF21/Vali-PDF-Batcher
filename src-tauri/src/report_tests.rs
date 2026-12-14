@@ -12,6 +12,8 @@ fn doc(name: &str, start: u32, end: u32) -> LotDoc {
         start_page: start,
         piece: None,
         from_pos: None,
+        omitted: Vec::new(),
+        blank_marked: Vec::new(),
         end_page: end,
         size: Some(1000),
         sha256: None,
@@ -461,4 +463,21 @@ fn the_summary_lists_the_lookahead_and_the_split_rules() {
     r.extras.rules.split_oversized = true;
     let rows = summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now());
     assert_eq!((get(&rows, "optimizar_relleno").as_str(), get(&rows, "dividir_documentos").as_str()), ("sí (k = 5)", "sí"));
+}
+
+#[test]
+fn the_summary_lists_the_blank_pages_rule_only_when_it_is_on() {
+    let get = |rows: &Vec<Vec<String>>, k: &str| rows.iter().find(|x| x[0] == k).unwrap()[1].clone();
+    let t = tempfile::tempdir().unwrap();
+    let mut r = request(t.path());
+    let off = summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now());
+    assert!(off.iter().all(|row| row[0] != "paginas_en_blanco" && row[0] != "paginas_omitidas"));
+    r.extras.rules.blank_action = "omit".into();
+    let mut res = sealed_one();
+    res[0].docs[0].omitted = vec![2, 5];
+    let on = summary_rows_l(Locale::Es, &r, &res, Duration::from_secs(1), &now());
+    assert_eq!(get(&on, "paginas_en_blanco"), "omitirlas en la unión");
+    assert_eq!(get(&on, "paginas_omitidas"), "2");
+    r.extras.rules.blank_action = "mark".into();
+    assert_eq!(get(&summary_rows_l(Locale::En, &r, &res, Duration::from_secs(1), &now()), "paginas_en_blanco"), "only mark them");
 }

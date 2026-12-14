@@ -5,7 +5,7 @@ import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, Previ
 import { DocThumb } from "./DocThumb";
 import { formatBytes, formatPages } from "./format";
 import { PasswordField } from "./PendingPasswords";
-import { docKey } from "./lots";
+import { docKey, effectivePages } from "./lots";
 import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus } from "./types";
 
@@ -62,7 +62,7 @@ function RowInfo({ doc, pending, duplicate, onShowDuplicates, advancedFrom }: { 
     <>
       <DocFlags doc={doc} duplicate={duplicate} onShowDuplicates={onShowDuplicates} advancedFrom={advancedFrom} />
       <span className="text-xs text-muted-foreground tabular-nums">
-        {formatPages(doc.pages ?? 0)} · {formatBytes(doc.size)}
+        {formatPages(effectivePages(doc))} · {formatBytes(doc.size)}
       </span>
     </>
   );

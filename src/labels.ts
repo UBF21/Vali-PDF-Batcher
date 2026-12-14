@@ -20,6 +20,7 @@ const LEFT_OUT_KEY = {
   zeroPages: "engine.report.reason.zeroPages",
   cloudOnly: "engine.report.reason.cloudOnly",
   inUse: "engine.report.reason.inUse",
+  allBlank: "engine.report.reason.allBlank",
 } as const satisfies Record<DocStatus, string>;
 /** Motivo por el que un pendiente quedó fuera de la unión. */
 export const leftOutReason = (s: DocStatus): string => i18next.t(LEFT_OUT_KEY[s]);

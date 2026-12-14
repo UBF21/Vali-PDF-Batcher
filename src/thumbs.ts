@@ -9,7 +9,7 @@ export type ThumbVariant = keyof typeof THUMB_WIDTH;
 
 /** Imágenes que se guardan: cubre 500 documentos en la rejilla (≈ 240 px, unos 34 KB cada una) sin releerlos al volver. */
 const MAX_CACHED = 700;
-const make = () => createThumbService((r) => api.thumbnail(r.path, r.width, r.password), { maxCached: MAX_CACHED });
+const make = () => createThumbService((r) => (r.page ? api.renderPage(r.path, r.page, r.width, r.password) : api.thumbnail(r.path, r.width, r.password)), { maxCached: MAX_CACHED });
 let service = make();
 /** Solo para pruebas: olvida lo cargado. */
 export const resetThumbService = () => {
@@ -72,7 +72,7 @@ const PROTECTED = new Set<DocInfo["status"]>(["needsPassword", "wrongPassword"])
  * desbloquear no pide nada (su miniatura aparece al desbloquearlo, cuando llega con estado «ok» y su contraseña).
  * Si el elemento sale de vista antes de que la petición empiece, se cancela.
  */
-export function useThumb(doc: DocInfo, width: number, password: string | undefined, visible: boolean, priority?: () => number): ThumbState {
+export function useThumb(doc: DocInfo, width: number, password: string | undefined, visible: boolean, priority?: () => number, page?: number): ThumbState {
   const [state, setState] = useState<ThumbState>({ kind: "idle" });
   const { path, size, modified, status } = doc;
   useEffect(() => {
@@ -81,7 +81,7 @@ export function useThumb(doc: DocInfo, width: number, password: string | undefin
       setState((s) => (s.kind === "loading" ? { kind: "idle" } : s));
       return;
     }
-    const handle = service.request({ path, width, size, modified, password, priority: priority?.() });
+    const handle = service.request({ path, width, size, modified, password, page, priority: priority?.() });
     let live = true;
     setState((s) => (s.kind === "ready" ? s : { kind: "loading" }));
     handle.promise.then(
@@ -93,7 +93,7 @@ export function useThumb(doc: DocInfo, width: number, password: string | undefin
       handle.cancel();
     };
     // `priority` se lee al pedir, no es una dependencia: no repite la petición.
-  }, [path, size, modified, status, width, password, visible]);
+  }, [path, size, modified, status, width, password, visible, page]);
   if (PROTECTED.has(status)) return { kind: "locked" };
   if (status !== "ok") return { kind: "unavailable" };
   return state;

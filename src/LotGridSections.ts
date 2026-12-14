@@ -1,4 +1,4 @@
-import type { Row } from "./lots";
+import { effectivePages, type Row } from "./lots";
 import type { DocInfo, Lot } from "./types";
 
 export type Header = { kind: "pending"; count: number } | { kind: "lot"; lot: Lot };
@@ -29,7 +29,7 @@ export function sectionsOf(rows: Row[]): Section[] {
     } else if (r.kind === "pending") out.at(-1)?.items.push({ doc: r.doc, order: null, range: null });
     else {
       const section = out.at(-1);
-      const pages = r.doc.pages ?? 0;
+      const pages = effectivePages(r.doc);
       section?.items.push({
         doc: r.doc,
         order: (section.items.length ?? 0) + 1,

@@ -10,7 +10,7 @@ use vali_pdf_batcher_lib::engine::{EngineError, MergeInput, PdfMerger, PdfReader
 use vali_pdf_batcher_lib::models::DocStatus;
 
 fn input(path: &std::path::Path, pages: u32) -> MergeInput {
-    MergeInput { path: path.into(), password: None, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }
+    MergeInput { path: path.into(), password: None, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }
 }
 
 // ----------------------------------------------------------------------------------- G1
@@ -235,7 +235,7 @@ fn g3_merges_encrypted_documents_with_their_own_passwords() {
         let dst = t.path().join(format!("c{i}.pdf"));
         let pw = format!("clave {i} ñ\"'=#");
         encrypt(&e.qpdf, &plain, &dst, &pw, "dueño", *enc);
-        inputs.push(MergeInput { path: dst, password: Some(pw.into()), pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None });
+        inputs.push(MergeInput { path: dst, password: Some(pw.into()), pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() });
     }
     let out = t.path().join("out.pdf");
     assert_eq!(e.merger().merge(&inputs, &out).unwrap(), 10);
@@ -253,7 +253,7 @@ fn g3_wrong_password_fails_without_leaking_it_and_without_a_partial_output() {
     let err = e
         .merger()
         .merge(
-            &[MergeInput { path: enc, password: Some("S3cr3t-mala".into()), pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }, input(&plain, 2)],
+            &[MergeInput { path: enc, password: Some("S3cr3t-mala".into()), pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }, input(&plain, 2)],
             &out,
         )
         .unwrap_err();
@@ -299,7 +299,7 @@ fn unusual_passwords_and_paths_survive_the_args_file() {
     for (i, pw) in [" con espacios ", "comillas \" y '", "a=b=c", "#almohadilla", "ñandú€😀"].iter().enumerate() {
         let dst = folder.join(format!(" {i} # doc ñ.pdf"));
         encrypt(&e.qpdf, &plain, &dst, pw, "dueño", Enc::Aes256);
-        inputs.push(MergeInput { path: dst, password: Some((*pw).into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None });
+        inputs.push(MergeInput { path: dst, password: Some((*pw).into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() });
     }
     let out = folder.join("salida con ñ.pdf");
     assert_eq!(e.merger().merge(&inputs, &out).unwrap(), 5);
@@ -309,7 +309,7 @@ fn unusual_passwords_and_paths_survive_the_args_file() {
 #[test]
 fn passwords_are_not_visible_in_the_process_command_line() {
     use vali_pdf_batcher_lib::engine::qpdf::ArgsFile;
-    let inputs = [MergeInput { path: "a.pdf".into(), password: Some("S3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }];
+    let inputs = [MergeInput { path: "a.pdf".into(), password: Some("S3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }];
     let file = ArgsFile::for_merge(&inputs, std::path::Path::new("o.pdf.part")).unwrap();
     let cl = file.command_line();
     assert!(!cl.iter().any(|a| a.contains("S3cr3t")), "la contraseña va en la línea de comandos: {cl:?}");

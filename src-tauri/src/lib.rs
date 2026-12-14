@@ -1,4 +1,5 @@
 pub mod analyze;
+pub mod blank;
 pub mod cloud;
 pub mod dupes;
 pub mod engine;
@@ -141,6 +142,74 @@ async fn analyze_pdfs(
     .map_err(|e| e.to_string())
 }
 
+/// Aviso de cancelación de la detección de páginas en blanco en curso (spec C). Cada detección crea el suyo y cancela el anterior, así
+/// una cancelación tardía nunca detiene a una detección posterior.
+#[derive(Default)]
+struct BlankState(std::sync::Mutex<Option<Arc<AtomicBool>>>);
+
+/// Detecta las páginas en blanco de los documentos (solo lee). Emite `blank-progress` por documento terminado; devuelve un resultado
+/// por documento, con su `error` si no se pudo medir. Cancelable con `cancel_blank`.
+#[tauri::command]
+async fn detect_blank_pages(
+    app: AppHandle,
+    engines: State<'_, Engines>,
+    blank: State<'_, BlankState>,
+    paths: Vec<String>,
+    passwords: HashMap<String, Secret>,
+    sensitivity: String,
+) -> Result<Vec<blank::BlankResult>, String> {
+    let reader = engines.get()?.reader;
+    let cancel = Arc::new(AtomicBool::new(false));
+    if let Some(previous) = blank.0.lock().map_err(|_| "estado de detección bloqueado".to_string())?.replace(Arc::clone(&cancel)) {
+        previous.store(true, Ordering::SeqCst);
+    }
+    let sens = blank::Sensitivity::parse(&sensitivity);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut gate = throttle::AnalyzeGate::new();
+        blank::detect_many(
+            reader.as_ref(),
+            &paths,
+            &passwords,
+            sens,
+            &mut |done, total| {
+                if !gate.allow(std::time::Instant::now(), done, total) {
+                    return;
+                }
+                if let Err(e) = app.emit("blank-progress", AnalyzeProgress { done, total }) {
+                    eprintln!("no se pudo emitir el progreso de páginas en blanco: {e}");
+                }
+            },
+            &cancel,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Detiene la detección de páginas en blanco en curso (si la hay): termina en cuanto acaba el bloque de páginas que está midiendo.
+#[tauri::command]
+fn cancel_blank(blank: State<'_, BlankState>) {
+    if let Ok(guard) = blank.0.lock() {
+        if let Some(flag) = guard.as_ref() {
+            flag.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+/// Una página (desde 1) como PNG para la hoja de revisión. Va como bytes crudos; sin caché en disco (sirve también para cifrados).
+#[tauri::command]
+async fn render_page(engines: State<'_, Engines>, path: String, page: u32, width: u32, password: Option<Secret>) -> Result<tauri::ipc::Response, String> {
+    if cloud::is_cloud_only(Path::new(&path)) {
+        return Err(cloud::hint_ipc());
+    }
+    let reader = engines.get()?.reader;
+    let rendered = tauri::async_runtime::spawn_blocking(move || blank::render_page(reader.as_ref(), Path::new(&path), password.as_ref().map(Secret::expose), page, width))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.msg().ipc())?;
+    Ok(tauri::ipc::Response::new(rendered.png))
+}
+
 /// Rutas con contenido idéntico, agrupadas (spec §5.11). Solo informa: no descarta nada.
 #[tauri::command]
 async fn find_duplicates(paths: Vec<String>) -> Result<Vec<Vec<String>>, String> {
@@ -220,6 +289,8 @@ fn plan_lots(docs: Vec<DocInfo>, config: PlanConfig, order: OrderKey, descending
 /// decidió el orden: «optimizar relleno» no actúa (spec A §2.1).
 fn plan_ordered(mut docs: Vec<DocInfo>, mut config: PlanConfig, order: OrderKey, descending: bool) -> Result<OrderedPlan, String> {
     config.validate()?;
+    // Páginas omitidas (en blanco): un documento sin páginas que aportar queda pendiente; el orden por páginas usa las efectivas.
+    plan::mark_all_blank(&mut docs);
     order::sort_docs(&mut docs, order, descending);
     if order == OrderKey::Manual {
         config.fill_lookahead = 0;
@@ -641,6 +712,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Runner::default())
+        .manage(BlankState::default())
         .setup(|app| {
             // Contraseñas en claro de una ejecución anterior que murió a mitad de una unión.
             engine::qpdf::ArgsFile::remove_orphans(&std::env::temp_dir(), std::time::Duration::from_secs(3600));
@@ -657,7 +729,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
-            open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats,
+            open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats, detect_blank_pages, cancel_blank, render_page,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
@@ -681,7 +753,7 @@ mod tests {
     }
 
     fn request(dest: &Path) -> MergeRequest {
-        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None };
+        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
         MergeRequest {
             lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }],
             dest: dest.to_path_buf(),
@@ -698,7 +770,7 @@ mod tests {
     }
 
     fn plan_doc(name: &str, pages: u32) -> DocInfo {
-        DocInfo { path: format!("C:/x/{name}"), name: name.into(), size: u64::from(pages) * 10, pages: Some(pages), status: models::DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None }
+        DocInfo { path: format!("C:/x/{name}"), name: name.into(), size: u64::from(pages) * 10, pages: Some(pages), status: models::DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None, omit_pages: Vec::new() }
     }
 
     fn plan_config(split: bool, k: u32) -> PlanConfig {
@@ -901,7 +973,7 @@ mod tests {
         let mut r = request(t.path());
         r.lots.push(LotJob {
             n: 2,
-            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }],
+            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }],
             first: "b".into(),
             last: "b".into(),
             folder: String::new(),
@@ -969,7 +1041,7 @@ mod tests {
         let mut r = request(&t.join("salida"));
         let job = |n: u32, p: &Path| LotJob {
             n,
-            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }],
+            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }],
             first: "x".into(),
             last: "x".into(),
             folder: String::new(),

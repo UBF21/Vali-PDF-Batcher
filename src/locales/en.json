@@ -154,6 +154,26 @@
       "manualOff": "Manual order is kept as is.",
       "gain": "Optimized fill: {{before}} → {{after}}",
       "noChange": "The order was already as compact as possible: no document was moved ahead."
+    },
+    "blank": {
+      "label": "Blank pages",
+      "actionLabel": "What to do",
+      "action": {
+        "none": "Nothing",
+        "mark": "Only mark them",
+        "omit": "Leave them out of the merge"
+      },
+      "topic": "blank pages",
+      "sensitivity": "Sensitivity",
+      "sens": {
+        "strict": "Strict",
+        "normal": "Normal",
+        "loose": "Permissive"
+      },
+      "help": "Pages with no visible content are detected. Pages with annotations or some ink are never left out automatically. Your originals are not touched.",
+      "noReview": "Skip without reviewing",
+      "noReviewHelp": "Leaves blank pages out without opening the review sheet. “Almost blank” pages (with annotations or some ink) are always kept.",
+      "review": "Review blank pages ({{count}})"
     }
   },
   "run": {
@@ -352,6 +372,9 @@
       "stepFailed": "Step {{n}} of {{total}} of the merge failed: {{detail}}",
       "outlineClipped": "The original bookmarks were clipped to each piece's range."
     },
+    "blank": {
+      "changed": "The file changed while blank pages were being looked for: it will be tried again."
+    },
     "changed": {
       "gone": "“{{name}}” is gone or cannot be read.",
       "cloud": "“{{name}}” is now online-only (OneDrive). Download it with “Always keep on this device” and add it again.",
@@ -387,7 +410,8 @@
         "unreadable": "Could not be opened",
         "zeroPages": "No pages",
         "cloudOnly": "Online only",
-        "inUse": "In use"
+        "inUse": "In use",
+        "allBlank": "All blank"
       },
       "cause": {
         "pending": "Pending",
@@ -397,7 +421,8 @@
         "unreadable": "Could not be opened",
         "zeroPages": "0 pages",
         "cloudOnly": "Online only",
-        "inUse": "In use by another program"
+        "inUse": "In use by another program",
+        "allBlank": "Every page blank"
       },
       "detail": {
         "pending": "The document did not fit in any batch.",
@@ -407,7 +432,8 @@
         "unreadable": "The file could not be read (in use, no permission or inaccessible): it was not merged.",
         "zeroPages": "The PDF has no pages: it was not merged.",
         "cloudOnly": "The file is online-only (OneDrive) and was not downloaded: it was not merged. Download it with “Always keep on this device” and add it again.",
-        "inUse": "Another program had the file open and did not release it after several retries: it was not merged. Close it and retry reading."
+        "inUse": "Another program had the file open and did not release it after several retries: it was not merged. Close it and retry reading.",
+        "allBlank": "Every page of the document is blank and left out: it was not merged."
       },
       "summary": {
         "yes": "yes",
@@ -435,12 +461,19 @@
           "skip": "Skip",
           "overwrite": "Overwrite"
         },
-        "fill": "yes (k = {{k}})"
+        "fill": "yes (k = {{k}})",
+        "blank": {
+          "mark": "only mark them",
+          "omit": "leave them out of the merge"
+        }
       },
       "writeCreate": "Could not create {{name}}: {{detail}}",
       "writeFail": "Could not write {{name}}: {{detail}}",
       "piece": "piece {{n}}/{{total}} of a split document (pages {{from}}–{{to}} of the original)",
-      "advanced": "moved ahead from #{{from}}"
+      "advanced": "moved ahead from #{{from}}",
+      "blankOmitted": "blank pages left out: {{pages}}",
+      "blankMarked": "{{count}} blank pages detected, not left out",
+      "omittedCol": "paginas_omitidas"
     },
     "err": {
       "needsPassword": "The PDF needs a password",
@@ -582,6 +615,8 @@
       "thumbEncode": "$t(engine.err.leadIo) could not encode the thumbnail: {{detail}}",
       "readerNoRender": "$t(engine.err.leadIo) this reader does not draw pages",
       "readerNoDetails": "$t(engine.err.leadIo) this reader gives no details",
+      "readerNoBlank": "$t(engine.err.leadIo) this reader does not detect blank pages",
+      "pageOutOfRange": "$t(engine.err.leadIo) page {{page}} does not exist in the document",
       "fileGone": "$t(engine.err.leadIo) the file no longer exists",
       "notAFile": "$t(engine.err.leadIo) it is not a file",
       "locked": "$t(engine.err.leadIo) the file is in use by another program."
@@ -689,6 +724,41 @@
       "password": "There is no password field to show.",
       "openOutput": "The document could not be opened."
     }
+  },
+  "blank": {
+    "searching": "Looking for blank pages… {{done}}/{{total}}",
+    "badge_one": "{{count}} blank",
+    "badge_other": "{{count}} blank",
+    "badgeOmitted_one": "{{count}} left out",
+    "badgeOmitted_other": "{{count}} left out",
+    "sheet": {
+      "title": "Blank pages",
+      "desc": "Tick the pages to leave out of the merge. Your originals are not touched."
+    },
+    "reason": {
+      "blank": "Blank",
+      "annots": "Almost blank · has annotations",
+      "ink": "Almost blank · little ink"
+    },
+    "omit": "Leave out page {{page}}",
+    "omitSafe": "Leave out all the safe ones",
+    "omitNone": "Leave out none",
+    "view": "View page",
+    "viewClose": "Make smaller",
+    "page": "Page {{page}}",
+    "pageAlt": "Page {{page}} of {{name}}",
+    "done": "Done",
+    "docCount_one": "{{count}} page detected",
+    "docCount_other": "{{count}} pages detected",
+    "allBlank": "Every page of this document is blank.",
+    "failed_one": "{{count}} document could not be checked for blank pages.",
+    "failed_other": "{{count}} documents could not be checked for blank pages.",
+    "reviewHint": "Review the detected pages: none is left out until you confirm them.",
+    "willOmit_one": "{{count}} blank page will be left out of the merge.",
+    "willOmit_other": "{{count}} blank pages will be left out of the merge.",
+    "markNotice_one": "{{count}} blank page detected (only marked, not left out).",
+    "markNotice_other": "{{count}} blank pages detected (only marked, not left out).",
+    "emptySheet": "There are no blank pages to review."
   },
   "dupes": {
     "review": "Review…",
@@ -1128,7 +1198,10 @@
       "originals_copy": "Copy them to a folder",
       "originals_move": "Move them to a folder",
       "splitOversized": "Split documents that exceed",
-      "fillOptimize": "Optimize fill"
+      "fillOptimize": "Optimize fill",
+      "blank": "Blank pages",
+      "blank_mark": "Only mark them",
+      "blank_omit": "Leave them out of the merge"
     },
     "brief": {
       "pages_one": "{{count}} page",
@@ -1150,7 +1223,9 @@
       "runSummary": "summary",
       "noExtras": "none enabled",
       "split": "splits oversized ones",
-      "fill": "optimized fill ({{count}})"
+      "fill": "optimized fill ({{count}})",
+      "blank_mark": "blank pages: mark",
+      "blank_omit": "blank pages: leave out"
     }
   },
   "onboarding": {
@@ -1284,7 +1359,8 @@
       "zeroPages": "0 pages",
       "cloudOnly": "Online only",
       "pending": "Pending",
-      "inUse": "In use"
+      "inUse": "In use",
+      "allBlank": "All blank"
     },
     "wontMerge": "{{status}} · won't be merged",
     "cloudHint": "It is online-only (OneDrive): download it with “Always keep on this device” and add it again",

@@ -1,6 +1,6 @@
 import { effectiveLocale } from "./i18n/detect";
 import { effectiveLookahead } from "./settings";
-import type { DocInfo, Lot, MergeRequest, Plan, Settings } from "./types";
+import type { DocInfo, Lot, MergeRequest, PageRange, Plan, Settings } from "./types";
 
 /**
  * Identidad de una fila de documento. Con el modo dividir varias filas comparten la ruta del original, así que una pieza se
@@ -8,6 +8,35 @@ import type { DocInfo, Lot, MergeRequest, Plan, Settings } from "./types";
  * sigue siendo del ORIGINAL; esta clave es solo para la identidad de la fila (foco, desplazamiento, claves de React).
  */
 export const docKey = (d: Pick<DocInfo, "path" | "piece">): string => (d.piece ? `${d.path}#${d.piece.from}-${d.piece.to}` : d.path);
+
+/** Páginas distintas de `omit` que caen dentro de `1..=pages`. */
+const omittedWithin = (pages: number, omit: number[] | undefined): number => new Set((omit ?? []).filter((p) => Number.isInteger(p) && p >= 1 && p <= pages)).size;
+
+/**
+ * Páginas que un documento aporta a la unión: las del archivo menos las omitidas (en blanco). Una pieza del modo dividir ya trae solo las
+ * suyas (las omitidas se descontaron al dividir), así que no se restan otra vez. Espejo de `DocInfo::effective_pages` del motor.
+ */
+export const effectivePages = (d: Pick<DocInfo, "pages" | "piece" | "omitPages">): number => {
+  const pages = d.pages ?? 0;
+  return d.piece ? pages : pages - omittedWithin(pages, d.omitPages);
+};
+
+/**
+ * Rangos (ordenados, sin solaparse) que quedan de `from..=to` al quitar las páginas `omit`; vacío si no se omite nada de ese tramo
+ * (= «todas»). Espejo de `blank::keep_ranges` del motor.
+ */
+export function keepRanges(from: number, to: number, omit: number[]): PageRange[] {
+  const gone = [...new Set(omit.filter((p) => p >= from && p <= to))].sort((a, b) => a - b);
+  if (gone.length === 0) return [];
+  const out: PageRange[] = [];
+  let start = from;
+  for (const g of gone) {
+    if (g > start) out.push({ from: start, to: g - 1 });
+    start = g + 1;
+  }
+  if (start <= to) out.push({ from: start, to });
+  return out;
+}
 
 export type Row =
   | { kind: "pendingHeader"; count: number }
@@ -40,7 +69,14 @@ const folderOf = (path: string) => path.split(/[/\\]/).slice(0, -1).pop() ?? "";
  * `passwords` (ruta → contraseña) es el estado de sesión en memoria: solo se copia a `MergeInput.password`
  * de los documentos que tienen una; no viaja en ningún otro campo del request.
  */
-export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, passwords: Record<string, string> = {}): MergeRequest {
+export function buildMergeRequest(
+  docs: DocInfo[],
+  plan: Plan,
+  s: Settings,
+  passwords: Record<string, string> = {},
+  /** Páginas detectadas en blanco que NO se omiten (acción «Marcar»), por ruta: solo para la nota del reporte. */
+  blankMarked: Record<string, number[]> = {},
+): MergeRequest {
   return {
     lots: plan.lots.map((lot) => ({
       n: lot.n,
@@ -48,13 +84,20 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, pass
         const d = docs[i];
         const from = lot.advanced?.find((a) => a.doc === i)?.from;
         // Una pieza se une como un rango del original: `pages` y `size` son los del ARCHIVO (lo que el análisis vio y la unión comprueba).
+        // Las páginas omitidas (en blanco) son el complemento de los rangos, dentro de la pieza o del archivo entero.
+        const [lo, hi] = d.piece ? [d.piece.from, d.piece.to] : [1, d.pages ?? 0];
+        const kept = d.omitPages?.length ? keepRanges(lo, hi, d.omitPages) : [];
+        const ranges = kept.length > 0 ? kept : d.piece ? [{ from: d.piece.from, to: d.piece.to }] : [];
+        const marked = (blankMarked[d.path] ?? []).filter((p) => p >= lo && p <= hi);
         return {
           path: d.path,
           password: passwords[d.path] ?? null,
           pages: d.piece?.originalPages ?? d.pages ?? 0,
           size: d.piece?.originalSize || d.size,
           modified: d.modified,
-          ...(d.piece ? { ranges: [{ from: d.piece.from, to: d.piece.to }], piece: d.piece } : {}),
+          ...(ranges.length > 0 ? { ranges } : {}),
+          ...(d.piece ? { piece: d.piece } : {}),
+          ...(marked.length > 0 ? { blankMarked: marked } : {}),
           ...(from !== undefined ? { fromPos: from } : {}),
         };
       }),
@@ -87,6 +130,7 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, pass
         // Solo se declaran cuando están encendidas: con ambas apagadas la petición es idéntica a la de siempre.
         ...(effectiveLookahead(s) > 0 ? { fillLookahead: effectiveLookahead(s) } : {}),
         ...(s.splitOversized ? { splitOversized: true } : {}),
+        ...(s.blankAction !== "none" ? { blankAction: s.blankAction } : {}),
       },
     },
   };

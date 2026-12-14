@@ -154,6 +154,26 @@
       "manualOff": "El orden manual se respeta tal cual.",
       "gain": "Relleno optimizado: {{before}} → {{after}}",
       "noChange": "El orden ya era el más compacto: no se adelantó ningún documento."
+    },
+    "blank": {
+      "label": "Páginas en blanco",
+      "actionLabel": "Qué hacer",
+      "action": {
+        "none": "Nada",
+        "mark": "Solo marcarlas",
+        "omit": "Omitirlas en la unión"
+      },
+      "topic": "páginas en blanco",
+      "sensitivity": "Sensibilidad",
+      "sens": {
+        "strict": "Estricta",
+        "normal": "Normal",
+        "loose": "Permisiva"
+      },
+      "help": "Se buscan páginas sin contenido visible. Las que tienen anotaciones o algo de tinta nunca se omiten solas. Tus originales no se tocan.",
+      "noReview": "Omitir sin revisar",
+      "noReviewHelp": "Omite las páginas en blanco sin abrir la hoja de revisión. Las «casi en blanco» (con anotaciones o algo de tinta) siempre se conservan.",
+      "review": "Revisar páginas en blanco ({{count}})"
     }
   },
   "run": {
@@ -352,6 +372,9 @@
       "stepFailed": "Falló el tramo {{n}} de {{total}} de la unión: {{detail}}",
       "outlineClipped": "Los marcadores originales se recortaron al rango de cada pieza."
     },
+    "blank": {
+      "changed": "El archivo cambió mientras se buscaban páginas en blanco: se volverá a intentar."
+    },
     "changed": {
       "gone": "«{{name}}» ya no está o no se puede leer.",
       "cloud": "«{{name}}» está ahora solo en la nube (OneDrive). Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo.",
@@ -387,7 +410,8 @@
         "unreadable": "No se pudo abrir",
         "zeroPages": "Sin páginas",
         "cloudOnly": "Solo en la nube",
-        "inUse": "En uso"
+        "inUse": "En uso",
+        "allBlank": "Todo en blanco"
       },
       "cause": {
         "pending": "Pendiente",
@@ -397,7 +421,8 @@
         "unreadable": "No se pudo abrir",
         "zeroPages": "0 páginas",
         "cloudOnly": "Solo en la nube",
-        "inUse": "En uso por otro programa"
+        "inUse": "En uso por otro programa",
+        "allBlank": "Todas las páginas en blanco"
       },
       "detail": {
         "pending": "El documento no entró en ningún lote.",
@@ -407,7 +432,8 @@
         "unreadable": "El archivo no se pudo leer (en uso, sin permiso o inaccesible): no se unió.",
         "zeroPages": "El PDF no tiene páginas: no se unió.",
         "cloudOnly": "El archivo está solo en la nube (OneDrive) y no se descargó: no se unió. Descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo.",
-        "inUse": "Otro programa tenía el archivo abierto y no lo soltó tras varios reintentos: no se unió. Ciérralo y reintenta la lectura."
+        "inUse": "Otro programa tenía el archivo abierto y no lo soltó tras varios reintentos: no se unió. Ciérralo y reintenta la lectura.",
+        "allBlank": "Todas las páginas del documento están en blanco y se omiten: no se unió."
       },
       "summary": {
         "yes": "sí",
@@ -435,12 +461,19 @@
           "skip": "Omitir",
           "overwrite": "Sobrescribir"
         },
-        "fill": "sí (k = {{k}})"
+        "fill": "sí (k = {{k}})",
+        "blank": {
+          "mark": "solo marcarlas",
+          "omit": "omitirlas en la unión"
+        }
       },
       "writeCreate": "No se pudo crear {{name}}: {{detail}}",
       "writeFail": "No se pudo escribir {{name}}: {{detail}}",
       "piece": "pieza {{n}}/{{total}} de un documento dividido (págs {{from}}–{{to}} del original)",
-      "advanced": "adelantado desde #{{from}}"
+      "advanced": "adelantado desde #{{from}}",
+      "blankOmitted": "páginas en blanco omitidas: {{pages}}",
+      "blankMarked": "{{count}} páginas en blanco detectadas, no omitidas",
+      "omittedCol": "paginas_omitidas"
     },
     "err": {
       "needsPassword": "El PDF necesita contraseña",
@@ -582,6 +615,8 @@
       "thumbEncode": "$t(engine.err.leadIo) no se pudo codificar la miniatura: {{detail}}",
       "readerNoRender": "$t(engine.err.leadIo) este lector no dibuja páginas",
       "readerNoDetails": "$t(engine.err.leadIo) este lector no da detalles",
+      "readerNoBlank": "$t(engine.err.leadIo) este lector no detecta páginas en blanco",
+      "pageOutOfRange": "$t(engine.err.leadIo) la página {{page}} no existe en el documento",
       "fileGone": "$t(engine.err.leadIo) el archivo ya no existe",
       "notAFile": "$t(engine.err.leadIo) no es un archivo",
       "locked": "$t(engine.err.leadIo) el archivo está en uso por otro programa."
@@ -689,6 +724,41 @@
       "password": "No hay campo de contraseña que mostrar.",
       "openOutput": "No se pudo abrir el documento."
     }
+  },
+  "blank": {
+    "searching": "Buscando páginas en blanco… {{done}}/{{total}}",
+    "badge_one": "{{count}} en blanco",
+    "badge_other": "{{count}} en blanco",
+    "badgeOmitted_one": "{{count}} omitida",
+    "badgeOmitted_other": "{{count}} omitidas",
+    "sheet": {
+      "title": "Páginas en blanco",
+      "desc": "Marca las páginas que se dejan fuera de la unión. Tus originales no se tocan."
+    },
+    "reason": {
+      "blank": "En blanco",
+      "annots": "Casi en blanco · tiene anotaciones",
+      "ink": "Casi en blanco · poca tinta"
+    },
+    "omit": "Omitir página {{page}}",
+    "omitSafe": "Omitir todas las seguras",
+    "omitNone": "No omitir ninguna",
+    "view": "Ver página",
+    "viewClose": "Reducir",
+    "page": "Página {{page}}",
+    "pageAlt": "Página {{page}} de {{name}}",
+    "done": "Listo",
+    "docCount_one": "{{count}} página detectada",
+    "docCount_other": "{{count}} páginas detectadas",
+    "allBlank": "Todas las páginas de este documento están en blanco.",
+    "failed_one": "{{count}} documento no se pudo revisar en busca de páginas en blanco.",
+    "failed_other": "{{count}} documentos no se pudieron revisar en busca de páginas en blanco.",
+    "reviewHint": "Revisa las páginas detectadas: no se omite ninguna hasta que las confirmes.",
+    "willOmit_one": "Se omitirá {{count}} página en blanco de la unión.",
+    "willOmit_other": "Se omitirán {{count}} páginas en blanco de la unión.",
+    "markNotice_one": "{{count}} página en blanco detectada (solo marcada, no se omite).",
+    "markNotice_other": "{{count}} páginas en blanco detectadas (solo marcadas, no se omiten).",
+    "emptySheet": "No hay páginas en blanco que revisar."
   },
   "dupes": {
     "review": "Revisar…",
@@ -1128,7 +1198,10 @@
       "originals_copy": "Copiarlos a una carpeta",
       "originals_move": "Moverlos a una carpeta",
       "splitOversized": "Dividir documentos que exceden",
-      "fillOptimize": "Optimizar relleno"
+      "fillOptimize": "Optimizar relleno",
+      "blank": "Páginas en blanco",
+      "blank_mark": "Solo marcarlas",
+      "blank_omit": "Omitirlas en la unión"
     },
     "brief": {
       "pages_one": "{{count}} pág",
@@ -1150,7 +1223,9 @@
       "runSummary": "resumen",
       "noExtras": "ninguno activado",
       "split": "divide los que exceden",
-      "fill": "relleno optimizado ({{count}})"
+      "fill": "relleno optimizado ({{count}})",
+      "blank_mark": "páginas en blanco: marcar",
+      "blank_omit": "páginas en blanco: omitir"
     }
   },
   "onboarding": {
@@ -1284,7 +1359,8 @@
       "zeroPages": "0 páginas",
       "cloudOnly": "Solo en la nube",
       "pending": "Pendiente",
-      "inUse": "En uso"
+      "inUse": "En uso",
+      "allBlank": "Todo en blanco"
     },
     "wontMerge": "{{status}} · no se unirá",
     "cloudHint": "Está solo en la nube (OneDrive): descárgalo con «Mantener siempre en este dispositivo» y vuelve a añadirlo",

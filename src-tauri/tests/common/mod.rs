@@ -81,11 +81,17 @@ pub struct Spec {
     pub outline: bool,
     /// Con `outline`: cada marcador de página lleva además un hijo («hijo N») con destino `/XYZ`.
     pub nested: bool,
+    /// Páginas (desde 1) sin ningún objeto: ni texto ni anotaciones.
+    pub blank: Vec<usize>,
+    /// Páginas sin objetos pero con una anotación de enlace invisible (sin tinta).
+    pub blank_with_link: Vec<usize>,
+    /// Páginas con una sola línea corta de texto pequeño.
+    pub faint: Vec<usize>,
 }
 
 impl Spec {
     pub fn new(label: &str, pages: usize) -> Self {
-        Self { label: label.into(), pages, link: false, field: None, outline: false, nested: false }
+        Self { label: label.into(), pages, link: false, field: None, outline: false, nested: false, blank: Vec::new(), blank_with_link: Vec::new(), faint: Vec::new() }
     }
     pub fn with_link(mut self) -> Self {
         self.link = true;
@@ -93,6 +99,18 @@ impl Spec {
     }
     pub fn with_field(mut self, name: &str, value: &str) -> Self {
         self.field = Some((name.into(), value.into()));
+        self
+    }
+    pub fn with_blank(mut self, pages: &[usize]) -> Self {
+        self.blank = pages.to_vec();
+        self
+    }
+    pub fn with_blank_link(mut self, pages: &[usize]) -> Self {
+        self.blank_with_link = pages.to_vec();
+        self
+    }
+    pub fn with_faint(mut self, pages: &[usize]) -> Self {
+        self.faint = pages.to_vec();
         self
     }
     pub fn with_outline(mut self) -> Self {
@@ -124,6 +142,12 @@ pub fn build_pdf(spec: &Spec) -> Vec<u8> {
         next += 1;
         objs.push((id, format!("<< /Type /Annot /Subtype /Link /Rect [10 10 100 50] /Border [0 0 0] /Dest [{} 0 R /Fit] >>", page_id(n - 1))));
         extra_page_entries[0].push(format!("{id} 0 R"));
+    }
+    for &p in &spec.blank_with_link {
+        let id = next;
+        next += 1;
+        objs.push((id, "<< /Type /Annot /Subtype /Link /Rect [10 10 100 50] /Border [0 0 0] >>".to_string()));
+        extra_page_entries[p - 1].push(format!("{id} 0 R"));
     }
     if let Some((name, value)) = &spec.field {
         let id = next;
@@ -189,7 +213,13 @@ pub fn build_pdf(spec: &Spec) -> Vec<u8> {
         ));
     }
     for i in 0..n {
-        let text = format!("BT /F1 12 Tf 20 100 Td ({} p{}) Tj ET", spec.label, i + 1);
+        let text = if spec.blank.contains(&(i + 1)) || spec.blank_with_link.contains(&(i + 1)) {
+            String::new()
+        } else if spec.faint.contains(&(i + 1)) {
+            "BT /F1 6 Tf 20 100 Td (fin) Tj ET".to_string()
+        } else {
+            format!("BT /F1 12 Tf 20 100 Td ({} p{}) Tj ET", spec.label, i + 1)
+        };
         all.push((content_id(i), format!("<< /Length {} >>\nstream\n{text}\nendstream", text.len())));
     }
     all.extend(objs);

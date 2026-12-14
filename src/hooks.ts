@@ -5,6 +5,7 @@ import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
 import { effectiveLookahead } from "./settings";
+import { useBlankPages } from "./hooks/useBlankPages";
 import { moveInOrder, moveToLot as moveToLotOrder } from "./manualOrder";
 import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings, SpaceCheck } from "./types";
 
@@ -66,6 +67,8 @@ interface Analysis {
 }
 interface Planned {
   analysis: Analysis;
+  /** Los documentos con sus páginas omitidas con los que se calculó (si cambian, el plan está desfasado). */
+  source: DocInfo[];
   config: PlanConfig;
   order: Settings["order"];
   descending: boolean;
@@ -131,6 +134,9 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const dupCache = useRef(new Map<string, { paths: Set<string>; groups: string[][] }>());
   const analyzed = useMemo(() => analysis?.docs ?? [], [analysis]);
   const ordered = planned?.ordered ?? null;
+  // Páginas en blanco (spec C): solo hace algo con la función encendida; el plan se calcula con las páginas que quedan.
+  const blank = useBlankPages(analysis, settings, passwords);
+  const planDocs = useMemo(() => blank.applyTo(analyzed), [blank.applyTo, analyzed]);
 
   const lookahead = effectiveLookahead(settings);
   const config: PlanConfig = useMemo(
@@ -248,10 +254,10 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     let alive = true;
     const timer = setTimeout(() => {
       api
-        .planLots(analyzed, config, settings.order, settings.descending)
+        .planLots(planDocs, config, settings.order, settings.descending)
         .then((o) => {
           if (!alive) return;
-          setPlanned({ analysis: source, config, order: settings.order, descending: settings.descending, ordered: o });
+          setPlanned({ analysis: source, source: planDocs, config, order: settings.order, descending: settings.descending, ordered: o });
           setError(null);
         })
         .catch((e) => alive && setError(describeError(e)));
@@ -260,7 +266,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
       alive = false;
       clearTimeout(timer);
     };
-  }, [analysis, analyzed, config, settings.order, settings.descending, phase]);
+  }, [analysis, analyzed, planDocs, config, settings.order, settings.descending, phase]);
 
   // Suscripción a eventos; si el componente se desmonta antes de que la promesa
   // resuelva, se cancela la escucha en cuanto llegue la función de baja.
@@ -299,6 +305,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     analysis !== null &&
     analysis.paths === paths &&
     planned.analysis === analysis &&
+    planned.source === planDocs &&
     planned.config === config &&
     planned.order === settings.order &&
     planned.descending === settings.descending;
@@ -492,13 +499,13 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     setProgress(null);
     setFinished(null);
     setPhase("running");
-    api.startMerge({ ...buildMergeRequest(o.docs, o.plan, settings, passwords), runId }).catch((e) => {
+    api.startMerge({ ...buildMergeRequest(o.docs, o.plan, settings, passwords, blank.marked), runId }).catch((e) => {
       runningRef.current = false;
       runRef.current = null;
       setStartError(describeError(e));
       setPhase("idle");
     });
-  }, [settings, ordered, ready, phase, previewing, passwords]);
+  }, [settings, ordered, ready, phase, previewing, passwords, blank.marked]);
 
   /**
    * Inicia la unión. Con la política «sobrescribir» primero pregunta al motor qué archivos del destino se reemplazarían y,
@@ -511,25 +518,25 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const checkSpaceThenLaunch = useCallback(async () => {
     if (!ordered) return;
     const check = await Promise.resolve()
-      .then(() => api.estimateSpace(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords)))
+      .then(() => api.estimateSpace(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords, blank.marked)))
       .catch(() => null);
     if (check && !check.ok) setSpaceAsk(check);
     else launch();
-  }, [ordered, settings, passwords, launch]);
+  }, [ordered, settings, passwords, blank.marked, launch]);
 
   const start = useCallback(() => {
     if (runningRef.current || checkingRef.current || !ordered || !settings.destination) return;
     if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
     checkingRef.current = true;
     setStartError(null);
-    const conflicts = settings.conflict === "overwrite" ? api.listConflicts(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords)) : Promise.resolve([]);
+    const conflicts = settings.conflict === "overwrite" ? api.listConflicts(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords, blank.marked)) : Promise.resolve([]);
     conflicts
       .then((files) => (files.length > 0 ? setOverwriteAsk(files) : checkSpaceThenLaunch()))
       .catch((e) => setStartError(describeError(e)))
       .finally(() => {
         checkingRef.current = false;
       });
-  }, [settings, ordered, ready, phase, previewing, passwords, checkSpaceThenLaunch]);
+  }, [settings, ordered, ready, phase, previewing, passwords, blank.marked, checkSpaceThenLaunch]);
 
   const confirmOverwrite = useCallback(() => {
     setOverwriteAsk(null);
@@ -618,7 +625,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     progress,
     finished,
     leftOut,
-    error: error ?? startError ?? dupError,
+    error: error ?? startError ?? dupError ?? blank.error,
     previewing,
     analyzeProgress: previewing ? rawAnalyzeProgress : null,
     duplicates,
@@ -634,6 +641,8 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     removeWithUndo,
     restorePaths,
     duplicateGroups,
+    /** Páginas en blanco: detección, lo que se omite y la confirmación de la hoja de revisión. */
+    blank,
     duplicatePaths: useMemo(() => [...duplicates], [duplicates]),
     retryPending,
     removeDuplicates,

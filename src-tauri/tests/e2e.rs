@@ -22,7 +22,7 @@ fn scan_docs(dir: &Path, pages: &[u32]) -> Vec<DocInfo> {
         .map(|p| {
             let name = p.rsplit(['/', '\\']).next().unwrap().to_string();
             let idx: usize = name.trim_start_matches("doc").trim_end_matches(".pdf").parse().unwrap();
-            DocInfo { path: p.clone(), name, size: 8, pages: Some(pages[idx - 1]), status: DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None }
+            DocInfo { path: p.clone(), name, size: 8, pages: Some(pages[idx - 1]), status: DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None, omit_pages: Vec::new() }
         })
         .collect();
     sort_docs(&mut docs, OrderKey::Natural, false);
@@ -39,7 +39,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path) -> MergeRequest {
                 inputs: l
                     .docs
                     .iter()
-                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap(), size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None })
+                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap(), size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap()].name.clone(),

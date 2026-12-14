@@ -8,7 +8,7 @@ import { formatBytes, formatPages } from "./format";
 import type { Item } from "./LotGridSections";
 import { rangeText } from "./lotText";
 import { PasswordField } from "./PendingPasswords";
-import { docKey } from "./lots";
+import { docKey, effectivePages } from "./lots";
 import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus } from "./types";
 
@@ -73,17 +73,18 @@ function CardBadges({ order, locked }: { order: number | null; locked: boolean }
 
 /** Pie de la hoja: páginas y peso, sobre la miniatura. */
 function SheetFooter({ doc }: { doc: DocInfo }) {
-  if (!doc.pages) return null;
+  const pages = effectivePages(doc);
+  if (!pages) return null;
   return (
     <div className="pointer-events-none absolute right-2 bottom-2 left-2 flex items-center justify-between text-xs">
-      <b className="rounded-md bg-foreground px-2 leading-6 font-medium text-background">{formatPages(doc.pages)}</b>
+      <b className="rounded-md bg-foreground px-2 leading-6 font-medium text-background">{formatPages(pages)}</b>
       <span className="rounded-md bg-card/90 px-1 leading-6 text-muted-foreground tabular-nums">{formatBytes(doc.size)}</span>
     </div>
   );
 }
 
 function CardSheet({ doc, order, password, preview }: { doc: DocInfo; order: number | null; password: string | undefined; preview?: (path: string, details: boolean) => void }) {
-  const stack = stackOf(doc.pages);
+  const stack = stackOf(effectivePages(doc));
   return (
     <div data-slot="card-sheet" data-stack={stack} className="relative mr-2 mb-2 aspect-[1/1.3] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0">
       {stack >= 2 && <span aria-hidden className="absolute inset-0 translate-x-1 translate-y-1 rounded-lg border bg-card" />}

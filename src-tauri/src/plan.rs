@@ -38,11 +38,20 @@ fn flush_with(lots: &mut Vec<Lot>, acc: &mut Acc, exceeds: bool, advanced: Vec<A
     acc.bytes = 0;
 }
 
-/// Páginas de un documento planificable (`Ok` y con páginas); `None` = pendiente.
+/// Páginas EFECTIVAS de un documento planificable (`Ok` y con alguna página que no se omita); `None` = pendiente.
 fn plannable(d: &DocInfo) -> Option<u32> {
-    match (d.status, d.pages) {
+    match (d.status, d.effective_pages()) {
         (DocStatus::Ok, Some(p)) if p > 0 => Some(p),
         _ => None,
+    }
+}
+
+/// Un documento cuyas páginas se omiten todas (spec C) no entra a ningún lote: queda como pendiente con la causa «todo en blanco».
+pub fn mark_all_blank(docs: &mut [DocInfo]) {
+    for d in docs.iter_mut().filter(|d| d.status == DocStatus::Ok && d.piece.is_none() && d.pages.is_some_and(|p| p > 0)) {
+        if d.effective_pages() == Some(0) {
+            d.status = DocStatus::AllBlank;
+        }
     }
 }
 
@@ -68,16 +77,16 @@ fn plan_sequential(docs: &[DocInfo], cfg: &PlanConfig) -> (Vec<Lot>, Vec<usize>)
             pending.push(i);
             continue;
         };
-        if exceeds_alone(cfg, pages, d.size) {
+        if exceeds_alone(cfg, pages, d.plan_size()) {
             flush(&mut lots, &mut acc, false);
-            acc.add(i, pages, d.size);
+            acc.add(i, pages, d.plan_size());
             flush(&mut lots, &mut acc, true);
             continue;
         }
-        if overflows(cfg, &acc, pages, d.size) {
+        if overflows(cfg, &acc, pages, d.plan_size()) {
             flush(&mut lots, &mut acc, false);
         }
-        acc.add(i, pages, d.size);
+        acc.add(i, pages, d.plan_size());
     }
     flush(&mut lots, &mut acc, false);
     (lots, pending)
@@ -104,7 +113,7 @@ fn plan_lookahead(docs: &[DocInfo], cfg: &PlanConfig, k: usize) -> (Vec<Lot>, Ve
     let mut acc = Acc::default();
     let mut advanced: Vec<Advanced> = Vec::new();
     while let Some(&front) = queue.front() {
-        let (pages, size) = (pages_of(front), docs[front].size);
+        let (pages, size) = (pages_of(front), docs[front].plan_size());
         if exceeds_alone(cfg, pages, size) {
             flush_with(&mut lots, &mut acc, false, std::mem::take(&mut advanced));
             queue.pop_front();
@@ -120,10 +129,10 @@ fn plan_lookahead(docs: &[DocInfo], cfg: &PlanConfig, k: usize) -> (Vec<Lot>, Ve
         // El frente no cabe y el lote ya tiene algo: se busca entre los `k` siguientes el primero que quepa.
         let found = (1..=k.min(queue.len().saturating_sub(1))).find(|&j| {
             let c = queue[j];
-            !exceeds_alone(cfg, pages_of(c), docs[c].size) && !overflows(cfg, &acc, pages_of(c), docs[c].size)
+            !exceeds_alone(cfg, pages_of(c), docs[c].plan_size()) && !overflows(cfg, &acc, pages_of(c), docs[c].plan_size())
         });
         if let Some(c) = found.and_then(|j| queue.remove(j)) {
-            acc.add(c, pages_of(c), docs[c].size);
+            acc.add(c, pages_of(c), docs[c].plan_size());
             advanced.push(Advanced { doc: c, from: pos_of[c] });
             continue;
         }
@@ -172,7 +181,7 @@ pub fn expand_splits(docs: &[DocInfo], cfg: &PlanConfig) -> Vec<DocInfo> {
     let mut out = Vec::with_capacity(docs.len());
     for d in docs {
         match (plannable(d), d.piece) {
-            (Some(n), None) if n >= 2 && exceeds_alone(cfg, n, d.size) => out.extend(split_one(d, n, cfg)),
+            (Some(n), None) if n >= 2 && exceeds_alone(cfg, n, d.plan_size()) => out.extend(split_one(d, n, cfg)),
             _ => out.push(d.clone()),
         }
     }
@@ -199,25 +208,31 @@ fn pages_per_piece(n: u32, size: u64, cfg: &PlanConfig) -> u32 {
     }
 }
 
+/// Las piezas se reparten sobre las páginas que QUEDAN (spec C: lo omitido se descuenta antes de dividir) pero se expresan con los
+/// números de página del archivo; cada pieza lleva solo las omitidas de su tramo, y su `pages` ya cuenta solo las suyas.
 fn split_one(d: &DocInfo, n: u32, cfg: &PlanConfig) -> Vec<DocInfo> {
-    let k = n.div_ceil(pages_per_piece(n, d.size, cfg));
+    let size_all = d.plan_size();
+    let file_pages = d.pages.unwrap_or(n);
+    let kept: Vec<u32> = (1..=file_pages).filter(|p| !d.omit_pages.contains(p)).collect();
+    let k = n.div_ceil(pages_per_piece(n, size_all, cfg));
     let (base, extra) = (n / k, n % k);
     let stem = d.name.strip_suffix(".pdf").or_else(|| d.name.strip_suffix(".PDF")).unwrap_or(&d.name);
-    let mut from = 1;
+    let mut next = 0usize;
     (1..=k)
         .map(|i| {
             let pages = base + u32::from(i <= extra);
-            let to = from + pages - 1;
-            let size = u64::try_from((u128::from(d.size) * u128::from(pages) + u128::from(n) / 2) / u128::from(n)).unwrap_or(u64::MAX);
-            let piece = DocInfo {
+            let mine = &kept[next..next + pages as usize];
+            next += pages as usize;
+            let (from, to) = (mine[0], mine[mine.len() - 1]);
+            let size = u64::try_from((u128::from(size_all) * u128::from(pages) + u128::from(n) / 2) / u128::from(n)).unwrap_or(u64::MAX);
+            DocInfo {
                 name: format!("{stem}_parte{i}.pdf"),
                 size,
                 pages: Some(pages),
-                piece: Some(PieceInfo { n: i, total: k, from, to, original_pages: n, original_size: d.size }),
+                omit_pages: d.omit_pages.iter().copied().filter(|p| (from..=to).contains(p)).collect(),
+                piece: Some(PieceInfo { n: i, total: k, from, to, original_pages: file_pages, original_size: d.size }),
                 ..d.clone()
-            };
-            from = to + 1;
-            piece
+            }
         })
         .collect()
 }
@@ -237,6 +252,7 @@ mod tests {
             created: 0,
             read_only: false,
             piece: None,
+            omit_pages: Vec::new(),
         }
     }
 
@@ -698,5 +714,67 @@ mod tests {
             .min()
             .unwrap();
         assert!(best < std::time::Duration::from_millis(20), "tardó {best:?}");
+    }
+
+    fn omitting(mut d: DocInfo, omit: &[u32]) -> DocInfo {
+        d.omit_pages = omit.to_vec();
+        d
+    }
+
+    #[test]
+    fn omitted_pages_are_not_counted_in_the_lot_pages_or_in_the_estimated_weight() {
+        let docs = vec![omitting(doc(10, 1000), &[2, 5]), doc(40, 4000)];
+        assert_eq!(docs[0].effective_pages(), Some(8));
+        assert_eq!(docs[0].plan_size(), 800);
+        let plan = plan_lots(&docs, &cfg(50)).unwrap();
+        assert_eq!(pages_of(&plan), vec![48], "8 + 40 caben en un lote de 50; sin omitir serían 2");
+        assert_eq!(plan.lots[0].est_bytes, 4800);
+    }
+
+    #[test]
+    fn a_document_whose_pages_are_all_omitted_becomes_pending_as_all_blank() {
+        let mut docs = vec![doc(3, 30), omitting(doc(2, 20), &[1, 2])];
+        mark_all_blank(&mut docs);
+        assert_eq!(docs[1].status, DocStatus::AllBlank);
+        assert_eq!(docs[0].status, DocStatus::Ok);
+        let plan = plan_lots(&docs, &cfg(50)).unwrap();
+        assert_eq!(plan.pending, vec![1]);
+        assert_eq!(plan.lots[0].docs, vec![0]);
+    }
+
+    #[test]
+    fn omissions_outside_the_document_or_repeated_do_not_change_the_count() {
+        assert_eq!(omitting(doc(5, 1), &[9, 9, 0]).effective_pages(), Some(5));
+        assert_eq!(omitting(doc(5, 1), &[2, 2, 3]).effective_pages(), Some(3));
+        let mut locked = doc(5, 1);
+        locked.pages = None;
+        assert_eq!(locked.effective_pages(), None);
+    }
+
+    #[test]
+    fn splitting_happens_over_the_remaining_pages_and_pieces_use_the_file_page_numbers() {
+        // 120 páginas, se omiten la 2, la 45 y la 46: quedan 117 y con límite 50 son 3 piezas de 39.
+        let d = omitting(named("informe.pdf", 120, 1200), &[2, 45, 46]);
+        let out = expand_splits(&[d], &split_cfg(Some(50), None));
+        assert_eq!(out.iter().map(|d| d.pages.unwrap()).collect::<Vec<_>>(), vec![39, 39, 39]);
+        let spans: Vec<(u32, u32)> = out.iter().map(|d| (d.piece.unwrap().from, d.piece.unwrap().to)).collect();
+        // Pieza 1: las páginas 1 y 3–40 (39 restantes; la 2 es suya y se omite); pieza 2: 41–44 y 47–81 (la 45 y la 46 se omiten).
+        assert_eq!(spans, vec![(1, 40), (41, 81), (82, 120)]);
+        assert_eq!(out[0].omit_pages, vec![2]);
+        assert_eq!(out[1].omit_pages, vec![45, 46]);
+        assert!(out[2].omit_pages.is_empty());
+        assert!(out.iter().all(|d| d.piece.unwrap().original_pages == 120 && d.piece.unwrap().original_size == 1200));
+        // El peso de cada pieza se estima sobre las páginas que quedan (117), no sobre las 120.
+        assert!(out.iter().all(|d| d.size == 1170 * 39 / 117));
+        // Las piezas ya traen sus páginas efectivas y no se restan otra vez.
+        assert_eq!(out.iter().map(|d| d.effective_pages().unwrap()).sum::<u32>(), 117);
+    }
+
+    #[test]
+    fn omitting_pages_can_make_a_document_stop_exceeding_the_limit() {
+        let d = omitting(named("informe.pdf", 52, 520), &[1, 2, 3]);
+        let out = expand_splits(&[d], &split_cfg(Some(50), None));
+        assert_eq!(out.len(), 1, "49 páginas efectivas caben: no se divide");
+        assert!(out[0].piece.is_none());
     }
 }

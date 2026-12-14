@@ -15,6 +15,8 @@ pub enum DocStatus {
     CloudOnly,
     /// Otro programa tiene el archivo abierto y no cedió tras los reintentos (P5): se puede reintentar la lectura sin tocarlo.
     InUse,
+    /// Todas sus páginas se omiten (en blanco, spec C): no entra a ningún lote; apagar la opción lo recupera.
+    AllBlank,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -36,6 +38,28 @@ pub struct DocInfo {
     /// Pieza generada por el modo dividir (spec B): mismo `path` que el original, `pages` y `size` ya son los de la pieza.
     #[serde(default)]
     pub piece: Option<crate::engine::PieceInfo>,
+    /// Páginas del archivo que se dejan fuera de la unión (spec C: en blanco), desde 1 y ordenadas. Vacío = ninguna.
+    #[serde(default)]
+    pub omit_pages: Vec<u32>,
+}
+
+impl DocInfo {
+    /// Páginas que aporta a la unión: las del archivo menos las omitidas. En una pieza del modo dividir `pages` ya cuenta solo las suyas
+    /// (las omitidas se descontaron al dividir), así que no se restan otra vez.
+    pub fn effective_pages(&self) -> Option<u32> {
+        let pages = self.pages?;
+        Some(if self.piece.is_some() { pages } else { crate::blank::effective_count(pages, &self.omit_pages) })
+    }
+
+    /// Peso que cuenta el plan: el del archivo repartido por páginas si se omiten algunas (una pieza ya trae su estimación).
+    pub fn plan_size(&self) -> u64 {
+        match (self.pages, self.effective_pages(), self.piece) {
+            (Some(all), Some(eff), None) if all > 0 && eff < all => {
+                u64::try_from(u128::from(self.size) * u128::from(eff) / u128::from(all)).unwrap_or(self.size)
+            }
+            _ => self.size,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

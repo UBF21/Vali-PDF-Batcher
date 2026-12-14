@@ -22,6 +22,8 @@ import { ViewToggle } from "./ViewToggle";
 import { CommonPassword } from "./PendingPasswords";
 import { RulesPanel, type PanelProfiles } from "./RulesPanel";
 import { RunPanel } from "./RunPanel";
+import { BlankNotices } from "./BlankNotices";
+import { BlankDetectedContext } from "./BlankBadge";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -30,7 +32,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { buildRows, canStart, unsplittableCount } from "./lots";
+import { buildRows, canStart, effectivePages, unsplittableCount } from "./lots";
 import { sanitizePanelSize } from "./settings";
 import { lotsLabel, pendingLabel, selectedLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
@@ -182,7 +184,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
       lot.docs.forEach((i, k) => {
         const d = docs[i];
         if (!d) return;
-        const n = d.pages ?? 0;
+        const n = effectivePages(d);
         if (m.has(d.path)) return; // una pieza más de un documento ya ubicado: vale su primera aparición
         m.set(d.path, { lot: lot.n, order: k + 1, inLot: lot.docs.length, startPage: page, endPage: Math.max(page, page + n - 1), opensLot: k === 0, closesLot: k === lot.docs.length - 1 });
         page += n;
@@ -258,6 +260,8 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
   const compact = useCompact();
   // En ventana compacta Reglas es un panel lateral que arranca cerrado; en ancha va acoplada y se recuerda en los ajustes.
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Detectadas que no se omiten, por documento (la insignia «N en blanco»).
+  const detectedCounts = useMemo(() => Object.fromEntries(Object.entries(batch.blank.marked).map(([p, n]) => [p, n.length])), [batch.blank.marked]);
   const rulesOpen = compact ? sheetOpen : settings.rulesPanelOpen;
   // El tamaño se recuerda al soltar el borde (con un pequeño retardo, para no escribir en disco mientras se arrastra).
   const latest = useRef({ settings, onSettings });
@@ -320,6 +324,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
 
   return (
     <TooltipProvider delayDuration={300}>
+      <BlankDetectedContext.Provider value={detectedCounts}>
       <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
         <div className="px-6 pt-6 pb-4 max-[900px]:px-4 max-[900px]:pt-4 short:pt-3 short:pb-2">
           <PageHeader title={t("batch.title")} subtitle={t("batch.subtitle")} leading={menuButton}>
@@ -421,6 +426,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                           </Button>
                         </div>
                       )}
+                      <BlankNotices blank={batch.blank} action={settings.blankAction} noReview={settings.blankAutoOmit} docs={docs} passwordFor={passwordFor} />
                       {hasLockedPending && <CommonPassword onApply={batch.applyPasswordToAll} />}
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -569,6 +575,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
           </footer>
         )}
       </div>
+      </BlankDetectedContext.Provider>
     </TooltipProvider>
   );
 }

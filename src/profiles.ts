@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { MAX_MB, MAX_PAGES, applySettingsEdit, hasLimit, sanitizeLookahead } from "./settings";
-import { DEFAULT_SETTINGS, ORIGINALS_MODES, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
+import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
 
 export const PROFILES_SCHEMA = 1;
@@ -38,6 +38,9 @@ export const RULE_KEYS = [
   "splitOversized",
   "fillOptimize",
   "fillLookahead",
+  "blankAction",
+  "blankSensitivity",
+  "blankAutoOmit",
 ] as const;
 export type ProfileRules = Pick<Settings, (typeof RULE_KEYS)[number]>;
 
@@ -114,6 +117,10 @@ export function sanitizeRules(raw: unknown): ProfileRules {
     splitOversized: r.splitOversized === true,
     fillOptimize: r.fillOptimize === true,
     fillLookahead: sanitizeLookahead(r.fillLookahead),
+    // Páginas en blanco: un perfil antiguo (sin los campos) conserva el plan de siempre.
+    blankAction: oneOf(r.blankAction, BLANK_ACTIONS, d.blankAction),
+    blankSensitivity: oneOf(r.blankSensitivity, BLANK_SENSITIVITIES, d.blankSensitivity),
+    blankAutoOmit: r.blankAutoOmit === true,
   };
   return hasLimit(rules) ? rules : { ...rules, maxPages: d.maxPages, maxBytes: d.maxBytes };
 }

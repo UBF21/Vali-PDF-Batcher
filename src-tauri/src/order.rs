@@ -62,7 +62,7 @@ pub fn sort_docs(docs: &mut [DocInfo], key: OrderKey, descending: bool) {
             OrderKey::Modified => a.modified.cmp(&b.modified),
             OrderKey::Created => a.created.cmp(&b.created),
             OrderKey::Size => a.size.cmp(&b.size),
-            OrderKey::Pages => a.pages.unwrap_or(0).cmp(&b.pages.unwrap_or(0)),
+            OrderKey::Pages => a.effective_pages().unwrap_or(0).cmp(&b.effective_pages().unwrap_or(0)),
             OrderKey::Manual => Ordering::Equal,
         };
         if descending { o.reverse() } else { o }
@@ -85,6 +85,7 @@ mod tests {
             created: 0,
             read_only: false,
             piece: None,
+            omit_pages: Vec::new(),
         }
     }
 

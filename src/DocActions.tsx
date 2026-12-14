@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BlankBadge } from "./BlankBadge";
 import type { TFunction } from "i18next";
 import { ArrowDown, ArrowUp, CircleAlert, Copy, CornerRightUp, Eye, FolderSearch, Info, Scissors, Trash2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ const PENDING_KEY = {
   zeroPages: "row.status.zeroPages",
   cloudOnly: "row.status.cloudOnly",
   inUse: "row.status.inUse",
+  allBlank: "row.status.allBlank",
 } as const;
 
 /** ¿Protegido con contraseña? El ámbar es solo para esto; un documento dañado o vacío va en tinta neutra. */
@@ -150,6 +152,7 @@ export function DocFlags({ doc, duplicate, onShowDuplicates, advancedFrom }: { d
           <CornerRightUp className="size-4" aria-hidden />
         </span>
       )}
+      <BlankBadge doc={doc} />
       {doc.readOnly && (
         <span className="flex items-center gap-1 text-xs text-muted-foreground" title={t("row.readOnlyTitle")}>
           <Eye className="size-3.5" aria-hidden />

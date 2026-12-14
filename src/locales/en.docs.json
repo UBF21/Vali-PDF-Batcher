@@ -605,6 +605,40 @@
           }
         }
       },
+      "blanco": {
+        "title": "Blank pages",
+        "lead": "Detects pages with no visible content (empty scanner sheets) so they can be marked or left out of the merge. Off by default.",
+        "points": {
+          "i01": {
+            "title": "Where to turn it on",
+            "text": "In “Rules”, “Extras” section, “Blank pages”: choose “Only mark them” or “Leave them out of the merge”. With “Nothing” no page is read."
+          },
+          "i02": {
+            "title": "What counts as blank",
+            "text": "Each page is drawn at low resolution, ignoring a 3 % margin. A page with annotations or some ink is “almost blank” and is never left out on its own."
+          },
+          "i03": {
+            "title": "Sensitivity",
+            "text": "“Strict” only detects completely empty pages, “Normal” tolerates scanner noise and “Permissive” allows a few more specks. Changing it measures again."
+          },
+          "i04": {
+            "title": "Mandatory review",
+            "text": "With “Leave out”, “Review blank pages” opens: each page with its thumbnail, the reason and the “Leave out” box. Nothing is left out until you confirm; only the “blank” ones are ticked at first."
+          },
+          "i05": {
+            "title": "Skip without reviewing",
+            "text": "A switch that leaves the “blank” pages out directly without opening the sheet. “Almost blank” pages are always kept."
+          },
+          "i06": {
+            "title": "What changes",
+            "text": "Counts, the index, bookmarks and the page split use the pages that remain. If every page of a document is blank, it stays in Pending."
+          },
+          "i07": {
+            "title": "In the report",
+            "text": "The CSV adds the “paginas_omitidas” column (for example 2;5) and a note on each document. Your originals are never modified."
+          }
+        }
+      },
       "cancelar": {
         "title": "Cancel and pause",
         "lead": "While merging you can pause or cancel with no risk to your originals.",

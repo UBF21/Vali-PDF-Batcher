@@ -1,5 +1,6 @@
 import { api, pickSavePath } from "./api";
 import i18next from "i18next";
+import { joinList } from "./i18n/format";
 import { currentLocale } from "./i18n";
 import { toCsv } from "./format";
 import { leftOutReason } from "./labels";
@@ -27,6 +28,9 @@ export const REPORT_HEADER = [
   "destino_original",
 ];
 
+/** Columna que se añade AL FINAL solo cuando alguna página se dejó fuera por estar en blanco (spec C). */
+export const OMITTED_COLUMN = "paginas_omitidas";
+
 const BLANK = (n: number): string[] => Array<string>(n).fill("");
 
 const indexNote = (r: LotResult): string | null => (r.indexPages ? i18next.t("engine.report.indexNote", { pages: r.indexPages }) : null);
@@ -39,6 +43,10 @@ const originalNote = (d: LotDoc | undefined): string | null =>
 const pieceNote = (d: LotDoc | undefined): string | null =>
   d?.piece ? i18next.t("engine.report.piece", { n: d.piece.n, total: d.piece.total, from: d.piece.from, to: d.piece.to }) : null;
 const advancedNote = (d: LotDoc | undefined): string | null => (d?.fromPos ? i18next.t("engine.report.advanced", { from: d.fromPos }) : null);
+/** Páginas en blanco que se dejaron fuera, y las detectadas que no (mismos textos y orden que el reporte del motor). */
+const blankOmittedNote = (d: LotDoc | undefined): string | null =>
+  d?.omitted?.length ? i18next.t("engine.report.blankOmitted", { pages: joinList(d.omitted.map(String), i18next.t("engine.list.and")) }) : null;
+const blankMarkedNote = (d: LotDoc | undefined): string | null => (d?.blankMarked?.length ? i18next.t("engine.report.blankMarked", { count: d.blankMarked.length }) : null);
 
 /**
  * Posición original (desde 1) de cada documento de los resultados, en el orden en que aparecen. Sin documentos adelantados es el
@@ -74,7 +82,7 @@ function recutNote(results: LotResult[], r: LotResult): string | null {
  * original, separados por « · » (mismo orden y texto que el reporte que escribe el motor).
  */
 function noteOf(results: LotResult[], r: LotResult, d: LotDoc | undefined): string {
-  const parts = [pieceNote(d), advancedNote(d), r.exceeds ? i18next.t("engine.report.exceeds") : null, indexNote(r), recutNote(results, r), errorText(r), warningText(r), originalNote(d)];
+  const parts = [pieceNote(d), advancedNote(d), blankOmittedNote(d), blankMarkedNote(d), r.exceeds ? i18next.t("engine.report.exceeds") : null, indexNote(r), recutNote(results, r), errorText(r), warningText(r), originalNote(d)];
   return parts.filter((p): p is string => !!p).join(" · ");
 }
 
@@ -86,12 +94,16 @@ function noteOf(results: LotResult[], r: LotResult, d: LotDoc | undefined): stri
 export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][] {
   const positions = originalPositions(f.results);
   let seen = 0;
-  const rows: string[][] = [REPORT_HEADER];
+  // La columna de páginas omitidas solo existe si algún documento dejó páginas fuera: sin ellas el CSV es el de siempre.
+  const withOmitted = f.results.some((r) => (r.docs ?? []).some((d) => (d.omitted?.length ?? 0) > 0));
+  const header = withOmitted ? [...REPORT_HEADER, OMITTED_COLUMN] : REPORT_HEADER;
+  const extra = (d?: LotDoc): string[] => (withOmitted ? [(d?.omitted ?? []).join(";")] : []);
+  const rows: string[][] = [header];
   for (const r of f.results) {
     const head = [lotLabel(r.n, r.part), r.file ?? ""];
     const docs = r.docs ?? [];
     if (docs.length === 0) {
-      rows.push([...head, ...BLANK(8), "", statusText(r.status), noteOf(f.results, r, undefined), ""]);
+      rows.push([...head, ...BLANK(8), "", statusText(r.status), noteOf(f.results, r, undefined), "", ...extra()]);
       continue;
     }
     docs.forEach((d, i) => {
@@ -110,11 +122,12 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
         statusText(r.status),
         noteOf(f.results, r, d),
         d.original?.target ?? (missingPieces(d.original) ? originalError(d.original) : ""),
+        ...extra(d),
       ]);
     });
   }
   for (const l of leftOut) {
-    const row = BLANK(REPORT_HEADER.length);
+    const row = BLANK(header.length);
     row[REPORT_HEADER.indexOf("documento")] = l.name;
     row[REPORT_HEADER.indexOf("estado")] = i18next.t("engine.report.pending");
     row[REPORT_HEADER.indexOf("nota")] = i18next.t("engine.report.notJoined", { reason: leftOutReason(l.status) });

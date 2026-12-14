@@ -1,6 +1,6 @@
 import type { LanguagePref } from "./i18n/resources";
 
-export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages" | "cloudOnly" | "inUse";
+export type DocStatus = "ok" | "needsPassword" | "wrongPassword" | "corrupt" | "unreadable" | "zeroPages" | "cloudOnly" | "inUse" | "allBlank";
 export type OrderKey = "natural" | "name" | "modified" | "created" | "size" | "pages" | "manual";
 export type Layout = "flat" | "subfolder";
 export type Conflict = "rename" | "skip" | "overwrite";
@@ -37,6 +37,8 @@ export interface DocInfo {
   readOnly?: boolean;
   /** Pieza generada por el modo dividir: mismo `path` que el original, `pages` y `size` son los de la pieza (estimados). */
   piece?: PieceInfo | null;
+  /** Páginas del archivo que se dejan fuera de la unión por estar en blanco (spec C), desde 1 y ordenadas. Ausente = ninguna. */
+  omitPages?: number[];
 }
 export interface PlanConfig {
   maxPages: number | null;
@@ -92,6 +94,8 @@ export interface MergeInput {
   piece?: PieceInfo | null;
   /** Posición original si «optimizar relleno» adelantó este documento. */
   fromPos?: number | null;
+  /** Páginas detectadas en blanco que NO se omiten (acción «Marcar»): solo para la nota del reporte. */
+  blankMarked?: number[];
 }
 export interface LotJob {
   n: number;
@@ -165,6 +169,8 @@ export interface RunExtras {
     recutByWeight: boolean;
     fillLookahead?: number;
     splitOversized?: boolean;
+    /** Páginas en blanco (spec C): solo se declara cuando está encendida. */
+    blankAction?: "mark" | "omit";
   };
 }
 export interface AnalyzeProgress {
@@ -243,6 +249,10 @@ export interface LotDoc {
   piece?: PieceInfo | null;
   /** Posición original si «optimizar relleno» adelantó el documento. */
   fromPos?: number | null;
+  /** Páginas del archivo que se dejaron fuera por estar en blanco. */
+  omitted?: number[];
+  /** Páginas detectadas en blanco que no se omitieron. */
+  blankMarked?: number[];
   size: number | null;
   /** Huella SHA-256 (hex) del contenido; solo si «Verificar duplicados» estaba activo. */
   sha256?: string | null;
@@ -305,6 +315,27 @@ export interface AutoReports {
   /** Avisos de lo que no se pudo escribir (la unión no falla por eso). */
   errors: string[];
 }
+/** Páginas en blanco (spec C). */
+export type BlankAction = "none" | "mark" | "omit";
+export const BLANK_ACTIONS: readonly BlankAction[] = ["none", "mark", "omit"];
+export type BlankSensitivity = "strict" | "normal" | "loose";
+export const BLANK_SENSITIVITIES: readonly BlankSensitivity[] = ["strict", "normal", "loose"];
+/** blank: sin contenido (se omite por defecto) · almostAnnots: casi vacía con anotaciones · almostInk: casi vacía con algo de tinta o texto. */
+export type BlankKind = "blank" | "almostAnnots" | "almostInk";
+export interface BlankPage {
+  page: number;
+  kind: BlankKind;
+  inkPpm: number;
+}
+/** Lo que la detección encontró en un documento; `error` si no se pudo medir (cifrado sin clave, dañado, cambió mientras se medía…). */
+export interface BlankResult {
+  path: string;
+  pages: BlankPage[];
+  scanned: number;
+  size: number;
+  modified: number;
+  error?: EngineMsg | null;
+}
 /** Idioma elegido en Ajustes: seguir al de Windows (por defecto) o fijar uno. */
 export type { LanguagePref } from "./i18n/resources";
 export type ThemeMode = "system" | "light" | "dark";
@@ -341,6 +372,12 @@ export interface Settings {
   fillOptimize: boolean;
   /** Cuántos documentos se miran hacia adelante (1–20). */
   fillLookahead: number;
+  /** Páginas en blanco (regla de perfil, spec C): no hacer nada, solo marcarlas u omitirlas de la unión. Apagado por defecto. */
+  blankAction: BlankAction;
+  /** Qué tan estricta es la detección. */
+  blankSensitivity: BlankSensitivity;
+  /** Omitir las páginas en blanco SIN abrir la hoja de revisión (las «casi en blanco» siguen conservadas). */
+  blankAutoOmit: boolean;
   /** Vista de la lista de documentos: filas o miniaturas. */
   view: ViewMode;
   /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
@@ -384,6 +421,9 @@ export const DEFAULT_SETTINGS: Settings = {
   splitAck: false,
   fillOptimize: false,
   fillLookahead: 5,
+  blankAction: "none",
+  blankSensitivity: "normal",
+  blankAutoOmit: false,
   view: "list",
   onboarded: false,
   theme: "system",

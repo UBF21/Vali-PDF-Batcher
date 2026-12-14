@@ -1,4 +1,4 @@
-use super::{Detail, EngineError, Inspected, PageInfo, PdfReader, Rendered, Secret};
+use super::{Detail, EngineError, Inspected, PageBlankness, PageInfo, PdfReader, Rendered, Secret};
 use pdfium_render::prelude::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -190,7 +190,77 @@ fn render_first_page(pdfium: &Pdfium, path: &Path, password: Option<&str>, width
     Ok(Rendered { png, width: w, height: h })
 }
 
+/// Ancho (px) al que se dibuja una página para medir su tinta: lo justo para distinguir ruido de contenido y rápido (spec C §2.2).
+const BLANK_PROBE_WIDTH: i32 = 160;
+
+fn encode_png(rgb: &image::RgbImage) -> Result<Vec<u8>, EngineError> {
+    use image::{codecs::png::{CompressionType, FilterType, PngEncoder}, ExtendedColorType, ImageEncoder};
+    let mut png = Vec::new();
+    PngEncoder::new_with_quality(&mut png, CompressionType::Default, FilterType::Adaptive)
+        .write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+        .map_err(|e| EngineError::Io(Detail::new("thumbEncode").with("detail", &e)))?;
+    Ok(png)
+}
+
+/// Dibuja la página `page` (desde 1) con `width` px de ancho (con anotaciones, como la verá quien abra el PDF).
+fn render_page(pdfium: &Pdfium, path: &Path, password: Option<&str>, page: u32, width: u32) -> Result<Rendered, EngineError> {
+    let doc = pdfium.load_pdf_from_file(path, password).map_err(map_err)?;
+    let out_of_range = || EngineError::Corrupt(Detail::new("pageOutOfRange").with("page", page));
+    let index: PdfPageIndex = page.checked_sub(1).and_then(|i| PdfPageIndex::try_from(i).ok()).ok_or_else(out_of_range)?;
+    let p = doc.pages().get(index).map_err(|_| out_of_range())?;
+    let target = i32::try_from(width).map_err(|_| EngineError::Io(Detail::new("badThumbWidth")))?;
+    let bitmap = p.render_with_config(&PdfRenderConfig::new().set_target_width(target)).map_err(map_err)?;
+    let rgb = bitmap.as_image().map_err(map_err)?.to_rgb8();
+    let (w, h) = (rgb.width(), rgb.height());
+    Ok(Rendered { png: encode_png(&rgb)?, width: w, height: h })
+}
+
+/// Mide `count` páginas desde `first` (spec C §2.2). Sin objetos ni anotaciones no se dibuja nada (es blanca con certeza); con
+/// alguno se dibuja a 160 px en gris y se mide la tinta real (con anotaciones, para decidir por lo que se ve).
+fn measure_pages(pdfium: &Pdfium, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<PageBlankness>, EngineError> {
+    let doc = pdfium.load_pdf_from_file(path, password).map_err(map_err)?;
+    let total = u32::try_from(doc.pages().len()).map_err(|_| EngineError::Corrupt(Detail::new("badPageCount")))?;
+    let mut out = Vec::new();
+    for n in first.max(1)..first.max(1).saturating_add(count) {
+        if n > total {
+            break;
+        }
+        let index: PdfPageIndex = PdfPageIndex::try_from(n - 1).map_err(|_| EngineError::Corrupt(Detail::new("badPageCount")))?;
+        let page = doc.pages().get(index).map_err(map_err)?;
+        let object_count = u32::try_from(page.objects().len()).unwrap_or(u32::MAX);
+        let annots = page.annotations().len();
+        let form_fields = page.annotations().iter().filter(|a| a.annotation_type() == PdfPageAnnotationType::Widget).count();
+        let annots = u32::try_from(annots).unwrap_or(u32::MAX);
+        let form_fields = u32::try_from(form_fields).unwrap_or(u32::MAX);
+        let has_vector = page.objects().iter().any(|o| match o.object_type() {
+            PdfPageObjectType::Path => true,
+            PdfPageObjectType::Text => o.as_text_object().is_some_and(|t| t.text().chars().any(|c| !c.is_whitespace())),
+            _ => false,
+        });
+        let gray_ink = if object_count == 0 && annots == 0 {
+            None
+        } else {
+            let config = PdfRenderConfig::new().set_target_width(BLANK_PROBE_WIDTH).use_grayscale_rendering(true).render_annotations(true).render_form_data(true);
+            let bitmap = page.render_with_config(&config).map_err(map_err)?;
+            let gray = bitmap.as_image().map_err(map_err)?.to_luma8();
+            Some(crate::blank::ink_ratio(gray.as_raw(), gray.width(), gray.height(), crate::blank::MARGIN_PCT))
+        };
+        out.push(PageBlankness { page: n, object_count, annots, form_fields, has_vector, gray_ink });
+    }
+    Ok(out)
+}
+
 impl PdfReader for PdfiumReader {
+    fn page_blankness(&self, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<PageBlankness>, EngineError> {
+        let (path, password) = (path.to_path_buf(), password.map(Secret::from));
+        self.run(move |pdfium| measure_pages(pdfium, &path, password.as_ref().map(Secret::expose), first, count))
+    }
+
+    fn render_page(&self, path: &Path, password: Option<&str>, page: u32, width: u32) -> Result<Rendered, EngineError> {
+        let (path, password) = (path.to_path_buf(), password.map(Secret::from));
+        self.run(move |pdfium| render_page(pdfium, &path, password.as_ref().map(Secret::expose), page, width))
+    }
+
     fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
         let (path, password) = (path.to_path_buf(), password.map(Secret::from));
         self.run(move |pdfium| render_first_page(pdfium, &path, password.as_ref().map(Secret::expose), width))

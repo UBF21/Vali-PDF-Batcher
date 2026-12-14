@@ -145,6 +145,23 @@ pub struct PageInfo {
     pub version: Option<String>,
 }
 
+/// Lo que PDFium mide de UNA página para decidir si está en blanco (spec C §2.2). No decide nada: la clasificación es de `blank::classify`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageBlankness {
+    /// Número de página (desde 1).
+    pub page: u32,
+    /// Objetos de contenido de la página (texto, trazados, imágenes…).
+    pub object_count: u32,
+    /// Anotaciones de la página (enlaces, notas, sellos…), campos de formulario incluidos.
+    pub annots: u32,
+    /// Campos de formulario (anotaciones de tipo «widget»); también cuentan en `annots`.
+    pub form_fields: u32,
+    /// Hay texto con algún carácter visible o trazados (vectoriales): contenido que no es solo una imagen.
+    pub has_vector: bool,
+    /// Proporción de tinta (0–1) del dibujo a baja resolución; `None` si no hizo falta dibujarla (sin objetos ni anotaciones).
+    pub gray_ink: Option<f64>,
+}
+
 /// Cifrado del archivo según qpdf.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncryptionInfo {
@@ -165,6 +182,19 @@ pub trait PdfReader: Send + Sync {
     fn page_info(&self, path: &Path, password: Option<&str>) -> Result<PageInfo, EngineError> {
         let _ = (path, password);
         Err(EngineError::Io(Detail::new("readerNoDetails")))
+    }
+
+    /// Mide `count` páginas consecutivas desde `first` (1-based) para la detección de páginas en blanco, una a una y sin abrir
+    /// más que el documento. Las que se piden fuera del documento se omiten sin error. Los dobles de prueba sin motor no lo soportan.
+    fn page_blankness(&self, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<PageBlankness>, EngineError> {
+        let _ = (path, password, first, count);
+        Err(EngineError::Io(Detail::new("readerNoBlank")))
+    }
+
+    /// Dibuja la página `page` (1-based) con `width` píxeles de ancho (miniaturas de la hoja de páginas en blanco).
+    fn render_page(&self, path: &Path, password: Option<&str>, page: u32, width: u32) -> Result<Rendered, EngineError> {
+        let _ = (path, password, page, width);
+        Err(EngineError::Io(Detail::new("readerNoRender")))
     }
 
     /// `Some` si el archivo está cifrado (con o sin contraseña dada); `None` si no lo está o no se pudo saber.
@@ -194,6 +224,14 @@ impl<T: PdfReader + ?Sized> PdfReader for &T {
 
     fn page_info(&self, path: &Path, password: Option<&str>) -> Result<PageInfo, EngineError> {
         (**self).page_info(path, password)
+    }
+
+    fn page_blankness(&self, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<PageBlankness>, EngineError> {
+        (**self).page_blankness(path, password, first, count)
+    }
+
+    fn render_page(&self, path: &Path, password: Option<&str>, page: u32, width: u32) -> Result<Rendered, EngineError> {
+        (**self).render_page(path, password, page, width)
     }
 
     fn encryption(&self, path: &Path, password: Option<&str>) -> Option<EncryptionInfo> {
@@ -252,6 +290,9 @@ pub struct MergeInput {
     /// Posición original (desde 1) de un documento que «optimizar relleno» adelantó; solo para el reporte, nunca se usa como ruta.
     #[serde(default)]
     pub from_pos: Option<u32>,
+    /// Páginas que la detección marcó como en blanco pero NO se omiten (acción «Marcar»): solo para la nota del reporte.
+    #[serde(default)]
+    pub blank_marked: Vec<u32>,
 }
 
 /// Un rango de páginas de un documento: 1-based, inclusivo, `from <= to`.
@@ -279,7 +320,7 @@ pub struct PieceInfo {
 impl MergeInput {
     /// Entrada con todas las páginas y sin metadatos (lo habitual en pruebas y herramientas).
     pub fn plain(path: impl Into<PathBuf>, password: Option<Secret>, pages: u32) -> Self {
-        Self { path: path.into(), password, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }
+        Self { path: path.into(), password, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }
     }
 
     /// Páginas que esta entrada aporta a la unión: la suma de sus rangos, o todas si no hay rangos.
@@ -324,6 +365,12 @@ impl MergeInput {
 
     fn display_stem_of_file(&self) -> String {
         self.path.file_stem().map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    }
+
+    /// Páginas del archivo que esta entrada deja fuera (en blanco): las del archivo, o las de su pieza, que no están en `ranges`.
+    pub fn omitted_pages(&self) -> Vec<u32> {
+        let (from, to) = self.piece.map_or((1, self.pages), |p| (p.from, p.to));
+        crate::blank::omitted_from_ranges(from, to, &self.ranges)
     }
 
     /// Los rangos deben estar ordenados, no solaparse y caber en `1..=pages`. Un documento sin páginas no admite rangos.
@@ -521,8 +568,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("o.pdf.part");
         let inputs = vec![
-            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None },
-            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None },
+            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() },
+            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() },
         ];
         assert_eq!(FakeMerger.merge(&inputs, &out).unwrap(), 7);
         assert!(crate::scan::is_pdf(&out));
@@ -603,7 +650,7 @@ mod tests {
 
     #[test]
     fn merge_input_debug_redacts_password() {
-        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None };
+        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
         let d = format!("{:?}", input);
         assert!(!d.contains("s3cr3t"));
         assert!(d.contains("<redacted>"));

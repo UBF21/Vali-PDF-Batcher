@@ -14,7 +14,7 @@ const MAX_LIMIT = 5000;
 export type Outcome = "ok" | "warnings" | "failed" | "cancelled";
 export const OUTCOMES: readonly Outcome[] = ["ok", "warnings", "failed", "cancelled"];
 const LOT_STATUSES: readonly LotStatus[] = ["sealed", "skipped", "failed"];
-const DOC_STATUSES: readonly DocStatus[] = ["ok", "needsPassword", "wrongPassword", "corrupt", "unreadable", "zeroPages", "cloudOnly", "inUse"];
+const DOC_STATUSES: readonly DocStatus[] = ["ok", "needsPassword", "wrongPassword", "corrupt", "unreadable", "zeroPages", "cloudOnly", "inUse", "allBlank"];
 const REPORT_KINDS: readonly ReportKind[] = ["report", "pending", "summary"];
 
 /** Un lote re-cortado por peso, tal como queda en el historial (solo bytes y contadores). */

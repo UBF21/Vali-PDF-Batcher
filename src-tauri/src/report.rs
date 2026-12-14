@@ -85,6 +85,9 @@ pub struct Rules {
     /// Modo dividir (spec B): los documentos que exceden se partieron en piezas. Solo se reporta.
     #[serde(default)]
     pub split_oversized: bool,
+    /// Páginas en blanco (spec C): `mark` u `omit`; vacío = apagado. Solo se reporta.
+    #[serde(default)]
+    pub blank_action: String,
 }
 
 fn default_true() -> bool {
@@ -93,7 +96,7 @@ fn default_true() -> bool {
 
 impl Default for Rules {
     fn default() -> Self {
-        Self { max_pages: None, max_bytes: None, slack_percent: 0, order: String::new(), descending: false, recut_by_weight: true, fill_lookahead: 0, split_oversized: false }
+        Self { max_pages: None, max_bytes: None, slack_percent: 0, order: String::new(), descending: false, recut_by_weight: true, fill_lookahead: 0, split_oversized: false, blank_action: String::new() }
     }
 }
 
@@ -126,6 +129,9 @@ pub const REPORT_HEADER: [&str; 14] = [
     "lote", "archivo_salida", "orden_en_lote", "orden_original", "documento", "ruta_original", "paginas",
     "pagina_inicio_en_lote", "pagina_fin_en_lote", "peso_bytes", "sha256", "estado", "nota", "destino_original",
 ];
+/// Columna que se añade AL FINAL solo cuando algún documento dejó páginas fuera por estar en blanco (spec C): sin omisiones el
+/// reporte es idéntico al de siempre y los lectores de las 14 columnas no notan nada.
+pub const OMITTED_COLUMN: &str = "paginas_omitidas";
 pub const PENDING_HEADER: [&str; 4] = ["documento", "ruta", "causa", "detalle"];
 
 /// Texto del catálogo del motor en el idioma pedido.
@@ -188,6 +194,7 @@ fn reason(l: Locale, s: DocStatus) -> String {
         DocStatus::ZeroPages => "zeroPages",
         DocStatus::CloudOnly => "cloudOnly",
         DocStatus::InUse => "inUse",
+        DocStatus::AllBlank => "allBlank",
     };
     tr(l, &format!("engine.report.reason.{key}"), &[])
 }
@@ -203,6 +210,7 @@ fn cause(l: Locale, s: DocStatus) -> (String, String) {
         DocStatus::ZeroPages => "zeroPages",
         DocStatus::CloudOnly => "cloudOnly",
         DocStatus::InUse => "inUse",
+        DocStatus::AllBlank => "allBlank",
     };
     (tr(l, &format!("engine.report.cause.{key}"), &[]), tr(l, &format!("engine.report.detail.{key}"), &[]))
 }
@@ -243,9 +251,14 @@ fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> Strin
         tr(l, "engine.report.piece", &[("n", p.n.to_string()), ("total", p.total.to_string()), ("from", p.from.to_string()), ("to", p.to.to_string())])
     });
     let advanced = d.from_pos.map(|from| tr(l, "engine.report.advanced", &[("from", from.to_string())]));
+    let omitted = (!d.omitted.is_empty()).then(|| {
+        let pages: Vec<String> = d.omitted.iter().map(u32::to_string).collect();
+        tr(l, "engine.report.blankOmitted", &[("pages", crate::i18n::join_list(l, &pages))])
+    });
+    let marked = (!d.blank_marked.is_empty()).then(|| tr(l, "engine.report.blankMarked", &[("count", d.blank_marked.len().to_string())]));
     let index = (r.index_pages > 0).then(|| tr(l, "engine.report.indexNote", &[("pages", r.index_pages.to_string())]));
     let exceeds = r.exceeds.then(|| tr(l, "engine.report.exceeds", &[]));
-    let parts = [piece, advanced, exceeds, index, recut_note(l, results, r), r.error.clone(), r.warning.clone(), original];
+    let parts = [piece, advanced, omitted, marked, exceeds, index, recut_note(l, results, r), r.error.clone(), r.warning.clone(), original];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
@@ -288,14 +301,20 @@ fn original_positions(results: &[LotResult]) -> Vec<u32> {
 /// pendiente (solo nombre y motivo: nunca ruta ni contraseña). La columna `lote` lleva la letra de las partes de un
 /// lote re-cortado por peso (`3`, `3b`…).
 pub fn report_rows_l(l: Locale, results: &[LotResult], left_out: &[LeftOut]) -> Vec<Vec<String>> {
-    let mut rows = vec![strings(REPORT_HEADER)];
+    let with_omitted = results.iter().any(|r| r.docs.iter().any(|d| !d.omitted.is_empty()));
+    let mut header = strings(REPORT_HEADER);
+    if with_omitted {
+        header.push(OMITTED_COLUMN.to_owned());
+    }
+    let width = header.len();
+    let mut rows = vec![header];
     let positions = original_positions(results);
     let mut seen = 0usize;
     for r in results {
         for (i, d) in r.docs.iter().enumerate() {
             let order = positions[seen];
             seen += 1;
-            rows.push(vec![
+            let mut row = vec![
                 lot_label(r.n, r.part),
                 r.file.clone().unwrap_or_default(),
                 (i + 1).to_string(),
@@ -310,11 +329,15 @@ pub fn report_rows_l(l: Locale, results: &[LotResult], left_out: &[LeftOut]) -> 
                 status_label(l, r.status),
                 note_of(l, results, r, d),
                 d.original.as_ref().and_then(|o| o.target.clone().or_else(|| is_missing_pieces(o).then(|| o.error.clone()).flatten())).unwrap_or_default(),
-            ]);
+            ];
+            if with_omitted {
+                row.push(crate::blank::join_pages(&d.omitted));
+            }
+            rows.push(row);
         }
     }
     for lo in left_out {
-        let mut row = vec![String::new(); REPORT_HEADER.len()];
+        let mut row = vec![String::new(); width];
         row[4] = lo.name.clone();
         row[11] = tr(l, "engine.report.pending", &[]);
         row[12] = tr(l, "engine.report.notJoined", &[("reason", reason(l, lo.status))]);
@@ -386,7 +409,7 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
     // Nombres de lote que hubo que acortar para que la ruta cupiera en Windows (P8).
     let shortened = results.iter().filter(|r| r.warning_msgs.iter().any(|m| m.code == "engine.naming.shortened")).count();
     let kv = |k: &str, v: String| vec![k.to_owned(), v];
-    vec![
+    let mut rows = vec![
         strings(["campo", "valor"]),
         kv("version_app", env!("CARGO_PKG_VERSION").to_owned()),
         kv("fecha", now.format("%Y-%m-%d").to_string()),
@@ -432,7 +455,15 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         kv("metadatos_del_lote", yes_no(l, req.extras.metadata)),
         kv("hoja_indice", yes_no(l, req.extras.index_sheet)),
         kv("verificar_duplicados", yes_no(l, req.extras.hashes)),
-    ]
+    ];
+    // Solo con la función encendida: sin ella el resumen es el de siempre.
+    if rules.blank_action == "mark" || rules.blank_action == "omit" {
+        let omitted: usize = results.iter().filter(|r| r.status == LotStatus::Sealed).flat_map(|r| r.docs.iter()).map(|d| d.omitted.len()).sum();
+        let key = if rules.blank_action == "omit" { "engine.report.summary.blank.omit" } else { "engine.report.summary.blank.mark" };
+        rows.push(kv("paginas_en_blanco", tr(l, key, &[])));
+        rows.push(kv("paginas_omitidas", omitted.to_string()));
+    }
+    rows
 }
 
 pub fn summary_rows(req: &MergeRequest, results: &[LotResult], elapsed: Duration, now: &chrono::DateTime<chrono::Local>) -> Vec<Vec<String>> {
