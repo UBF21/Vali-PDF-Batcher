@@ -8,6 +8,7 @@ import type { RunInfo } from "./hooks";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { OverwriteDialog } from "./OverwriteDialog";
 import { SpaceDialog } from "./SpaceDialog";
+import { EncryptDialog } from "./EncryptDialog";
 import { useLinksNotice } from "./useLinksNotice";
 import { defaultDestination } from "./destination";
 import { useBatch } from "./hooks";
@@ -23,6 +24,7 @@ import { useLegacyThemeMigration } from "./theme";
 import { useTheme } from "next-themes";
 import { AppSidebar, type View } from "./Sidebar";
 import { useAppSettings } from "./useAppSettings";
+import { useTraySync } from "./useTraySync";
 import { useApplyProfile } from "./useApplyProfile";
 import { useHistory } from "./useHistory";
 import { useProfiles } from "./useProfiles";
@@ -54,7 +56,7 @@ function useWelcome(opts: { ready: boolean; onboarded: boolean; markDone: () => 
 }
 
 export default function App() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { settings, ready, update, patch } = useAppSettings();
   const [view, setView] = useState<View>("batch");
   // El estado de la barra se lee de forma síncrona antes del primer render (sin salto al cargar) y se recuerda.
@@ -94,7 +96,8 @@ export default function App() {
     [record],
   );
   const batch = useBatch(settings, onRunFinished);
-  const closeGuard = useCloseGuard(batch.phase === "running", batch.cancel);
+  const hideToTray = useTraySync(ready, settings.keepInTray, locale);
+  const closeGuard = useCloseGuard(batch.phase === "running", batch.cancel, hideToTray);
   useLinksNotice();
   const goToBatch = useCallback(() => setView("batch"), []);
   const apply = useApplyProfile({ settings, update, profiles, batch, goToBatch });
@@ -177,6 +180,7 @@ export default function App() {
       />
       <OverwriteDialog files={batch.overwriteAsk} onCancel={batch.cancelOverwrite} onConfirm={batch.confirmOverwrite} />
       <SpaceDialog check={batch.spaceAsk} onCancel={batch.cancelSpace} onConfirm={batch.confirmSpace} />
+      <EncryptDialog open={batch.encryptAsk} onCancel={batch.cancelEncrypt} onConfirm={batch.confirmEncrypt} />
       <ConfirmDialog
         open={closeGuard.asking}
         onOpenChange={(open) => !open && closeGuard.keepRunning()}

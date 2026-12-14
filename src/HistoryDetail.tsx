@@ -1,6 +1,7 @@
 import { FileText, FolderOpen, Scissors, Trash2 } from "lucide-react";
 import { useLocale } from "./i18n/useLocale";
-import { lotLabel } from "./recut";
+import { lotLabel, techDetail } from "./recut";
+import { TechDetail } from "./TechDetail";
 import { useState } from "react";
 import { api } from "./api";
 import { describeError } from "./errors";
@@ -47,6 +48,7 @@ function LotRow({ lot, onReveal }: { lot: HistoryLot; onReveal: (path: string) =
           </div>
         )}
         {problem && <div className="text-xs break-words text-muted-foreground">{problem}</div>}
+        {techDetail(lot.errorMsg) && <TechDetail raw={techDetail(lot.errorMsg) ?? ""} className="mt-0.5" />}
       </div>
       {lot.file && (
         <Button type="button" variant="outline" size="lg" aria-label={t("history.detail.openLocationOf", { name })} onClick={() => onReveal(lot.file!)}>

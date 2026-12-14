@@ -404,10 +404,10 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                           </Button>
                         </div>
                       )}
-                      {batch.hasEncryptedSource && (
-                        <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">
+                      {(batch.hasEncryptedSource || settings.encryptOutput) && (
+                        <p role="status" data-testid={settings.encryptOutput ? "encrypt-note" : undefined} className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-                          {t("batch.noPassword")}
+                          {settings.encryptOutput ? t("batch.encryptNote") : t("batch.noPassword")}
                         </p>
                       )}
                       {dupCount > 0 && (

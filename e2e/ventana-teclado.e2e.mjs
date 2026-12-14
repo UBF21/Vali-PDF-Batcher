@@ -117,14 +117,14 @@ describe("teclado y foco visible", { skip }, () => {
     await page.evaluate(() => document.activeElement?.blur());
     const seen = [];
     const missing = [];
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 150; i++) {
       await page.keyboard.press("Tab");
       const f = await focusIndicator();
       seen.push(f.name);
       if (!f.ok) missing.push(f.name);
       if (/Unir/.test(f.name)) break;
     }
-    assert.ok(seen.some((s) => /Unir/.test(s)), `se llega a «Unir» solo con Tab (${seen.length} pasos)`);
+    assert.ok(seen.some((s) => /Unir/.test(s)), `se llega a «Unir» solo con Tab (${seen.length} pasos: ${seen.join(" > ")})`);
     assert.deepEqual(missing, [], "todo elemento enfocado muestra el foco");
     await shot("185-foco-visible-en-unir");
   });

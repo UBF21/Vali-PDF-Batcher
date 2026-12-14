@@ -117,7 +117,7 @@ pub fn resolve_local(path: &Path) -> Result<PathBuf, Msg> {
     if let Some(problem) = structure_problem(path) {
         return Err(reject(problem));
     }
-    let canon = path.canonicalize().map_err(|e| Msg::raw(e.to_string()))?;
+    let canon = path.canonicalize().map_err(|e| crate::engine::classify::io_msg(&e))?;
     if let Some(problem) = structure_problem(&canon) {
         return Err(if problem == Kind::Remote { Msg::new("engine.cmd.linkRemote") } else { reject(problem) });
     }

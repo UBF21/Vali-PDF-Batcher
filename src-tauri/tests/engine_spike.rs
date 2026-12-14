@@ -406,7 +406,9 @@ fn merging_a_missing_file_fails_cleanly() {
     let good = write_pdf(t.path(), "ok.pdf", 1);
     let out = t.path().join("out.pdf.part");
     let err = e.merger().merge(&[input(&good, 1), input(&t.path().join("fantasma.pdf"), 1)], &out).unwrap_err();
-    assert!(matches!(err, EngineError::Corrupt(_)), "{err:?}");
+    // Un archivo que no existe es un problema de lectura (clasificado «no se encuentra»), no un PDF dañado.
+    assert!(matches!(err, EngineError::Io(_)), "{err:?}");
+    assert_eq!(err.msg().code, "engine.tool.notFound");
     assert!(!out.exists());
 }
 

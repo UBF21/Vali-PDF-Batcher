@@ -2,8 +2,8 @@ import { useLocale } from "./i18n/useLocale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { pickFolder } from "./api";
-import { conflictOptions, layoutOptions, originalsOptions } from "./labels";
-import { FIELD, Field, SelectRule } from "./rulesUi";
+import { conflictOptions, layoutOptions, originalsOptions, verifyOptions } from "./labels";
+import { FIELD, Field, SelectRule, SwitchRule } from "./rulesUi";
 import type { SectionProps } from "./RulesLimits";
 
 /** Carpeta de originales (solo al copiar o mover) con la garantía de seguridad como ayuda breve. */
@@ -49,6 +49,11 @@ export function OutputSection(p: SectionProps) {
       <SelectRule label={t("rules.out.conflict")} value={s.conflict} options={conflictOptions()} disabled={disabled} onChange={(v) => onChange({ ...s, conflict: v })} />
       <SelectRule label={t("rules.out.originals")} value={s.originals} options={originalsOptions()} disabled={disabled} onChange={(v) => onChange({ ...s, originals: v })} />
       {s.originals !== "keep" && <OriginalsFolder {...p} />}
+      <SelectRule label={t("rules.verify.label")} value={s.verifyLevel} options={verifyOptions()} disabled={disabled} onChange={(v) => onChange({ ...s, verifyLevel: v })} />
+      <p className="text-xs text-muted-foreground">{t("rules.verify.help")}</p>
+      {s.verifyLevel !== "fast" && (
+        <SwitchRule label={t("rules.verify.exhaustive")} checked={s.verifyExhaustive} disabled={disabled} onChange={(v) => onChange({ ...s, verifyExhaustive: v })} help={{ topic: t("rules.verify.topic"), text: t("rules.verify.cost", { secs: s.verifyLevel === "full" ? 8 : 2 }) }} />
+      )}
     </>
   );
 }

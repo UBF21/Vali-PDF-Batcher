@@ -45,6 +45,20 @@ describe("SettingsView", () => {
     expect(p.onPatch).toHaveBeenCalledWith({ notifyOnFinish: true });
   });
 
+  it("«Mantener en la bandeja al cerrar» viene apagado, vive en su grupo y se enciende desde el interruptor", async () => {
+    const p = setup();
+    expect(screen.getByRole("heading", { level: 2, name: "Bandeja del sistema" })).toBeTruthy();
+    const sw = screen.getByRole("switch", { name: "Mantener en la bandeja al cerrar" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    await userEvent.click(sw);
+    expect(p.onPatch).toHaveBeenCalledWith({ keepInTray: true });
+  });
+
+  it("el interruptor de la bandeja refleja el ajuste encendido", () => {
+    setup({ keepInTray: true });
+    expect(screen.getByRole("switch", { name: "Mantener en la bandeja al cerrar" }).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("el tema usa el mismo dato que el menú lateral", async () => {
     setup();
     const dark = screen.getByRole("radio", { name: "Oscuro" });

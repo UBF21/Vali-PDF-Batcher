@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { destroyWindow, onCloseRequested } from "./api";
+import { destroyWindow, onCloseRequested, onTrayExitRequested } from "./api";
 import { CLOSE_WAIT_MS, useCloseGuard } from "./closeGuard";
 
-vi.mock("./api", () => ({ onCloseRequested: vi.fn(), destroyWindow: vi.fn() }));
+vi.mock("./api", () => ({ onCloseRequested: vi.fn(), onTrayExitRequested: vi.fn(), destroyWindow: vi.fn() }));
 
 let request: () => boolean;
+let trayExit: () => void;
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
@@ -14,13 +15,17 @@ beforeEach(() => {
     request = cb;
     return () => undefined;
   });
+  vi.mocked(onTrayExitRequested).mockImplementation(async (cb) => {
+    trayExit = cb;
+    return () => undefined;
+  });
   vi.mocked(destroyWindow).mockResolvedValue(undefined);
 });
 afterEach(() => vi.useRealTimers());
 
-async function mount(running: boolean) {
+async function mount(running: boolean, hide = false) {
   const cancel = vi.fn().mockResolvedValue(true);
-  const h = renderHook(({ r }) => useCloseGuard(r, cancel), { initialProps: { r: running } });
+  const h = renderHook(({ r }) => useCloseGuard(r, cancel, hide), { initialProps: { r: running } });
   await act(async () => {});
   return { ...h, cancel };
 }
@@ -41,6 +46,32 @@ describe("useCloseGuard", () => {
     expect(blocked).toBe(true);
     expect(result.current.asking).toBe(true);
     expect(destroyWindow).not.toHaveBeenCalled();
+  });
+
+  it("con la bandeja activa la X no se pregunta ni se destruye: Rust oculta la ventana y la unión sigue", async () => {
+    for (const running of [false, true]) {
+      const { result, cancel } = await mount(running, true);
+      let blocked = false;
+      act(() => void (blocked = request()));
+      expect(blocked).toBe(true);
+      expect(result.current.asking).toBe(false);
+      expect(cancel).not.toHaveBeenCalled();
+      expect(destroyWindow).not.toHaveBeenCalled();
+    }
+  });
+
+  it("«Salir» de la bandeja con una unión en curso abre la misma pregunta de cierre, sin cerrar", async () => {
+    const { result } = await mount(true, true);
+    act(() => trayExit());
+    expect(result.current.asking).toBe(true);
+    expect(destroyWindow).not.toHaveBeenCalled();
+  });
+
+  it("«Salir» de la bandeja cuando la unión ya terminó cierra sin preguntar", async () => {
+    const { result } = await mount(false, true);
+    act(() => trayExit());
+    expect(result.current.asking).toBe(false);
+    expect(destroyWindow).toHaveBeenCalledTimes(1);
   });
 
   it("«Seguir uniendo» cierra la pregunta y no cancela nada", async () => {

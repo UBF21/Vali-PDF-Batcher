@@ -25,7 +25,8 @@ describe("RunStage", () => {
     render(<RunStage model={{ ...base, sealing: true, docsInLot: 3, pagesInLot: 30 }} paused={false} />);
     expect(screen.queryAllByTestId("run-sheet")).toHaveLength(0);
     expect(screen.getByTestId("run-booklet")).toBeTruthy();
-    expect(screen.getByText("Lote sellado")).toBeTruthy();
+    expect(screen.getByText("Sellado")).toBeTruthy();
+    expect(screen.queryByText("Lote sellado")).toBeNull();
   });
   it("sin lote en curso dice qué hace el motor según su fase", () => {
     const idle = { ...base, current: null, docsInLot: 0, pagesInLot: 0 };

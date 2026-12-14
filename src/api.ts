@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AnalyzeProgress, BlankResult, BlankSensitivity, ConflictFile, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet } from "./types";
+import type { AnalyzeProgress, BlankResult, BlankSensitivity, ConflictFile, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet, TrayStatus } from "./types";
 
 export const api = {
   /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
@@ -20,6 +20,11 @@ export const api = {
   estimateSpace: (request: MergeRequest) => invoke<SpaceCheck>("estimate_space", { request }),
   checkTemplate: (template: string, overwrite: boolean) => invoke<void>("check_template", { template, overwrite }),
   cancelMerge: () => invoke<void>("cancel_merge"),
+  /** Bandeja del sistema: aplica el ajuste y el idioma; devuelve el estado real (icono creado, ventana visible). */
+  setTrayPrefs: (keep: boolean, language: string) => invoke<TrayStatus>("set_tray_prefs", { keep, language }),
+  trayStatus: () => invoke<TrayStatus>("tray_status"),
+  /** Lo mismo que elegir «Abrir» o «Salir» en el menú del icono de la bandeja. */
+  trayActivate: (action: "open" | "exit") => invoke<void>("tray_activate", { action }),
   pauseMerge: (paused: boolean) => invoke<void>("pause_merge", { paused }),
   findDuplicates: (paths: string[]) => invoke<string[][]>("find_duplicates", { paths }),
   createSamplePdfs: () => invoke<SampleSet>("create_sample_pdfs"),
@@ -69,6 +74,8 @@ export async function onCloseRequested(shouldBlock: () => boolean): Promise<Unli
     return () => undefined;
   }
 }
+/** «Salir» desde la bandeja con una unión en curso: Rust muestra la ventana y la interfaz pregunta antes de cerrar. */
+export const onTrayExitRequested = (cb: () => void): Promise<UnlistenFn> => listen("tray-exit-requested", () => cb());
 /** Cierra la ventana sin volver a pedir confirmación. */
 export const destroyWindow = (): Promise<void> => getCurrentWindow().destroy();
 

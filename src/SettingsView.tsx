@@ -151,6 +151,15 @@ export function SettingsView({ settings, onPatch, history, onShowWelcome, leadin
               onChange={(v) => onPatch({ notifyOnFinish: v })}
             />
           </Group>
+          <Group title={t("settings.tray.group")}>
+            <SwitchRow
+              id="ajuste-bandeja"
+              label={t("settings.tray.keep")}
+              help={t("settings.tray.keepHelp")}
+              checked={settings.keepInTray}
+              onChange={(v) => onPatch({ keepInTray: v })}
+            />
+          </Group>
           <Group title={t("settings.history.group")}>
             <Row label={t("settings.history.label")} help={t("settings.history.help")}>
               <HistoryControls limit={history.limit} count={history.entries.length} onClear={history.clear} onSetLimit={history.setLimit} />

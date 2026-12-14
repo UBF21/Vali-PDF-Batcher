@@ -1082,3 +1082,63 @@ describe("useBatch: archivos en uso y lotes fallidos que vuelven (P5)", () => {
     expect(req.lots.flatMap((l) => l.inputs.map((i) => i.path))).toEqual(["C:/in/b.pdf", "C:/in/c.pdf"]);
   });
 });
+
+describe("useBatch: cifrado de salida (spec D)", () => {
+  const PW = "clave-e2e";
+  const encrypting: Settings = { ...settings, encryptOutput: true, verifyLevel: "standard" };
+
+  async function loadedWith(s: Settings) {
+    const h = setup(s);
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    return h;
+  }
+
+  it("con el cifrado pedido no arranca: abre el diálogo de la clave como último paso", async () => {
+    const h = await loadedWith(encrypting);
+    await act(async () => h.result.current.start());
+    await waitFor(() => expect(h.result.current.encryptAsk).toBe(true));
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+    expect(h.result.current.phase).toBe("idle");
+  });
+
+  it("al confirmar, la clave viaja SOLO en la petición de unir; ninguna otra llamada la lleva", async () => {
+    const h = await loadedWith(encrypting);
+    await act(async () => h.result.current.start());
+    await waitFor(() => expect(h.result.current.encryptAsk).toBe(true));
+    await act(async () => h.result.current.confirmEncrypt({ user: PW }));
+    expect(h.result.current.encryptAsk).toBe(false);
+    expect(mocked.startMerge).toHaveBeenCalledTimes(1);
+    const sent = mocked.startMerge.mock.calls[0][0];
+    expect(sent.post?.encrypt?.user).toBe(PW);
+    expect(sent.post?.verify).toBe("standard");
+    expect(JSON.stringify(mocked.estimateSpace.mock.calls)).not.toContain(PW);
+    expect(JSON.stringify(mocked.listConflicts.mock.calls)).not.toContain(PW);
+  });
+
+  it("la clave no queda en el estado del hook tras lanzar", async () => {
+    const h = await loadedWith(encrypting);
+    await act(async () => h.result.current.start());
+    await waitFor(() => expect(h.result.current.encryptAsk).toBe(true));
+    await act(async () => h.result.current.confirmEncrypt({ user: PW }));
+    const { passwords, error, finished, progress } = h.result.current;
+    expect(JSON.stringify({ passwords, error, finished, progress })).not.toContain(PW);
+  });
+
+  it("cancelar el diálogo no une nada", async () => {
+    const h = await loadedWith(encrypting);
+    await act(async () => h.result.current.start());
+    await waitFor(() => expect(h.result.current.encryptAsk).toBe(true));
+    act(() => h.result.current.cancelEncrypt());
+    expect(h.result.current.encryptAsk).toBe(false);
+    expect(mocked.startMerge).not.toHaveBeenCalled();
+  });
+
+  it("sin cifrado pedido no hay diálogo y la petición no lleva «post» con el nivel rápido", async () => {
+    const h = await loadedWith(settings);
+    await act(async () => h.result.current.start());
+    await waitFor(() => expect(mocked.startMerge).toHaveBeenCalledTimes(1));
+    expect(h.result.current.encryptAsk).toBe(false);
+    expect(mocked.startMerge.mock.calls[0][0].post).toBeUndefined();
+  });
+});

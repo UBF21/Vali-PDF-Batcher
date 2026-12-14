@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+pub mod classify;
 pub mod pdfium;
 pub mod qpdf;
 
@@ -207,9 +208,30 @@ pub trait PdfReader: Send + Sync {
     fn is_restricted(&self, _path: &Path) -> bool {
         false
     }
+
+    /// Dibuja cada página de `pages` (1-based) a `width` px sin guardar nada, solo para saber si se puede (verificación completa, spec H).
+    /// Devuelve la primera que falla con su error. Los dobles de prueba sin motor no lo soportan.
+    fn render_pages_check(&self, path: &Path, password: Option<&str>, pages: &[u32], width: u32) -> Result<(), (u32, EngineError)> {
+        let _ = (path, password, pages, width);
+        Err((0, EngineError::Io(Detail::new("readerNoRender"))))
+    }
+
+    /// Texto de la página `page` (1-based), como mucho `max_chars` caracteres, para comparar el contenido con el original (spec H, nivel completo).
+    fn page_text(&self, path: &Path, password: Option<&str>, page: u32, max_chars: usize) -> Result<String, EngineError> {
+        let _ = (path, password, page, max_chars);
+        Err(EngineError::Io(Detail::new("readerNoText")))
+    }
 }
 
 impl<T: PdfReader + ?Sized> PdfReader for &T {
+    fn render_pages_check(&self, path: &Path, password: Option<&str>, pages: &[u32], width: u32) -> Result<(), (u32, EngineError)> {
+        (**self).render_pages_check(path, password, pages, width)
+    }
+
+    fn page_text(&self, path: &Path, password: Option<&str>, page: u32, max_chars: usize) -> Result<String, EngineError> {
+        (**self).page_text(path, password, page, max_chars)
+    }
+
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
         (**self).inspect(path, password)
     }
@@ -546,7 +568,41 @@ pub trait PdfMerger: Send + Sync {
         let _ = (pdf, entries);
         Ok(())
     }
+
+    /// Cifra `pdf` EN SU SITIO con AES-256 según `spec` (último paso de postproceso, spec D). Un motor que no cifra devuelve error:
+    /// un lote destinado a ir cifrado nunca se sella en claro. La clave no viaja nunca por la línea de comandos ni sale en un error.
+    fn encrypt(&self, pdf: &Path, spec: &EncryptSpec, cancel: &AtomicBool) -> Result<(), EngineError> {
+        let _ = (pdf, spec, cancel);
+        Err(EngineError::Io(Detail::new("encryptUnsupported")))
+    }
+
+    /// Comprueba el archivo ya cifrado: con la clave abre y tiene `pages` páginas; sin la clave no abre (si hay clave de apertura).
+    fn verify_encrypted(&self, pdf: &Path, spec: &EncryptSpec, pages: u32) -> Result<(), EngineError> {
+        let _ = (pdf, spec, pages);
+        Err(EngineError::Io(Detail::new("encryptUnsupported")))
+    }
+
+    /// Estructura del PDF según el motor (`qpdf --check`): `Ok` con las advertencias (puede ir vacío) o `Err` si está dañado.
+    /// Solo lectura. Por defecto el motor no lo sabe hacer (`verifyUnsupported`): la verificación lo trata como «no disponible».
+    fn check_structure(&self, pdf: &Path, password: Option<&str>) -> Result<Vec<String>, EngineError> {
+        let _ = (pdf, password);
+        Err(EngineError::Io(Detail::new("verifyUnsupported")))
+    }
+
+    /// Páginas de destino (desde 1) de TODOS los marcadores del PDF, anidados incluidos, en orden de lectura; 0 = sin destino.
+    fn outline_targets(&self, pdf: &Path, password: Option<&str>) -> Result<Vec<u32>, EngineError> {
+        let _ = (pdf, password);
+        Err(EngineError::Io(Detail::new("verifyUnsupported")))
+    }
+
+    /// El segundo motor (PDFium) con el que se verifica; `None` si no hay (las comprobaciones que lo necesitan quedan «parciales»).
+    fn verify_reader(&self) -> Option<&dyn PdfReader> {
+        None
+    }
 }
+
+/// Marca que el doble de pruebas añade al final de un PDF «cifrado».
+pub const FAKE_ENCRYPTED_MARK: &[u8] = b"\n%%VALI-FAKE-ENCRYPTED";
 
 /// Doble de prueba: no necesita ningún motor real.
 pub struct FakeMerger;
@@ -556,6 +612,27 @@ impl PdfMerger for FakeMerger {
         let pages: u32 = inputs.iter().map(MergeInput::selected_pages).sum();
         std::fs::write(output, format!("%PDF-1.7 fake {pages}")).map_err(|e| EngineError::Io(e.to_string().into()))?;
         Ok(pages)
+    }
+
+    /// Simula el cifrado añadiendo una marca al archivo (sin la clave: la prueba de fuga busca la clave en todo lo que sale).
+    fn encrypt(&self, pdf: &Path, spec: &EncryptSpec, cancel: &AtomicBool) -> Result<(), EngineError> {
+        let _ = spec;
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(EngineError::Cancelled);
+        }
+        let mut bytes = std::fs::read(pdf).map_err(|e| EngineError::Io(e.to_string().into()))?;
+        bytes.extend_from_slice(FAKE_ENCRYPTED_MARK);
+        std::fs::write(pdf, bytes).map_err(|e| EngineError::Io(e.to_string().into()))
+    }
+
+    fn verify_encrypted(&self, pdf: &Path, spec: &EncryptSpec, pages: u32) -> Result<(), EngineError> {
+        let _ = (spec, pages);
+        let bytes = std::fs::read(pdf).map_err(|e| EngineError::Io(e.to_string().into()))?;
+        if bytes.ends_with(FAKE_ENCRYPTED_MARK) {
+            Ok(())
+        } else {
+            Err(EngineError::Corrupt(Detail::new("encryptCheck")))
+        }
     }
 }
 

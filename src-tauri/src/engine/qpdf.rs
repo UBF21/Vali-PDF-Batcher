@@ -1,4 +1,4 @@
-use super::{Bookmark, Detail, EncryptionInfo, EngineError, Inspected, MergeInput, PageInfo, PdfMerger, PdfReader, Rendered, Secret};
+use super::{classify, Bookmark, Detail, EncryptionInfo, EngineError, Inspected, MergeInput, PageInfo, PdfMerger, PdfReader, Rendered, Secret};
 use serde_json::{json, Value};
 use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
@@ -29,13 +29,15 @@ pub fn build_args(inputs: &[MergeInput], output: &Path) -> Vec<String> {
 /// Elimina de un texto de diagnóstico cualquier rastro de las contraseñas:
 /// tanto el argumento completo como la contraseña suelta (spec §6.5).
 pub fn redact(text: &str, inputs: &[MergeInput]) -> String {
+    let passwords: Vec<&str> = inputs.iter().filter_map(|i| i.password.as_ref().map(Secret::expose)).collect();
+    redact_secrets(text, &passwords)
+}
+
+/// Como `redact` con una lista de claves cualquiera (las de origen y las del cifrado de salida, spec D §3.2). Las vacías se ignoran.
+pub fn redact_secrets(text: &str, secrets: &[&str]) -> String {
     let mut out = text.to_string();
     // Primero las más largas, para que una contraseña que contenga a otra no quede a medias.
-    let mut passwords: Vec<&str> = inputs
-        .iter()
-        .filter_map(|i| i.password.as_ref().map(Secret::expose))
-        .filter(|p| !p.is_empty())
-        .collect();
+    let mut passwords: Vec<&str> = secrets.iter().copied().filter(|p| !p.is_empty()).collect();
     passwords.sort_by_key(|p| std::cmp::Reverse(p.len()));
     for pw in passwords {
         out = out.replace(pw, "***");
@@ -63,6 +65,15 @@ impl ArgsFile {
             text.push_str(a);
             text.push('\n');
         }
+        let result = Self::create_bytes(text.as_bytes());
+        // El texto lleva las contraseñas: se borra de memoria en cuanto está escrito (o ha fallado).
+        text.zeroize();
+        result
+    }
+
+    /// Archivo privado con exactamente `bytes` (el trabajo JSON de qpdf del cifrado de salida lleva las claves). Mismo nombre único,
+    /// mismo borrado en `Drop` y mismo barrido de huérfanos que los archivos de argumentos. El llamante borra `bytes` de memoria.
+    pub fn create_bytes(bytes: &[u8]) -> Result<Self, EngineError> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let path = std::env::temp_dir().join(format!(
@@ -75,13 +86,11 @@ impl ArgsFile {
             .write(true)
             .create_new(true)
             .open(&path)
-            .map_err(|e| EngineError::Io(Detail::new("argsCreate").with("detail", &e)))?;
+            .map_err(|e| classify::io_error("argsCreate", &e))?;
         // Desde aquí el archivo existe: si la escritura falla, `Drop` lo borra.
         let file = Self { path };
-        let written = f.write_all(text.as_bytes());
-        // El texto lleva las contraseñas: se borra de memoria en cuanto está escrito (o ha fallado).
-        text.zeroize();
-        written.map_err(|e| EngineError::Io(Detail::new("argsWrite").with("detail", &e)))?;
+        let written = f.write_all(bytes);
+        written.map_err(|e| classify::io_error("argsWrite", &e))?;
         Ok(file)
     }
 
@@ -167,6 +176,14 @@ impl<R: PdfReader> PdfReader for WithRestrictions<R> {
         self.inner.render_page(path, password, page, width)
     }
 
+    fn render_pages_check(&self, path: &Path, password: Option<&str>, pages: &[u32], width: u32) -> Result<(), (u32, EngineError)> {
+        self.inner.render_pages_check(path, password, pages, width)
+    }
+
+    fn page_text(&self, path: &Path, password: Option<&str>, page: u32, max_chars: usize) -> Result<String, EngineError> {
+        self.inner.page_text(path, password, page, max_chars)
+    }
+
     fn encryption(&self, path: &Path, password: Option<&str>) -> Option<EncryptionInfo> {
         if !declares_encryption(path) {
             return None;
@@ -246,7 +263,13 @@ fn declares_encryption(path: &Path) -> bool {
 pub struct QpdfMerger {
     exe: PathBuf,
     timeout: Duration,
+    /// PDFium: el segundo motor con el que se verifica el PDF unido (spec H). Sin él, esas comprobaciones quedan «parciales».
+    reader: Option<std::sync::Arc<dyn PdfReader>>,
 }
+
+#[path = "qpdf_post.rs"]
+mod post;
+pub use post::{encryption_mismatch, flatten_targets};
 
 /// Lee un tubo del proceso en un hilo aparte, para que qpdf nunca se bloquee escribiendo mucho texto.
 fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
@@ -261,7 +284,14 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<V
 
 impl QpdfMerger {
     pub fn new(exe: PathBuf) -> Self {
-        Self { exe, timeout: DEFAULT_TIMEOUT }
+        Self { exe, timeout: DEFAULT_TIMEOUT, reader: None }
+    }
+
+    /// Usa `reader` (PDFium) como segundo motor de la verificación del PDF unido (spec H).
+    #[must_use]
+    pub fn with_reader(mut self, reader: std::sync::Arc<dyn PdfReader>) -> Self {
+        self.reader = Some(reader);
+        self
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
@@ -288,7 +318,7 @@ impl QpdfMerger {
             .arg("--show-npages")
             .arg(output)
             .output()
-            .map_err(|e| EngineError::Io(Detail::new("checkResult").with("detail", &e)))?;
+            .map_err(|e| classify::io_error("checkResult", &e))?;
         let text = String::from_utf8_lossy(&out.stdout);
         match (out.status.code(), text.trim().parse::<u32>()) {
             (Some(0 | 3), Ok(n)) => Ok(n),
@@ -324,12 +354,12 @@ impl PdfMerger for QpdfMerger {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!("vali-outline-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
-        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(Detail::new("tempDir").with("detail", &e)))?;
+        fs::create_dir_all(&dir).map_err(|e| classify::io_error("tempDir", &e))?;
         let short = dir.join("origen.pdf");
         let long = crate::originals::long(&input.path);
         let result = fs::hard_link(&long, &short)
             .or_else(|_| fs::copy(&long, &short).map(|_| ()))
-            .map_err(|e| EngineError::Io(Detail::new("longPathOriginal").with("detail", &e)))
+            .map_err(|e| classify::io_error("longPathOriginal", &e))
             .and_then(|()| self.read_outline(input, &short));
         let _ = fs::remove_dir_all(&dir);
         result
@@ -337,6 +367,29 @@ impl PdfMerger for QpdfMerger {
 
     fn merge(&self, inputs: &[MergeInput], output: &Path) -> Result<u32, EngineError> {
         self.merge_cancellable(inputs, output, &AtomicBool::new(false))
+    }
+
+    fn encrypt(&self, pdf: &Path, spec: &super::EncryptSpec, cancel: &AtomicBool) -> Result<(), EngineError> {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(EngineError::Cancelled);
+        }
+        self.with_short_copy(pdf, |p| self.encrypt_in_place(p, spec, cancel))
+    }
+
+    fn verify_encrypted(&self, pdf: &Path, spec: &super::EncryptSpec, pages: u32) -> Result<(), EngineError> {
+        self.with_short_view(pdf, |p| self.verify_encrypted_file(p, spec, pages))
+    }
+
+    fn check_structure(&self, pdf: &Path, password: Option<&str>) -> Result<Vec<String>, EngineError> {
+        self.check_file(pdf, password)
+    }
+
+    fn outline_targets(&self, pdf: &Path, password: Option<&str>) -> Result<Vec<u32>, EngineError> {
+        self.outline_page_targets(pdf, password)
+    }
+
+    fn verify_reader(&self) -> Option<&dyn PdfReader> {
+        self.reader.as_deref()
     }
 
     fn merge_cancellable(&self, inputs: &[MergeInput], output: &Path, cancel: &AtomicBool) -> Result<u32, EngineError> {
@@ -353,7 +406,10 @@ impl PdfMerger for QpdfMerger {
 fn parse_json_output(out: &std::process::Output, what: &str) -> Result<Value, EngineError> {
     match out.status.code() {
         Some(0 | 3) => serde_json::from_slice(&out.stdout).map_err(|e| EngineError::Corrupt(Detail::new(&format!("jsonBad_{what}")).with("detail", &e))),
-        _ => Err(EngineError::Corrupt(Detail::new(&format!("jsonFail_{what}")).with("detail", String::from_utf8_lossy(&out.stderr).trim()))),
+        _ => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            Err(classify::qpdf_error(&stderr).unwrap_or_else(|| EngineError::Corrupt(Detail::new(&format!("jsonFail_{what}")).with("detail", stderr.trim()))))
+        }
     }
 }
 
@@ -365,7 +421,7 @@ impl QpdfMerger {
             .args(args)
             .arg(pdf)
             .output()
-            .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", &e)))?;
+            .map_err(|e| classify::io_error("qpdfLaunch", &e))?;
         parse_json_output(&out, what)
     }
 
@@ -378,13 +434,13 @@ impl QpdfMerger {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!("vali-marks-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
-        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(Detail::new("tempDir").with("detail", &e)))?;
+        fs::create_dir_all(&dir).map_err(|e| classify::io_error("tempDir", &e))?;
         let short = dir.join("lote.pdf");
         let result = fs::copy(crate::originals::long(pdf), &short)
-            .map_err(|e| EngineError::Io(Detail::new("prepareLot").with("detail", &e)))
+            .map_err(|e| classify::io_error("prepareLot", &e))
             .and_then(|_| f(&short))
             .and_then(|value| {
-                fs::copy(&short, crate::originals::long(pdf)).map(|_| value).map_err(|e| EngineError::Io(Detail::new("saveChanges").with("detail", &e)))
+                fs::copy(&short, crate::originals::long(pdf)).map(|_| value).map_err(|e| classify::io_error("saveChanges", &e))
             });
         let _ = fs::remove_dir_all(&dir);
         result
@@ -397,19 +453,20 @@ impl QpdfMerger {
         let (json_path, marked) = (PathBuf::from(format!("{stem}.{tag}.json")), PathBuf::from(format!("{stem}.{tag}")));
         let run = || -> Result<(), EngineError> {
             let bytes = serde_json::to_vec(update).map_err(|e| EngineError::Io(e.to_string().into()))?;
-            fs::write(&json_path, bytes).map_err(|e| EngineError::Io(Detail::new("prepareChanges").with("detail", &e)))?;
+            fs::write(&json_path, bytes).map_err(|e| classify::io_error("prepareChanges", &e))?;
             let out = self
                 .command()
                 .arg(pdf)
                 .arg(format!("--update-from-json={}", json_path.display()))
                 .arg(&marked)
                 .output()
-                .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", &e)))?;
+                .map_err(|e| classify::io_error("qpdfLaunch", &e))?;
             if !matches!(out.status.code(), Some(0 | 3)) {
-                return Err(EngineError::Corrupt(Detail::new("qpdfWriteChanges").with("detail", String::from_utf8_lossy(&out.stderr).trim())));
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                return Err(classify::qpdf_error(&stderr).unwrap_or_else(|| EngineError::Corrupt(Detail::new("qpdfWriteChanges").with("detail", stderr.trim()))));
             }
             verify(&marked)?;
-            fs::rename(&marked, pdf).map_err(|e| EngineError::Io(Detail::new("saveChanges").with("detail", &e)))
+            fs::rename(&marked, pdf).map_err(|e| classify::io_error("saveChanges", &e))
         };
         let result = run();
         let _ = fs::remove_file(&json_path);
@@ -460,7 +517,7 @@ impl QpdfMerger {
         let (index, joined) = (PathBuf::from(format!("{stem}.indice.pdf")), PathBuf::from(format!("{stem}.indice")));
         let run = || -> Result<u32, EngineError> {
             let before = self.count_pages(pdf)?;
-            fs::write(&index, crate::indexsheet::build_pdf(sheet)).map_err(|e| EngineError::Io(Detail::new("prepareIndex").with("detail", &e)))?;
+            fs::write(&index, crate::indexsheet::build_pdf(sheet)).map_err(|e| classify::io_error("prepareIndex", &e))?;
             let added = self.count_pages(&index)?;
             let out = self
                 .command()
@@ -473,9 +530,10 @@ impl QpdfMerger {
                 .arg("--")
                 .arg(&joined)
                 .output()
-                .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", &e)))?;
+                .map_err(|e| classify::io_error("qpdfLaunch", &e))?;
             if !matches!(out.status.code(), Some(0 | 3)) {
-                return Err(EngineError::Corrupt(Detail::new("prependIndex").with("detail", String::from_utf8_lossy(&out.stderr).trim())));
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                return Err(classify::qpdf_error(&stderr).unwrap_or_else(|| EngineError::Corrupt(Detail::new("prependIndex").with("detail", stderr.trim()))));
             }
             if self.count_pages(&joined)? != before + added {
                 return Err(EngineError::Corrupt(Detail::new("indexPageCount")));
@@ -571,7 +629,7 @@ impl QpdfMerger {
             .command()
             .args(file.command_line())
             .output()
-            .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", redact(&e.to_string(), std::slice::from_ref(input)))))?;
+            .map_err(|e| launch_error(&e, std::slice::from_ref(input)))?;
         let json = parse_json_output(&out, "bookmarks").map_err(|e| match e {
             EngineError::Corrupt(d) => EngineError::Corrupt(d.redacted(|t| redact(t, std::slice::from_ref(input)))),
             other => other,
@@ -585,7 +643,7 @@ impl QpdfMerger {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!("vali-stage-{}-{stamp}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
-        fs::create_dir_all(&dir).map_err(|e| EngineError::Io(Detail::new("tempDir").with("detail", &e)))?;
+        fs::create_dir_all(&dir).map_err(|e| classify::io_error("tempDir", &e))?;
         let result = (|| {
             let mut staged = Vec::with_capacity(inputs.len());
             for (n, i) in inputs.iter().enumerate() {
@@ -594,15 +652,15 @@ impl QpdfMerger {
                 let from = crate::originals::long(&i.path);
                 fs::hard_link(&from, &short)
                     .or_else(|_| fs::copy(&from, &short).map(|_| ()))
-                    .map_err(|e| EngineError::Io(Detail::new("longPathOriginal").with("detail", &e)))?;
+                    .map_err(|e| classify::io_error("longPathOriginal", &e))?;
                 staged.push(MergeInput { path: short, ..i.clone() });
             }
             let staged_out = dir.join("salida.pdf");
-            let pages = self.run(&staged, &staged_out, cancel)?;
+            let pages = self.run(&staged, &staged_out, cancel).map_err(|e| restore_staged_name(e, inputs))?;
             let to = crate::originals::long(output);
             fs::rename(&staged_out, &to)
                 .or_else(|_| fs::copy(&staged_out, &to).map(|_| ()))
-                .map_err(|e| EngineError::Io(Detail::new("saveResult").with("detail", &e)))?;
+                .map_err(|e| classify::io_error("saveResult", &e))?;
             Ok(pages)
         })();
         let _ = fs::remove_dir_all(&dir);
@@ -620,7 +678,7 @@ impl QpdfMerger {
         // El error de E/S del sistema no incluye los argumentos, pero se redacta igualmente.
         let mut child = cmd
             .spawn()
-            .map_err(|e| EngineError::Io(Detail::new("qpdfLaunch").with("detail", redact(&e.to_string(), inputs))))?;
+            .map_err(|e| launch_error(&e, inputs))?;
         let (stdout, stderr) = (drain(child.stdout.take()), drain(child.stderr.take()));
 
         let deadline = Instant::now() + self.timeout;
@@ -662,6 +720,34 @@ impl QpdfMerger {
     }
 }
 
+/// Un error de la unión en copias de nombre corto (`0.pdf`, `1.pdf`…) nombra la copia: se devuelve el nombre del original.
+fn restore_staged_name(err: EngineError, inputs: &[MergeInput]) -> EngineError {
+    let fix = |mut m: crate::i18n::Msg| {
+        let original = m
+            .params
+            .get(classify::FILE)
+            .and_then(|f| f.strip_suffix(".pdf")?.parse::<usize>().ok())
+            .and_then(|n| inputs.get(n)?.path.file_name().map(|f| f.to_string_lossy().into_owned()));
+        if let Some(name) = original {
+            m.params.insert(classify::FILE.into(), name);
+        }
+        Detail::Coded(m)
+    };
+    match err {
+        EngineError::Corrupt(Detail::Coded(m)) => EngineError::Corrupt(fix(m)),
+        EngineError::Io(Detail::Coded(m)) => EngineError::Io(fix(m)),
+        other => other,
+    }
+}
+
+/// qpdf no se pudo lanzar: por el código del sistema si se conoce (p. ej. 2 = no está el ejecutable), y si no, el texto sin contraseñas.
+fn launch_error(e: &std::io::Error, inputs: &[MergeInput]) -> EngineError {
+    match classify::os_msg(e) {
+        Some(m) => EngineError::Io(Detail::Coded(m)),
+        None => EngineError::Io(Detail::new("qpdfLaunch").with("detail", redact(&e.to_string(), inputs))),
+    }
+}
+
 /// Clasifica el texto de error de un qpdf que falló al unir: problemas al escribir el resultado (permisos, disco lleno) no son
 /// un PDF dañado, y así el aviso lleva a la causa real (spec §13).
 /// Como `merge_failure`, y además reconoce un original abierto por otro programa: qpdf (fopen) lo cuenta como «Permission denied»,
@@ -669,10 +755,11 @@ impl QpdfMerger {
 /// violación de uso compartido, es un bloqueo transitorio (reintentable, P5), no un permiso.
 fn merge_failure_for(raw: &str, inputs: &[MergeInput]) -> EngineError {
     let denied = raw.to_lowercase().contains("permission denied") || raw.to_lowercase().contains("access is denied");
+    let paths: Vec<&Path> = inputs.iter().map(|i| i.path.as_path()).collect();
     if denied && inputs.iter().any(|i| raw.contains(&*i.path.to_string_lossy()) && std::fs::File::open(&i.path).is_err_and(|e| crate::retry::is_transient_lock(&e))) {
-        return EngineError::Io(Detail::new("locked"));
+        return classify::name_the_input(EngineError::Io(Detail::new("locked")), raw, &paths);
     }
-    merge_failure(raw)
+    classify::name_the_input(merge_failure(raw), raw, &paths)
 }
 
 fn merge_failure(raw: &str) -> EngineError {
@@ -682,9 +769,10 @@ fn merge_failure(raw: &str) -> EngineError {
     let lower = raw.to_lowercase();
     let write_problem = ["permission denied", "access is denied", "no space left", "disk full", "read-only file system"];
     if write_problem.iter().any(|p| lower.contains(p)) {
-        return EngineError::Io(Detail::new("destWrite").with("detail", raw));
+        // La causa probable va traducida; el texto de qpdf queda como detalle técnico (`raw`).
+        return EngineError::Io(Detail::new("destWrite").with(classify::RAW, raw));
     }
-    EngineError::Corrupt(raw.into())
+    classify::qpdf_error(raw).unwrap_or_else(|| EngineError::Corrupt(raw.into()))
 }
 
 /// Texto de una cadena PDF tal como la lista `qpdf --json=2`: `u:` lleva el texto tal cual; `b:` los bytes en hexadecimal,
@@ -1128,6 +1216,37 @@ mod tests {
         let a = ArgsFile::create(&["x".to_string()]).unwrap();
         let b = ArgsFile::create(&["x".to_string()]).unwrap();
         assert_ne!(a.path(), b.path());
+    }
+
+    /// «qpdf» de mentira que apunta en un archivo con qué línea de comandos lo llamaron y falla.
+    fn recording_exe(dir: &Path) -> PathBuf {
+        let p = dir.join("graba.cmd");
+        let script = ["@echo off", "echo %* > \"%~dp0linea.txt\"", "echo fallo con la clave clave-e2e 1>&2", "exit /b 2", ""].join("\r\n");
+        fs::write(&p, script).unwrap();
+        p
+    }
+
+    #[test]
+    fn encrypting_never_puts_the_password_on_the_command_line_nor_in_the_error() {
+        use crate::engine::{EncryptSpec, PdfMerger};
+        let t = tempfile::tempdir().unwrap();
+        let pdf = t.path().join("o.pdf.part");
+        fs::write(&pdf, b"%PDF-1.7").unwrap();
+        let spec: EncryptSpec = serde_json::from_str(r#"{"user":"clave-e2e","owner":"-clave-e2e","print":true}"#).unwrap();
+        let m = QpdfMerger::new(recording_exe(t.path()));
+        let err = m.encrypt(&pdf, &spec, &std::sync::atomic::AtomicBool::new(false)).unwrap_err();
+        let line = fs::read_to_string(t.path().join("linea.txt")).unwrap();
+        assert!(!line.contains("clave-e2e"), "la clave no puede ir en la línea de comandos: {line}");
+        assert!(line.contains("--job-json-file="), "{line}");
+        let text = format!("{err:?} {err}");
+        assert!(!text.contains("clave-e2e"), "ni en el error: {text}");
+        assert!(!t.path().join("o.pdf.part2").exists());
+    }
+
+    #[test]
+    fn args_file_accepts_an_empty_line_and_keeps_leading_spaces() {
+        let file = ArgsFile::create(&["--a".to_string(), String::new(), "  b".to_string()]).unwrap();
+        assert_eq!(fs::read_to_string(file.path()).unwrap(), "--a\n\n  b\n");
     }
 
     #[test]

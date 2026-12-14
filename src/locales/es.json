@@ -29,6 +29,11 @@
       "notify": "Notificar al terminar una unión",
       "notifyHelp": "Muestra una notificación de Windows solo si la ventana no está en primer plano."
     },
+    "tray": {
+      "group": "Bandeja del sistema",
+      "keep": "Mantener en la bandeja al cerrar",
+      "keepHelp": "Al cerrar la ventana con la X, la app sigue en la bandeja de Windows (junto al reloj) y una unión en curso continúa. Se vuelve a abrir con un clic en el icono o con «Abrir»; «Salir» del menú del icono cierra la app (si hay una unión en curso, pregunta antes). Apagado: la X cierra la app."
+    },
     "history": {
       "group": "Historial",
       "label": "Registro de uniones",
@@ -174,6 +179,29 @@
       "noReview": "Omitir sin revisar",
       "noReviewHelp": "Omite las páginas en blanco sin abrir la hoja de revisión. Las «casi en blanco» (con anotaciones o algo de tinta) siempre se conservan.",
       "review": "Revisar páginas en blanco ({{count}})"
+    },
+    "encrypt": {
+      "label": "Cifrar los lotes",
+      "topic": "cifrado de los lotes",
+      "help": "Protege cada PDF unido con una contraseña nueva (AES-256). La contraseña se pide al unir y no se guarda.",
+      "perms": "Permisos del PDF cifrado",
+      "perm": {
+        "print": "Imprimir",
+        "copy": "Copiar texto",
+        "modify": "Modificar",
+        "annotate": "Anotar y rellenar formularios",
+        "assemble": "Ensamblar páginas"
+      }
+    },
+    "verify": {
+      "label": "Verificar los lotes",
+      "topic": "verificación de los lotes",
+      "fast": "Rápida (recomendada)",
+      "standard": "Estándar",
+      "full": "Completa",
+      "help": "Rápida comprueba las páginas. Estándar abre cada lote con otro programa y revisa su estructura y marcadores. Completa dibuja todas las páginas.",
+      "cost": "Añade aproximadamente {{secs}} s por lote.",
+      "exhaustive": "Verificación exhaustiva (sin muestreo)"
     }
   },
   "run": {
@@ -217,6 +245,7 @@
       "index": "Añadiendo la hoja índice",
       "docsOf_one": "{{done}} de {{count}} documento",
       "docsOf_other": "{{done}} de {{count}} documentos",
+      "docPosition": "Documento {{n}} de {{total}}",
       "lotN": "Lote {{n}}",
       "saving": "Guardando",
       "waiting": "Esperando el primer lote",
@@ -254,7 +283,9 @@
     "pausing": "Pausando…",
     "pausingHint": "Termina el tramo en curso y se detiene.",
     "excluded_one": "{{count}} documento cambió desde el análisis y quedó fuera.",
-    "excluded_other": "{{count}} documentos cambiaron desde el análisis y quedaron fuera."
+    "excluded_other": "{{count}} documentos cambiaron desde el análisis y quedaron fuera.",
+    "verifying": "Verificando el lote {{n}}…",
+    "encrypting": "Cifrando el lote {{n}}…"
   },
   "result": {
     "recut": {
@@ -355,10 +386,27 @@
       "copyPath": "No se pudo copiar la ruta.",
       "saveReport": "No se pudo guardar el reporte.",
       "openFolder": "No se pudo abrir la carpeta."
+    },
+    "encrypted": "Cifrado (AES-256)",
+    "verified": {
+      "standard": "Verificado (estándar)",
+      "full": "Verificado (completo)",
+      "partial": "Verificación parcial",
+      "failed": "No pasó la verificación"
+    },
+    "verifiedTip": {
+      "standard": "Estructura revisada con qpdf, páginas contadas con otro motor (PDFium), marcadores y primera y última página dibujadas.",
+      "full": "Todo lo del nivel estándar y además todas las páginas dibujadas, el texto de cada documento comparado, la hoja índice y el cifrado.",
+      "partial": "Algo no se pudo comprobar del todo; el lote se guardó igualmente."
     }
   },
   "engine": {
     "raw": "{{text}}",
+    "tray": {
+      "open": "Abrir",
+      "exit": "Salir",
+      "tooltip": "Vali-PDF-Batcher"
+    },
     "list": {
       "and": "y"
     },
@@ -370,7 +418,9 @@
       "sourceOutline": "No se conservaron los marcadores que ya traía «{{name}}»: {{detail}}",
       "lockedRetried": "Algún archivo estaba en uso por otro programa; la unión se reintentó {{count}} vez y salió bien.",
       "stepFailed": "Falló el tramo {{n}} de {{total}} de la unión: {{detail}}",
-      "outlineClipped": "Los marcadores originales se recortaron al rango de cada pieza."
+      "outlineClipped": "Los marcadores originales se recortaron al rango de cada pieza.",
+      "encryptFailed": "No se pudo cifrar el lote: {{detail}}",
+      "encryptVerifyFailed": "El lote cifrado no pasó la verificación: {{detail}}"
     },
     "blank": {
       "changed": "El archivo cambió mientras se buscaban páginas en blanco: se volverá a intentar."
@@ -399,6 +449,7 @@
       "failed": "Falló",
       "pending": "Pendiente",
       "exceeds": "excede el límite",
+      "errorFile": "Archivo: {{file}}",
       "indexNote": "lleva hoja índice (páginas 1-{{pages}})",
       "originalNotMoved": "Original no movido: {{error}}",
       "recutNote": "re-cortado por peso: lote {{from}} → {{parts}} (primer intento {{first, bytes}} > límite {{limit, bytes}}; esta parte {{part, bytes}})",
@@ -465,6 +516,12 @@
         "blank": {
           "mark": "solo marcarlas",
           "omit": "omitirlas en la unión"
+        },
+        "encrypted": "sí (AES-256)",
+        "verify": "{{level}} ({{done}} de {{total}} lotes)",
+        "verifyLevel": {
+          "standard": "estándar",
+          "full": "completa"
         }
       },
       "writeCreate": "No se pudo crear {{name}}: {{detail}}",
@@ -600,7 +657,7 @@
       "saveResult": "$t(engine.err.leadIo) no se pudo guardar el resultado: {{detail}}",
       "qpdfWatch": "$t(engine.err.leadIo) no se pudo vigilar qpdf: {{detail}}",
       "qpdfTimeout": "$t(engine.err.leadTimeout) qpdf superó los {{secs}} s y se detuvo",
-      "destWrite": "$t(engine.err.leadIo) no se pudo escribir en la carpeta de destino (permisos o espacio en disco): {{detail}}",
+      "destWrite": "$t(engine.err.leadIo) no se pudo escribir en la carpeta de destino (permisos o espacio en disco).",
       "noBookmarks": "$t(engine.err.leadCorrupt) no hay marcadores que escribir",
       "bookmarkBadPage": "$t(engine.err.leadCorrupt) el marcador «{{title}}» apunta a la página {{page}}, que no existe",
       "bookmarkNoPage": "$t(engine.err.leadCorrupt) el marcador «{{title}}» no tiene página de destino",
@@ -619,7 +676,41 @@
       "pageOutOfRange": "$t(engine.err.leadIo) la página {{page}} no existe en el documento",
       "fileGone": "$t(engine.err.leadIo) el archivo ya no existe",
       "notAFile": "$t(engine.err.leadIo) no es un archivo",
-      "locked": "$t(engine.err.leadIo) el archivo está en uso por otro programa."
+      "locked": "$t(engine.err.leadIo) el archivo está en uso por otro programa.",
+      "encryptUnsupported": "$t(engine.err.leadIo) este motor no sabe cifrar",
+      "verifyUnsupported": "$t(engine.err.leadIo) este motor no sabe verificar",
+      "readerNoText": "$t(engine.err.leadIo) este lector no extrae texto",
+      "encryptCheck": "$t(engine.err.leadCorrupt) el PDF cifrado no cumple lo pedido ({{detail}})",
+      "encryptRun": "$t(engine.err.leadCorrupt) qpdf no pudo cifrar: {{detail}}",
+      "checkFailed": "$t(engine.err.leadCorrupt) qpdf encontró errores en el PDF: {{detail}}"
+    },
+    "tool": {
+      "password": "El PDF está protegido: la contraseña falta o no es correcta.",
+      "unsupportedEncryption": "El PDF usa un cifrado o un sistema de seguridad que no se admite.",
+      "notPdf": "$t(engine.err.leadCorrupt) el archivo no es un PDF válido (no tiene la cabecera de un PDF o está vacío).",
+      "noRoot": "$t(engine.err.leadCorrupt) falta el catálogo del documento y no se puede reparar.",
+      "noPageTree": "$t(engine.err.leadCorrupt) el documento no tiene árbol de páginas o no contiene ninguna página.",
+      "pageRange": "$t(engine.err.leadCorrupt) las páginas pedidas no existen en el documento (¿el archivo cambió?).",
+      "truncated": "$t(engine.err.leadCorrupt) el archivo termina de forma inesperada; parece incompleto (¿una descarga o una copia interrumpida?).",
+      "unrecoverable": "$t(engine.err.leadCorrupt) qpdf intentó reconstruir la estructura del documento y no pudo recuperarlo.",
+      "streamData": "$t(engine.err.leadCorrupt) el contenido de una página no se puede descomprimir.",
+      "badObject": "$t(engine.err.leadCorrupt) el documento hace referencia a un objeto que no existe.",
+      "damaged": "$t(engine.err.leadCorrupt) la estructura del documento está dañada.",
+      "noSpace": "$t(engine.err.leadIo) no hay espacio suficiente en el disco.",
+      "readOnly": "$t(engine.err.leadIo) el disco o la carpeta es de solo lectura.",
+      "accessDenied": "$t(engine.err.leadIo) acceso denegado: no hay permiso para leer o escribir ahí (carpeta protegida o archivo de solo lectura).",
+      "nameTooLong": "$t(engine.err.leadIo) la ruta del archivo es demasiado larga para Windows.",
+      "badName": "$t(engine.err.leadIo) el nombre o la ruta del archivo no es válido en Windows.",
+      "notFound": "$t(engine.err.leadIo) no se encuentra el archivo o la carpeta (¿se movió o se eliminó?).",
+      "tooManyOpen": "$t(engine.err.leadIo) hay demasiados archivos abiertos a la vez.",
+      "ioDevice": "$t(engine.err.leadIo) el disco o el dispositivo no responde (error de entrada y salida).",
+      "notReady": "$t(engine.err.leadIo) la unidad no está lista (¿desconectada o sin disco?).",
+      "networkPath": "$t(engine.err.leadIo) no se puede llegar a la ruta de red.",
+      "pdfiumUnknown": "$t(engine.err.leadCorrupt) el lector de PDF no pudo abrir el documento (error desconocido).",
+      "pdfiumFile": "$t(engine.err.leadIo) el lector de PDF no pudo abrir el archivo (no existe o no se puede leer).",
+      "pdfiumFormat": "$t(engine.err.leadCorrupt) el archivo no tiene un formato PDF válido.",
+      "pdfiumSecurity": "El PDF usa una protección de seguridad que el lector no admite.",
+      "pdfiumPage": "$t(engine.err.leadCorrupt) el lector de PDF no pudo cargar una página."
     },
     "naming": {
       "shortened": "El nombre del lote se acortó a «{{short}}» para que la ruta cupiera en Windows (completo: «{{full}}»)."
@@ -629,6 +720,27 @@
     },
     "space": {
       "notEnough": "No hay espacio suficiente en el disco: se necesitan {{needed}} y quedan {{free}} libres. Libera espacio o elige otro destino."
+    },
+    "encrypt": {
+      "needOne": "Escribe al menos una contraseña para cifrar.",
+      "empty": "La contraseña de cifrado no puede estar vacía.",
+      "tooLong": "La contraseña de cifrado pasa de {{max}} bytes.",
+      "badChar": "La contraseña de cifrado lleva un salto de línea o un carácter de control.",
+      "watchRejected": "No se puede vigilar con cifrado de salida: no hay quien escriba la contraseña."
+    },
+    "verify": {
+      "structure": "El PDF unido tiene una estructura dañada: {{detail}}",
+      "pages": "El PDF unido tiene {{got}} páginas y se esperaban {{expected}} (comprobado con otro motor).",
+      "bookmarks": "Un marcador apunta a una página que no existe.",
+      "bookmarkCount": "Faltan marcadores: hay {{got}} y se esperaban al menos {{expected}}.",
+      "render": "La página {{page}} no se puede dibujar.",
+      "text": "El contenido del documento «{{name}}» no coincide con el original.",
+      "index": "La hoja índice no tiene las entradas esperadas.",
+      "encrypted": "El lote cifrado no se comporta como se esperaba al abrirlo.",
+      "timeout": "No se pudo completar la verificación a tiempo.",
+      "sampled": "Verificación por muestreo ({{pages}} páginas).",
+      "partial": "La verificación quedó incompleta: {{what}} no pudo comprobarlo.",
+      "checkWarnings": "qpdf avisó de {{count}} detalles menores en la estructura (el primero: {{first}})."
     }
   },
   "lots": {
@@ -863,7 +975,13 @@
     "invalidArgs": "La aplicación envió datos no válidos al motor. Reinicia la aplicación e inténtalo de nuevo.",
     "missingField": "Falta un dato obligatorio («{{field}}»).",
     "invalidType": "Un dato tiene un formato no válido.",
-    "invalidValue": "Un dato tiene un valor no válido."
+    "invalidValue": "Un dato tiene un valor no válido.",
+    "techDetail": {
+      "label": "Detalle técnico",
+      "copy": "Copiar detalle técnico",
+      "copied": "Detalle técnico copiado",
+      "copyFailed": "No se pudo copiar el detalle técnico"
+    }
   },
   "notify": {
     "sealed_one": "{{count}} lote unido",
@@ -1201,7 +1319,12 @@
       "fillOptimize": "Optimizar relleno",
       "blank": "Páginas en blanco",
       "blank_mark": "Solo marcarlas",
-      "blank_omit": "Omitirlas en la unión"
+      "blank_omit": "Omitirlas en la unión",
+      "encrypt": "Cifrar los lotes",
+      "verify": "Verificación",
+      "verify_fast": "Rápida",
+      "verify_standard": "Estándar",
+      "verify_full": "Completa"
     },
     "brief": {
       "pages_one": "{{count}} pág",
@@ -1225,7 +1348,10 @@
       "split": "divide los que exceden",
       "fill": "relleno optimizado ({{count}})",
       "blank_mark": "páginas en blanco: marcar",
-      "blank_omit": "páginas en blanco: omitir"
+      "blank_omit": "páginas en blanco: omitir",
+      "encrypt": "cifrado AES-256",
+      "verify_standard": "verificación estándar",
+      "verify_full": "verificación completa"
     }
   },
   "onboarding": {
@@ -1344,7 +1470,8 @@
       "exceeds_other": "exceden"
     },
     "inUse_one": "{{count}} documento lo tiene abierto otro programa y no se unirá. Ciérralo y vuelve a leerlo.",
-    "inUse_other": "{{count}} documentos los tiene abiertos otro programa y no se unirán. Ciérralos y vuelve a leerlos."
+    "inUse_other": "{{count}} documentos los tiene abiertos otro programa y no se unirán. Ciérralos y vuelve a leerlos.",
+    "encryptNote": "Los lotes se guardarán cifrados (AES-256). Te pediremos la contraseña al unir."
   },
   "list": {
     "view": "Vista",
@@ -1459,5 +1586,33 @@
     "advice": "Libera espacio o elige otra carpeta de destino.",
     "critical": "Falta casi todo el espacio: no se puede continuar.",
     "continue": "Unir de todos modos"
+  },
+  "encrypt": {
+    "note": "Los lotes se guardarán cifrados (AES-256). Te pediremos la contraseña al unir.",
+    "missing": "Falta la contraseña de los PDF cifrados.",
+    "show": "Mostrar contraseña",
+    "hide": "Ocultar contraseña",
+    "strength": {
+      "short": "Corta",
+      "ok": "Aceptable",
+      "good": "Buena"
+    },
+    "strengthLabel": "Fortaleza: {{level}}",
+    "dialog": {
+      "title": "Contraseña de los PDF unidos",
+      "description": "Se usará para cifrar cada lote al unirlo.",
+      "open": "Contraseña para abrir",
+      "owner": "Contraseña de permisos",
+      "ownerHelp": "Si la dejas vacía se usa la de abrir.",
+      "repeat": "Repetir contraseña",
+      "warn": "Si la pierdes, no habrá forma de abrir los PDF. No la guardamos en ningún sitio.",
+      "confirm": "Cifrar y unir",
+      "needOne": "Escribe al menos una contraseña.",
+      "mismatch": "Las contraseñas no coinciden.",
+      "spaces": "La contraseña empieza o termina con un espacio.",
+      "tooLong": "Es demasiado larga: el máximo son 127 bytes (los acentos ocupan más de uno).",
+      "badChar": "La contraseña no puede llevar saltos de línea ni caracteres de control.",
+      "reason": "Para continuar: {{reason}}"
+    }
   }
 }

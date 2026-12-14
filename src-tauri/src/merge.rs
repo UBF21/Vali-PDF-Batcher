@@ -1,9 +1,10 @@
-use crate::engine::{EngineError, MergeInput, PdfMerger};
+use crate::engine::{EngineError, MergeInput, PdfMerger, Secret};
 use crate::i18n::{Locale, Msg};
 use crate::naming::{self, NameVars};
 use crate::pathsafe;
 use crate::space::{self, Space};
 use crate::steps;
+use crate::verify::{self, Verified as LotVerified};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -271,6 +272,12 @@ pub struct LotResult {
     /// Documentos de origen con su posición dentro del lote y lo que pasó con su original.
     #[serde(default)]
     pub docs: Vec<LotDoc>,
+    /// El PDF sellado va cifrado con AES-256 (spec D). Solo un booleano: nunca lleva la clave ni su longitud.
+    #[serde(default)]
+    pub encrypted: bool,
+    /// Qué se verificó de verdad (spec H); `None` con el nivel «rápido» (nada más que las páginas y el peso de siempre).
+    #[serde(default)]
+    pub verified: Option<LotVerified>,
 }
 
 /// Un documento de origen dentro de un lote (spec §8.2).
@@ -614,8 +621,12 @@ struct Staged {
     guard: PartGuard,
     warnings: Vec<Msg>,
     index_pages: u32,
-    /// Peso real del `.part`, ya con hoja índice, marcadores y metadatos; 0 si no hay límite de peso (no se mide).
+    /// Peso real del `.part`, ya con hoja índice, marcadores, metadatos y cifrado; 0 si no hay límite de peso (no se mide).
     written_bytes: u64,
+    /// El lote que se unió: la verificación compara el contenido de cada documento con su original (spec H).
+    job: LotJob,
+    /// Se escribieron marcadores en este `.part`: la verificación los busca.
+    bookmarks: bool,
 }
 
 enum Attempt {
@@ -626,25 +637,72 @@ enum Attempt {
     Staged(Box<Staged>),
 }
 
+/// `text` sin ninguna de las claves del cifrado de salida (la última red de seguridad antes de que un texto salga de este módulo).
+fn secrets_removed(text: &str, spec: &crate::engine::EncryptSpec) -> String {
+    let keys: Vec<&str> = [spec.user.as_ref(), spec.owner.as_ref()].into_iter().flatten().map(Secret::expose).collect();
+    crate::engine::qpdf::redact_secrets(text, &keys)
+}
+
 fn warnings_text(w: &[Msg], l: Locale) -> Option<String> {
     (!w.is_empty()).then(|| w.iter().map(|m| m.render(l)).collect::<Vec<_>>().join(" · "))
 }
 
 impl Staged {
-    /// Renombra el `.part` al nombre definitivo. Un fallo al renombrar deja el lote como fallido y limpia.
-    fn seal(self, run: &mut Run, extra: Vec<Msg>) -> LotResult {
-        let Staged { mut base, target, mut guard, mut warnings, index_pages, .. } = self;
+    /// Verifica el `.part` según el nivel pedido (spec H) y, solo si pasa, lo renombra al nombre definitivo. Un lote que no pasa la
+    /// verificación queda fallido y se borra (nunca se sella ni se tocan sus originales); un fallo al renombrar también lo deja fallido
+    /// y limpia. `None` = la persona canceló durante la verificación: no queda nada y el lote no se informa.
+    fn seal(self, run: &mut Run, step: &mut dyn FnMut(Ev), extra: Vec<Msg>) -> Option<LotResult> {
+        let Staged { mut base, target, mut guard, mut warnings, index_pages, job, bookmarks, .. } = self;
         warnings.extend(extra);
+        let level = run.req.post.verify;
+        if level != crate::engine::VerifyLevel::Fast {
+            step(Ev::Phase("verify"));
+            let docs: Vec<verify::VerifyDoc> = job
+                .inputs
+                .iter()
+                .zip(&base.docs)
+                .map(|(i, d)| verify::VerifyDoc {
+                    title: i.display_stem(),
+                    path: i.path.as_path(),
+                    password: i.password.as_ref().map(Secret::expose),
+                    src_page: i.ranges.first().map_or(1, |r| r.from),
+                    lot_page: d.start_page + index_pages,
+                })
+                .collect();
+            let plan = verify::VerifyPlan {
+                pdf: &guard.part,
+                expected_pages: base.pages + index_pages,
+                docs: &docs,
+                bookmarks,
+                index_pages,
+                encrypt: run.req.post.encrypt.as_ref(),
+                level,
+                exhaustive: run.req.post.verify_exhaustive,
+                locale: run.locale,
+            };
+            let outcome = verify::verify(&plan, run.merger, run.merger.verify_reader(), run.cancel);
+            if outcome.cancelled {
+                return None; // el guardián, aún armado, retira el `.part`
+            }
+            warnings.extend(outcome.notes);
+            base.verified = Some(outcome.level_done);
+            if let Some(msg) = outcome.failed {
+                base.status = LotStatus::Failed;
+                base.error = Some(msg.render(run.locale));
+                base.error_msg = Some(msg);
+                return Some(base); // no se sella: el guardián retira el `.part` y la carpeta creada
+            }
+        }
         // TOCTOU (P9): la carpeta no pudo cambiar de destino (un enlace repuntado) entre resolverla y escribir en ella.
         let parent = target.parent().unwrap_or_else(|| Path::new(""));
         let unchanged = pathsafe::resolve_for_write(parent).is_ok_and(|now| pathsafe::same_place(&now, parent));
         let moved = if unchanged { fs::rename(fs_long(&guard.part), fs_long(&target)) } else { Err(std::io::Error::other(Msg::new("engine.cmd.destChanged").render(run.locale))) };
         if let Err(e) = moved {
-            let msg = if unchanged { Msg::raw(e.to_string()) } else { Msg::new("engine.cmd.destChanged") };
+            let msg = if unchanged { crate::engine::classify::io_msg(&e) } else { Msg::new("engine.cmd.destChanged") };
             base.status = LotStatus::Failed;
             base.error = Some(msg.render(run.locale));
             base.error_msg = Some(msg);
-            return base; // el guardián, aún armado, retira el `.part` y la carpeta creada
+            return Some(base); // el guardián, aún armado, retira el `.part` y la carpeta creada
         }
         guard.armed = false;
         base.file = target.file_name().map(|f| f.to_string_lossy().into_owned());
@@ -660,7 +718,7 @@ impl Staged {
             d.start_page += index_pages;
             d.end_page += index_pages;
         }
-        base
+        Some(base)
     }
 }
 
@@ -779,6 +837,8 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
         index_pages: 0,
         recut: None,
         docs: docs.clone(),
+        encrypted: false,
+        verified: None,
     };
     let fail = |msg: Msg| Attempt::Done(Box::new(result(LotStatus::Failed, Some(msg))));
     // Si un original cambió desde el análisis, el lote no se une: el recuento y el nombre serían falsos.
@@ -807,7 +867,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
     // La carpeta se crea ya decidido el conflicto, y si el lote falla y la creamos nosotros se retira.
     let created_folder = !fs_long(&folder).exists();
     if let Err(e) = fs::create_dir_all(fs_long(&folder)) {
-        return fail(Msg::raw(e.to_string()));
+        return fail(crate::engine::classify::io_msg(&e));
     }
     let part_path = PathBuf::from(format!("{}.part", target.display()));
     // Si el motor entra en pánico, o este intento se abandona, el guardián retira el `.part` y la carpeta que creamos.
@@ -837,10 +897,14 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
                 }
             }
             // Marcadores (spec §5.7): si no se pueden escribir, el lote se sella igualmente y se avisa.
+            let mut bookmarks_written = false;
             if req.bookmarks {
                 let (marks, notes) = lot_bookmarks(job, merger, index_pages);
                 match merger.add_bookmarks(&part_path, &marks) {
-                    Ok(()) => warnings.extend(notes),
+                    Ok(()) => {
+                        bookmarks_written = !marks.is_empty();
+                        warnings.extend(notes);
+                    }
                     Err(e) => warnings.push(Msg::new("engine.merge.noBookmarks").with("detail", e.msg().render(locale))),
                 }
             }
@@ -852,9 +916,31 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
                     warnings.push(Msg::new("engine.merge.noMetadata").with("detail", e.msg().render(locale)));
                 }
             }
-            // Peso real del archivo final (solo con límite de peso: sin él no hay ninguna lectura de más).
+            // Cifrado de salida (spec D): el ÚLTIMO paso que reescribe el archivo (marcadores, hoja índice y metadatos usan
+            // `--update-from-json`, que sobre un PDF cifrado exigiría la clave). Si falla, el lote falla: nunca se sella en claro un
+            // lote destinado a ir cifrado. Ningún texto de error lleva la clave (el motor la redacta y aquí se vuelve a quitar).
+            let mut encrypted = false;
+            if let Some(spec) = &req.post.encrypt {
+                step(Ev::Phase("encrypt"));
+                let scrub = |text: String| secrets_removed(&text, spec);
+                match merger.encrypt(&part_path, spec, run.cancel) {
+                    Ok(()) => {}
+                    Err(EngineError::Cancelled) => return Attempt::Cancelled,
+                    Err(e) => return fail(Msg::new("engine.merge.encryptFailed").with("detail", scrub(e.msg().render(locale)))),
+                }
+                if let Err(e) = merger.verify_encrypted(&part_path, spec, pages + index_pages) {
+                    return match e {
+                        EngineError::Cancelled => Attempt::Cancelled,
+                        e => fail(Msg::new("engine.merge.encryptVerifyFailed").with("detail", scrub(e.msg().render(locale)))),
+                    };
+                }
+                encrypted = true;
+            }
+            // Peso real del archivo final, ya cifrado (solo con límite de peso: sin él no hay ninguna lectura de más).
             let written_bytes = if req.extras.rules.max_bytes.is_some() { fs::metadata(&part_path).map_or(0, |m| m.len()) } else { 0 };
-            Attempt::Staged(Box::new(Staged { base: result(LotStatus::Sealed, None), target, guard, warnings, index_pages, written_bytes }))
+            let mut base = result(LotStatus::Sealed, None);
+            base.encrypted = encrypted;
+            Attempt::Staged(Box::new(Staged { base, target, guard, warnings, index_pages, written_bytes, job: job.clone(), bookmarks: bookmarks_written }))
         }
         Ok(w) => fail(Msg::new("engine.merge.pageMismatch").with("expected", pages).with("written", w)),
         // Cancelado a mitad de lote: no es un fallo ni se informa; no queda nada a medias (el guardián limpia).
@@ -1021,6 +1107,17 @@ struct LotOutcome {
     cuts: u32,
 }
 
+/// Verifica y sella un intento y anuncia su desenlace. `false` = se canceló durante la verificación (no queda nada y no se informa).
+fn seal_part(staged: Box<Staged>, extra: Vec<Msg>, run: &mut Run, step: &mut dyn FnMut(Ev)) -> bool {
+    match staged.seal(run, step, extra) {
+        Some(r) => {
+            step(Ev::Part(Box::new(r)));
+            true
+        }
+        None => false,
+    }
+}
+
 /// Sella un lote del plan. Los documentos que desaparecieron o cambiaron desde el análisis se excluyen con un aviso (spec §13):
 /// el resto del lote se une con sus páginas reales. Si no queda ninguno, el lote falla con el motivo del primero.
 /// Con límite de peso, un lote cuyo PDF unido pesa más se divide y se vuelve a unir (hasta 2 reintentos por parte).
@@ -1065,8 +1162,10 @@ fn seal_lot(job: &LotJob, pre_notes: Vec<Msg>, run: &mut Run, step: &mut dyn FnM
                 Attempt::Staged(staged) => {
                     let over = limit.filter(|w| staged.written_bytes > *w);
                     let Some(max) = over else {
-                        let r = staged.seal(run, Vec::new());
-                        step(Ev::Part(Box::new(r)));
+                        if !seal_part(staged, Vec::new(), run, step) {
+                            out.complete = false;
+                            return out;
+                        }
                         break;
                     };
                     let real = staged.written_bytes;
@@ -1075,23 +1174,31 @@ fn seal_lot(job: &LotJob, pre_notes: Vec<Msg>, run: &mut Run, step: &mut dyn FnM
                     if n_docs == 1 {
                         // Un documento no se parte: se sella con aviso (si el plan ya lo marcó «excede», no se duplica).
                         let extra = if run.req.extras.exceeds.contains(&cur.n) { Vec::new() } else { vec![warn("engine.recut.singleDoc")] };
-                        let r = staged.seal(run, extra);
-                        step(Ev::Part(Box::new(r)));
+                        if !seal_part(staged, extra, run, step) {
+                            out.complete = false;
+                            return out;
+                        }
                         break;
                     }
                     if !recut_on {
-                        let r = staged.seal(run, vec![warn("engine.recut.off")]);
-                        step(Ev::Part(Box::new(r)));
+                        if !seal_part(staged, vec![warn("engine.recut.off")], run, step) {
+                            out.complete = false;
+                            return out;
+                        }
                         break;
                     }
                     if budget == 0 {
-                        let r = staged.seal(run, vec![warn("engine.recut.stillOver")]);
-                        step(Ev::Part(Box::new(r)));
+                        if !seal_part(staged, vec![warn("engine.recut.stillOver")], run, step) {
+                            out.complete = false;
+                            return out;
+                        }
                         break;
                     }
                     if run.recut_left == 0 {
-                        let r = staged.seal(run, vec![warn("engine.recut.capped")]);
-                        step(Ev::Part(Box::new(r)));
+                        if !seal_part(staged, vec![warn("engine.recut.capped")], run, step) {
+                            out.complete = false;
+                            return out;
+                        }
                         break;
                     }
                     // Re-cortar: se descarta este intento (el guardián borra el `.part` y la carpeta), la cola sale como
@@ -1258,6 +1365,8 @@ fn failed_before_start(job: &LotJob, msg: Msg, req: &MergeRequest, locale: Local
         index_pages: 0,
         recut: None,
         docs: lot_docs(job),
+        encrypted: false,
+        verified: None,
     }
 }
 
@@ -3231,5 +3340,191 @@ mod tests {
         assert_eq!(said, 1, "un solo aviso por el original, no uno por pieza: {:?}", res[0].warning_msgs);
         assert_eq!(res[1].status, LotStatus::Failed, "el lote con solo piezas del original cambiado falla");
         assert_eq!(prog.last().unwrap().excluded, 3, "tres piezas excluidas");
+    }
+
+    const PW: &str = "clave-e2e";
+
+    fn spec_with(pw: &str) -> crate::engine::EncryptSpec {
+        crate::engine::EncryptSpec { user: Some(pw.into()), owner: None, print: true, copy: true, modify: false, annotate: true, assemble: false }
+    }
+
+    #[test]
+    fn encrypting_is_the_last_step_and_marks_the_lot_without_leaving_temporaries() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3, 2])], Layout::Flat, Conflict::Rename);
+        r.bookmarks = true;
+        r.post.encrypt = Some(spec_with(PW));
+        let (res, ev) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed, "{:?}", res[0].error);
+        assert!(res[0].encrypted);
+        assert!(fs::read(t.path().join("Lote_001_p5.pdf")).unwrap().ends_with(crate::engine::FAKE_ENCRYPTED_MARK));
+        assert!(fs::read_dir(t.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains(".part")));
+        let enc = ev.iter().position(|p| p.phase == "encrypt").expect("anuncia la fase de cifrado");
+        assert!(ev[..enc].iter().all(|p| p.phase != "seal"), "cifrar va antes de sellar");
+    }
+
+    #[test]
+    fn without_encryption_nothing_is_marked() {
+        let t = tempdir().unwrap();
+        let r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        let (res, ev) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert!(!res[0].encrypted);
+        assert!(res[0].verified.is_none(), "con el nivel rápido no se verifica nada más");
+        assert!(ev.iter().all(|p| p.phase != "encrypt" && p.phase != "verify"));
+    }
+
+    struct EncryptFails;
+    impl PdfMerger for EncryptFails {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            FakeMerger.merge(i, o)
+        }
+        fn encrypt(&self, _pdf: &Path, spec: &crate::engine::EncryptSpec, _c: &AtomicBool) -> Result<(), EngineError> {
+            // Un motor descuidado que cita la clave: el lote la quita igualmente del texto.
+            Err(EngineError::Corrupt(format!("falló con {}", spec.user.as_ref().unwrap().expose()).into()))
+        }
+    }
+
+    #[test]
+    fn a_failed_encryption_fails_the_lot_and_never_leaves_a_clear_pdf_or_the_password() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3]), job(2, &[2])], Layout::Flat, Conflict::Rename);
+        r.post.encrypt = Some(spec_with(PW));
+        let (res, _) = run(&r, &EncryptFails, &AtomicBool::new(false));
+        assert!(res.iter().all(|l| l.status == LotStatus::Failed && !l.encrypted));
+        let text = serde_json::to_string(&res).unwrap();
+        assert!(!text.contains(PW), "la clave no puede salir en el resultado: {text}");
+        assert!(!res[0].error.as_ref().unwrap().is_empty());
+        let left: Vec<_> = fs::read_dir(t.path()).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert!(left.is_empty(), "ni PDF en claro ni temporales: {left:?}");
+    }
+
+    #[test]
+    fn cancelling_during_encryption_leaves_nothing_and_reports_nothing() {
+        struct Cancels;
+        impl PdfMerger for Cancels {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                FakeMerger.merge(i, o)
+            }
+            fn encrypt(&self, _p: &Path, _s: &crate::engine::EncryptSpec, _c: &AtomicBool) -> Result<(), EngineError> {
+                Err(EngineError::Cancelled)
+            }
+        }
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        r.post.encrypt = Some(spec_with(PW));
+        let (res, _) = run(&r, &Cancels, &AtomicBool::new(false));
+        assert!(res.is_empty());
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_lot_that_does_not_pass_the_encryption_check_fails() {
+        struct Lies;
+        impl PdfMerger for Lies {
+            fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+                FakeMerger.merge(i, o)
+            }
+            fn encrypt(&self, _p: &Path, _s: &crate::engine::EncryptSpec, _c: &AtomicBool) -> Result<(), EngineError> {
+                Ok(()) // dice que cifró y no lo hizo
+            }
+        }
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        r.post.encrypt = Some(spec_with(PW));
+        let (res, _) = run(&r, &Lies, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_debug_of_a_request_never_prints_the_password() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        r.post.encrypt = Some(spec_with(PW));
+        assert!(!format!("{r:?}").contains(PW));
+        assert!(!serde_json::to_string(&r).unwrap().contains(PW), "tampoco al serializar de vuelta");
+    }
+
+    /// Motor que falla al revisar la estructura.
+    struct BrokenStructure;
+    impl PdfMerger for BrokenStructure {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            FakeMerger.merge(i, o)
+        }
+        fn check_structure(&self, _p: &Path, _pw: Option<&str>) -> Result<Vec<String>, EngineError> {
+            Err(EngineError::Corrupt("xref dañada".into()))
+        }
+    }
+
+    #[test]
+    fn a_lot_that_fails_the_standard_verification_is_not_sealed_and_leaves_nothing() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        r.post.verify = crate::engine::VerifyLevel::Standard;
+        let (res, ev) = run(&r, &BrokenStructure, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert_eq!(res[0].verified, Some(LotVerified::Failed));
+        assert!(res[0].error.as_ref().unwrap().contains("xref"));
+        assert!(ev.iter().any(|p| p.phase == "verify"));
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0, "ni PDF ni .part");
+    }
+
+    #[test]
+    fn a_failed_verification_does_not_move_the_originals() {
+        let t = tempdir().unwrap();
+        let (j, src) = analyzed_job(t.path(), b"%PDF-1.7 original");
+        let mut r = req(&t.path().join("out"), vec![j], Layout::Flat, Conflict::Rename);
+        r.post.verify = crate::engine::VerifyLevel::Full;
+        r.originals = OriginalsMode::Move;
+        r.originals_dir = t.path().join("orig").to_string_lossy().into_owned();
+        let (res, _) = run(&r, &BrokenStructure, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Failed);
+        assert!(src.exists(), "el original no se toca si el lote no se selló");
+    }
+
+    #[test]
+    fn standard_verification_without_a_second_engine_seals_as_partial_with_a_note() {
+        let t = tempdir().unwrap();
+        let mut r = req(t.path(), vec![job(1, &[3])], Layout::Flat, Conflict::Rename);
+        r.post.verify = crate::engine::VerifyLevel::Standard;
+        let (res, _) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        assert_eq!(res[0].verified, Some(LotVerified::Partial));
+        assert!(!res[0].warning_msgs.is_empty());
+        assert!(t.path().join("Lote_001_p3.pdf").exists());
+    }
+
+    /// Motor con peso controlado que además cifra (marca) y registra cuántas veces.
+    struct EncSized {
+        inner: SizedMerger,
+        encrypts: std::sync::atomic::AtomicU32,
+    }
+    impl PdfMerger for EncSized {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            self.inner.merge(i, o)
+        }
+        fn encrypt(&self, pdf: &Path, spec: &crate::engine::EncryptSpec, c: &AtomicBool) -> Result<(), EngineError> {
+            self.encrypts.fetch_add(1, Ordering::SeqCst);
+            FakeMerger.encrypt(pdf, spec, c)
+        }
+        fn verify_encrypted(&self, pdf: &Path, spec: &crate::engine::EncryptSpec, pages: u32) -> Result<(), EngineError> {
+            FakeMerger.verify_encrypted(pdf, spec, pages)
+        }
+    }
+
+    #[test]
+    fn a_recut_encrypts_every_attempt_and_every_part_comes_out_encrypted() {
+        let t = tempdir().unwrap();
+        let mut r = weighted(t.path(), vec![job(1, &[5, 5, 5, 5, 5, 5])], Layout::Flat, 2500);
+        r.post.encrypt = Some(spec_with(PW));
+        let m = EncSized { inner: SizedMerger::new(100), encrypts: Default::default() };
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!(res.len(), 2, "{res:?}");
+        assert!(res.iter().all(|x| x.status == LotStatus::Sealed && x.encrypted), "{res:?}");
+        assert!(m.encrypts.load(Ordering::SeqCst) >= 3, "el intento pesado y las dos partes se cifran");
+        for x in &res {
+            assert!(fs::read(t.path().join(x.file.as_ref().unwrap())).unwrap().ends_with(crate::engine::FAKE_ENCRYPTED_MARK));
+        }
+        assert!(files_in(t.path()).iter().all(|f| !f.contains(".part")));
     }
 }

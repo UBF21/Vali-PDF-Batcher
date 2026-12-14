@@ -25,6 +25,18 @@ function Sheet({ i, fresh, pages }: { i: number; fresh: boolean; pages?: number 
   );
 }
 
+/** Hoja pendiente: marca el sitio de un PDF del lote que aún no se ha unido, para que el montón no parezca vacío. */
+function GhostSheet({ i }: { i: number }) {
+  return (
+    <span
+      data-testid="run-sheet-pending"
+      aria-hidden
+      className="absolute h-[60px] w-12 rounded-md border border-dashed border-muted-foreground/40 bg-muted/30"
+      style={{ left: i % 2 ? 24 : 16, bottom: 4 + i * 5, zIndex: 0 }}
+    />
+  );
+}
+
 /** Cuadernillo del lote ya sellado: lomo, cinta de atado y marca de comprobado. */
 function Booklet({ lot }: { lot: RunLotView }) {
   const { t } = useLocale();
@@ -37,19 +49,21 @@ function Booklet({ lot }: { lot: RunLotView }) {
       <span className="run-band-in absolute inset-x-0 top-[44%] h-2.5 bg-success/90" />
       <b className="relative pl-2 text-lg leading-tight">{t("run.booklet", { n: lot.n })}</b>
       <small className="relative pl-2 text-[11px] opacity-90">{formatPages(lot.pages)}</small>
-      <Check className="absolute top-1 right-1 size-3.5" aria-hidden />
     </span>
   );
 }
 
-/** Anillo con las páginas del lote en curso. */
-function PageRing({ done, total, sealing }: { done: number; total: number; sealing: boolean }) {
+/** Anillo con las páginas de TODA la unión (unidas / total): avanza con cada lote, aunque cada lote sea de una sola página. */
+function PageRing({ done, total, sealing, working }: { done: number; total: number; sealing: boolean; working: boolean }) {
   const { t } = useLocale();
   const frac = total > 0 ? Math.min(1, done / total) : 0;
   return (
-    <div className="relative size-[88px] shrink-0">
+    <div className="relative size-[88px] shrink-0" data-testid="run-ring" data-done={done} data-total={total}>
       <svg viewBox="0 0 104 104" className="size-full -rotate-90">
         <circle cx="52" cy="52" r="40" fill="none" strokeWidth="8" className="stroke-muted" />
+        {working && (
+          <circle data-testid="run-ring-work" cx="52" cy="52" r="40" fill="none" strokeWidth="8" strokeLinecap="round" strokeDasharray="52 200" className="run-ring-work stroke-primary/50" />
+        )}
         <circle
           cx="52"
           cy="52"
@@ -62,9 +76,9 @@ function PageRing({ done, total, sealing }: { done: number; total: number; seali
           className={cn("transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none", sealing ? "stroke-success" : "stroke-primary")}
         />
       </svg>
-      <span className="absolute inset-0 grid place-content-center text-center">
+      <span className="absolute inset-0 grid place-content-center gap-1.5 text-center">
         <NumberFlow value={done} className="text-xl leading-none font-semibold tabular-nums" />
-        <small className="text-[11px] whitespace-nowrap text-muted-foreground">{t("run.ringTotal", { total })}</small>
+        <small className="text-[10px] leading-none whitespace-nowrap text-muted-foreground">{t("run.ringTotal", { total })}</small>
       </span>
     </div>
   );
@@ -78,16 +92,20 @@ function caption(model: RunModel): string {
   if (current?.status === "skipped") return t("run.detail.skipped");
   if (!current) return stage === "analyze" ? t("run.card.analyze") : stage === "group" ? t("run.card.group") : stage === "save" ? t("run.card.save") : t("run.card.preparing");
   if (model.phase === "index") return t("run.card.index");
+  // Un lote de un solo documento solo podría decir «0 de 1» o «1 de 1»: ahí se da la posición en toda la unión, que sí avanza.
+  if (current.docs === 1) return t("run.card.docPosition", { n: Math.min(model.totalDocs, model.docsDone + 1), total: model.totalDocs });
   return t("run.card.docsOf", { count: current.docs, done: docsInLot });
 }
 
 /** Tarjeta del lote en curso: nombre y avance, anillo de páginas y montón de hojas (o cuadernillo sellado). */
 export function RunLotCard({ model }: { model: RunModel }) {
   const { t } = useLocale();
-  const { current, docsInLot, pagesInLot, sealing } = model;
+  const { current, docsInLot, sealing } = model;
   const docPages = current?.docPages ?? [];
   const shownFrom = Math.max(0, docsInLot - MAX_SHEETS);
   const shown = Math.min(docsInLot, MAX_SHEETS);
+  // Los PDFs del lote que aún esperan, hasta completar el montón visible (solo con el lote en marcha).
+  const pending = current?.status === "active" || current?.status === "paused" ? Math.max(0, Math.min((current?.docs ?? 0) - docsInLot, MAX_SHEETS - shown)) : 0;
   return (
     <div
       data-testid="run-card"
@@ -99,11 +117,21 @@ export function RunLotCard({ model }: { model: RunModel }) {
     >
       <p className="flex items-baseline gap-2 text-sm">
         <b>{current ? t("run.card.lotN", { n: current.n }) : model.stage === "save" ? t("run.card.saving") : model.stage === "waiting" ? t("run.card.waiting") : t("run.card.preparingRun")}</b>
-        <span className="truncate text-xs text-muted-foreground tabular-nums">{caption(model)}</span>
+        {/* Sellado, el sello sustituye al texto de avance: no se repite lo mismo en la misma fila. */}
+        {!sealing && <span className="truncate text-xs text-muted-foreground tabular-nums">{caption(model)}</span>}
+        {/* El sello va junto al título (a la izquierda), lejos del cuadernillo, y es el único check de la tarjeta sellada. */}
+        {sealing && (
+          <span className="run-stamp flex shrink-0 items-center gap-1 self-center rounded-full bg-success/15 py-0.5 pr-2 pl-1 text-xs font-semibold text-success">
+            <Check className="size-3" aria-hidden />
+            {t("run.status.sealed")}
+          </span>
+        )}
       </p>
       <div className="flex items-center justify-between gap-4">
-        <PageRing done={pagesInLot} total={current?.pages ?? 0} sealing={sealing} />
+        <PageRing done={model.pagesJoined} total={model.totalPages} sealing={sealing} working={current?.status === "active" && !sealing} />
         <div className="relative h-24 w-24 shrink-0" data-testid="run-stack">
+          {!sealing &&
+            Array.from({ length: pending }, (_, i) => <GhostSheet key={`${current?.n}-p${shown + i}`} i={shown + i} />)}
           {!sealing &&
             Array.from({ length: shown }, (_, i) => {
               const g = shownFrom + i;
@@ -112,12 +140,6 @@ export function RunLotCard({ model }: { model: RunModel }) {
           {sealing && current && <Booklet lot={current} />}
         </div>
       </div>
-      {sealing && (
-        <span className="run-stamp absolute top-2 right-3 flex items-center gap-1 rounded-full bg-success/15 py-0.5 pr-2 pl-1 text-xs font-semibold text-success">
-          <Check className="size-3" aria-hidden />
-          {t("run.status.sealed")}
-        </span>
-      )}
     </div>
   );
 }

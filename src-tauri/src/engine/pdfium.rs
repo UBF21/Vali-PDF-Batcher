@@ -1,4 +1,4 @@
-use super::{Detail, EngineError, Inspected, PageBlankness, PageInfo, PdfReader, Rendered, Secret};
+use super::{classify, Detail, EngineError, Inspected, PageBlankness, PageInfo, PdfReader, Rendered, Secret};
 use pdfium_render::prelude::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -40,10 +40,23 @@ pub struct PdfiumReader {
 fn map_err(e: PdfiumError) -> EngineError {
     match e {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => EngineError::WrongPassword,
-        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::FormatError) => {
-            EngineError::Corrupt(Detail::new("badFormat"))
+        // Por el código de `FPDF_GetLastError`, nunca por texto: el traducido va al frente y el código queda como detalle técnico.
+        PdfiumError::PdfiumLibraryInternalError(internal) => {
+            let code = match internal {
+                PdfiumInternalError::Unknown => 1,
+                PdfiumInternalError::FileError => 2,
+                PdfiumInternalError::FormatError => 3,
+                PdfiumInternalError::PasswordError => 4,
+                PdfiumInternalError::SecurityError => 5,
+                PdfiumInternalError::PageError => 6,
+            };
+            classify::pdfium_error(code).unwrap_or_else(|| EngineError::Corrupt(classify::pdfium_raw(code).into()))
         }
-        PdfiumError::IoError(io) => EngineError::Io(io.to_string().into()),
+        // Error de E/S del sistema: por su código numérico (`raw_os_error`); si no se conoce, el texto del sistema como siempre.
+        PdfiumError::IoError(io) => match classify::os_msg(&io) {
+            Some(m) => EngineError::Io(Detail::Coded(m)),
+            None => EngineError::Io(io.to_string().into()),
+        },
         other => EngineError::Corrupt(format!("{other:?}").into()),
     }
 }
@@ -250,7 +263,40 @@ fn measure_pages(pdfium: &Pdfium, path: &Path, password: Option<&str>, first: u3
     Ok(out)
 }
 
+/// Dibuja cada página de `pages` (desde 1) a `width` px y descarta el dibujo: solo interesa si PDFium puede. La primera que falla se devuelve con su número.
+fn render_check(pdfium: &Pdfium, path: &Path, password: Option<&str>, pages: &[u32], width: u32) -> Result<(), (u32, EngineError)> {
+    let doc = pdfium.load_pdf_from_file(path, password).map_err(|e| (0, map_err(e)))?;
+    let target = i32::try_from(width).map_err(|_| (0, EngineError::Io(Detail::new("badThumbWidth"))))?;
+    for &n in pages {
+        let missing = || (n, EngineError::Corrupt(Detail::new("pageOutOfRange").with("page", n)));
+        let index: PdfPageIndex = n.checked_sub(1).and_then(|i| PdfPageIndex::try_from(i).ok()).ok_or_else(missing)?;
+        let page = doc.pages().get(index).map_err(|_| missing())?;
+        page.render_with_config(&PdfRenderConfig::new().set_target_width(target)).map_err(|e| (n, map_err(e)))?;
+    }
+    Ok(())
+}
+
+/// Texto de la página `page` (desde 1), cortado a `max_chars` caracteres.
+fn text_of(pdfium: &Pdfium, path: &Path, password: Option<&str>, page: u32, max_chars: usize) -> Result<String, EngineError> {
+    let doc = pdfium.load_pdf_from_file(path, password).map_err(map_err)?;
+    let missing = || EngineError::Corrupt(Detail::new("pageOutOfRange").with("page", page));
+    let index: PdfPageIndex = page.checked_sub(1).and_then(|i| PdfPageIndex::try_from(i).ok()).ok_or_else(missing)?;
+    let p = doc.pages().get(index).map_err(|_| missing())?;
+    let text = p.text().map_err(map_err)?;
+    Ok(text.all().chars().take(max_chars).collect())
+}
+
 impl PdfReader for PdfiumReader {
+    fn render_pages_check(&self, path: &Path, password: Option<&str>, pages: &[u32], width: u32) -> Result<(), (u32, EngineError)> {
+        let (path, password, pages) = (path.to_path_buf(), password.map(Secret::from), pages.to_vec());
+        self.run(move |pdfium| Ok(render_check(pdfium, &path, password.as_ref().map(Secret::expose), &pages, width))).map_err(|e| (0, e))?
+    }
+
+    fn page_text(&self, path: &Path, password: Option<&str>, page: u32, max_chars: usize) -> Result<String, EngineError> {
+        let (path, password) = (path.to_path_buf(), password.map(Secret::from));
+        self.run(move |pdfium| text_of(pdfium, &path, password.as_ref().map(Secret::expose), page, max_chars))
+    }
+
     fn page_blankness(&self, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<PageBlankness>, EngineError> {
         let (path, password) = (path.to_path_buf(), password.map(Secret::from));
         self.run(move |pdfium| measure_pages(pdfium, &path, password.as_ref().map(Secret::expose), first, count))

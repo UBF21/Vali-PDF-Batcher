@@ -7,6 +7,7 @@
 use crate::i18n::{Locale, Msg};
 use crate::merge::{Conflict, Layout, LotDoc, LotResult, LotStatus, MergeRequest, OriginalsMode};
 use crate::models::DocStatus;
+use crate::verify::Verified;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -132,6 +133,9 @@ pub const REPORT_HEADER: [&str; 14] = [
 /// Columna que se añade AL FINAL solo cuando algún documento dejó páginas fuera por estar en blanco (spec C): sin omisiones el
 /// reporte es idéntico al de siempre y los lectores de las 14 columnas no notan nada.
 pub const OMITTED_COLUMN: &str = "paginas_omitidas";
+/// Columna que se añade AL FINAL (tras `paginas_omitidas`, si la hay) solo cuando se pidió una verificación más allá de la rápida (spec H):
+/// `estandar` / `completa` / `parcial` / `fallo: …`. Con el nivel rápido (por defecto) el reporte es idéntico al de siempre.
+pub const VERIFY_COLUMN: &str = "verificacion";
 pub const PENDING_HEADER: [&str; 4] = ["documento", "ruta", "causa", "detalle"];
 
 /// Texto del catálogo del motor en el idioma pedido.
@@ -215,6 +219,15 @@ fn cause(l: Locale, s: DocStatus) -> (String, String) {
     (tr(l, &format!("engine.report.cause.{key}"), &[]), tr(l, &format!("engine.report.detail.{key}"), &[]))
 }
 
+/// Valor de la columna `verificacion` de un lote: la clave estable del nivel y, si el lote no pasó, `fallo: ` con la causa en el idioma de la petición.
+fn verify_cell(r: &LotResult) -> String {
+    match r.verified {
+        Some(Verified::Failed) => format!("{}: {}", Verified::Failed.report_key(), r.error.clone().unwrap_or_default()),
+        Some(v) => v.report_key().to_owned(),
+        None => String::new(),
+    }
+}
+
 /// Cómo se llama el lote `n` en su parte `part`: `3`, `3b`, `3c`…
 pub fn lot_label(n: u32, part: u32) -> String {
     format!("{n}{}", crate::naming::part_suffix(part))
@@ -237,7 +250,16 @@ fn recut_note(l: Locale, results: &[LotResult], r: &LotResult) -> Option<String>
     ))
 }
 
-/// Nota de una fila: «excede el límite», si lleva hoja índice, el re-corte por peso, el motivo del lote, su aviso y lo que pasó
+/// Motivo del lote fallido, con el PDF de entrada al que se refiere («Archivo: a.pdf») si el motor lo averiguó.
+fn error_note(l: Locale, r: &LotResult) -> Option<String> {
+    let file = r.error_msg.as_ref().and_then(|m| m.params.get(crate::engine::classify::FILE));
+    match (&r.error, file) {
+        (Some(e), Some(f)) => Some(format!("{e} · {}", tr(l, "engine.report.errorFile", &[("file", f.clone())]))),
+        (e, _) => e.clone(),
+    }
+}
+
+/// Nota de una fila: «excede el límite", si lleva hoja índice, el re-corte por peso, el motivo del lote, su aviso y lo que pasó
 /// con el original, separados por « · ».
 fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> String {
     // «Faltan piezas» no es un fallo de este documento: va en la columna `destino_original`, no como nota.
@@ -258,7 +280,7 @@ fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> Strin
     let marked = (!d.blank_marked.is_empty()).then(|| tr(l, "engine.report.blankMarked", &[("count", d.blank_marked.len().to_string())]));
     let index = (r.index_pages > 0).then(|| tr(l, "engine.report.indexNote", &[("pages", r.index_pages.to_string())]));
     let exceeds = r.exceeds.then(|| tr(l, "engine.report.exceeds", &[]));
-    let parts = [piece, advanced, omitted, marked, exceeds, index, recut_note(l, results, r), r.error.clone(), r.warning.clone(), original];
+    let parts = [piece, advanced, omitted, marked, exceeds, index, recut_note(l, results, r), error_note(l, r), r.warning.clone(), original];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
@@ -302,9 +324,13 @@ fn original_positions(results: &[LotResult]) -> Vec<u32> {
 /// lote re-cortado por peso (`3`, `3b`…).
 pub fn report_rows_l(l: Locale, results: &[LotResult], left_out: &[LeftOut]) -> Vec<Vec<String>> {
     let with_omitted = results.iter().any(|r| r.docs.iter().any(|d| !d.omitted.is_empty()));
+    let with_verify = results.iter().any(|r| r.verified.is_some_and(|v| v != Verified::Fast));
     let mut header = strings(REPORT_HEADER);
     if with_omitted {
         header.push(OMITTED_COLUMN.to_owned());
+    }
+    if with_verify {
+        header.push(VERIFY_COLUMN.to_owned());
     }
     let width = header.len();
     let mut rows = vec![header];
@@ -332,6 +358,9 @@ pub fn report_rows_l(l: Locale, results: &[LotResult], left_out: &[LeftOut]) -> 
             ];
             if with_omitted {
                 row.push(crate::blank::join_pages(&d.omitted));
+            }
+            if with_verify {
+                row.push(verify_cell(r));
             }
             rows.push(row);
         }
@@ -462,6 +491,20 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         let key = if rules.blank_action == "omit" { "engine.report.summary.blank.omit" } else { "engine.report.summary.blank.mark" };
         rows.push(kv("paginas_en_blanco", tr(l, key, &[])));
         rows.push(kv("paginas_omitidas", omitted.to_string()));
+    }
+    // Solo con la función encendida (y sin nada de la clave: solo que se cifró).
+    if results.iter().any(|r| r.encrypted) {
+        rows.push(kv("cifrado_salida", tr(l, "engine.report.summary.encrypted", &[])));
+    }
+    if req.post.verify != crate::engine::VerifyLevel::Fast {
+        let (wanted, key) = match req.post.verify {
+            crate::engine::VerifyLevel::Full => (Verified::Full, "full"),
+            _ => (Verified::Standard, "standard"),
+        };
+        let total = results.iter().filter(|r| r.verified.is_some()).count();
+        let done = results.iter().filter(|r| r.verified == Some(wanted)).count();
+        let level = tr(l, &format!("engine.report.summary.verifyLevel.{key}"), &[]);
+        rows.push(kv("verificacion", tr(l, "engine.report.summary.verify", &[("level", level), ("done", done.to_string()), ("total", total.to_string())])));
     }
     rows
 }

@@ -31,6 +31,7 @@ vi.mock("./api", () => ({
   pickFolder: vi.fn(),
   pickSavePath: vi.fn(),
   onCloseRequested: vi.fn(async () => () => undefined),
+  onTrayExitRequested: vi.fn(async () => () => undefined),
   destroyWindow: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));

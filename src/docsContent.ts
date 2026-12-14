@@ -1,4 +1,4 @@
-import { ArrowDownUp, CopyCheck, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, History, LayoutGrid, LifeBuoy, Lightbulb, Lock, PauseCircle, Tags } from "lucide-react";
+import { ArrowDownUp, CopyCheck, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Gauge, History, LayoutGrid, LifeBuoy, Lightbulb, Lock, MonitorDown, PauseCircle, ShieldCheck, Tags } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import i18next from "i18next";
 import { docsLoaded } from "./i18n/docs";
@@ -54,8 +54,10 @@ export const TOPIC_SHAPES: readonly TopicShape[] = [
   { id: "contrasenas", icon: Lock, points: 9 },
   { id: "duplicados", icon: CopyCheck, points: 8 },
   { id: "blanco", icon: FileMinus, points: 7 },
+  { id: "cifrado", icon: ShieldCheck, points: 9 },
   { id: "cancelar", icon: PauseCircle, points: 5 },
-  { id: "problemas", icon: LifeBuoy, points: 8 },
+  { id: "bandeja", icon: MonitorDown, points: 5 },
+  { id: "problemas", icon: LifeBuoy, points: 9 },
 ];
 
 const pad = (i: number): string => String(i + 1).padStart(2, "0");

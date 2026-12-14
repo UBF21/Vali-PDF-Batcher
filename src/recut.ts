@@ -57,11 +57,41 @@ export function warningText(r: LotResult): string | null {
   return text === "" ? null : text;
 }
 
-/** Motivo de un lote fallido en el idioma actual. */
-export function errorText(r: LotResult): string | null {
+/** Texto original de la herramienta (qpdf, PDFium, el sistema) que acompaña a un mensaje ya traducido: el «detalle técnico». */
+export function techDetail(m: EngineMsg | null | undefined): string | null {
+  const raw = m?.params?.raw;
+  return typeof raw === "string" && raw.trim() !== "" ? raw : null;
+}
+
+/** Nombre base del PDF de entrada al que se refiere un error (lo averigua el motor comparando con las rutas del lote), o null. */
+export function errorFile(m: EngineMsg | null | undefined): string | null {
+  const file = m?.params?.file;
+  return typeof file === "string" && file.trim() !== "" ? file : null;
+}
+
+/** «Archivo: a.pdf» en el idioma actual, o null si el error no nombra ningún archivo. */
+export function fileLabel(m: EngineMsg | null | undefined): string | null {
+  const file = errorFile(m);
+  return file === null ? null : (i18next.t("engine.report.errorFile", { file }) as string);
+}
+
+/** Motivo de un lote fallido en el idioma actual, sin el archivo. */
+export function errorReason(r: LotResult): string | null {
   const text = r.errorMsg ? renderMsg(r.errorMsg) : (r.error ?? "");
   return text === "" ? null : text;
 }
 
+/** Motivo de un lote fallido en el idioma actual; si el motor averiguó qué PDF falló, termina en « · Archivo: a.pdf». */
+export function errorText(r: LotResult): string | null {
+  const reason = errorReason(r);
+  const file = fileLabel(r.errorMsg);
+  return reason !== null && file !== null ? `${reason} · ${file}` : reason;
+}
+
 /** El resultado trae algún lote re-cortado (para mostrar la sección y el resumen). */
 export const hasRecut = (f: Finished): boolean => f.results.some((r) => r.recut != null);
+
+/** Qué se verificó de un lote (clave de `result.verified.*`); `null` con el nivel rápido o sin dato: no se muestra nada. */
+export function verifiedKey(v: LotResult["verified"]): "standard" | "full" | "partial" | "failed" | null {
+  return v === "standard" || v === "full" || v === "partial" || v === "failed" ? v : null;
+}

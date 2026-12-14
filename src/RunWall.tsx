@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { Check, Lock, X } from "lucide-react";
 import { memo, useMemo } from "react";
 import { useLocale } from "./i18n/useLocale";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ const Column = memo(function Column({ n, docs, first, done, status, numbered, ro
           style={{ width: Math.min(20, width) }}
           className={cn("grid h-5 place-items-center rounded-full text-[11px] leading-none tabular-nums transition-colors duration-200", width < 20 && "text-[10px]", HEAD[status])}
         >
-          {status === "sealed" ? "✓" : status === "failed" ? "!" : n}
+          {status === "sealed" ? <Check className={width < 20 ? "size-2.5" : "size-3"} strokeWidth={3} aria-hidden /> : status === "failed" ? <X className={width < 20 ? "size-2.5" : "size-3"} strokeWidth={3} aria-hidden /> : n}
         </span>
       )}
       <div className="grid" style={{ gridAutoFlow: "column", gridTemplateRows: `repeat(${rows}, ${tileH}px)`, gridAutoColumns: `${tileW}px`, gap }}>

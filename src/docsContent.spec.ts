@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "cancelar", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "cifrado", "cancelar", "bandeja", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -110,6 +110,13 @@ describe("DOCS", () => {
     const ts = readFileSync(new URL("./report.ts", import.meta.url), "utf8");
     const text = allText(topicById("reporte")!).join(" ");
     for (const col of text.match(/[a-z]+(?:_[a-z]+)+/g) ?? []) expect(ts, col).toContain(`"${col}"`);
+  });
+
+  it("la ayuda de la bandeja dice que viene apagada, qué hace la X y cómo se sale sin cortar una unión", () => {
+    const text = allText(topicById("bandeja")!).join(" ");
+    for (const must of ["Mantener en la bandeja al cerrar", "apagado", "oculta la ventana", "Abrir", "Salir", "Seguir uniendo", "Cancelar y cerrar"]) {
+      expect(text, must).toContain(must);
+    }
   });
 
   it("topicById encuentra un tema o devuelve undefined", () => {
@@ -248,5 +255,17 @@ describe("DOCS: cierre del MVP (lote E)", () => {
   it("el aviso de un original que desapareció dice lo que hace el motor: se excluye y el resto del lote se une", () => {
     expect(text("problemas")).toMatch(/se excluye de su lote/);
     expect(text("problemas")).not.toMatch(/ese lote no se une: vuelve a agregar/);
+  });
+});
+
+describe("ayuda de cifrado y verificación", () => {
+  const text = () => allText(topicById("cifrado")!).join(" ");
+  it("explica que la contraseña no se guarda, el último paso y los tres niveles", () => {
+    expect(text()).toContain("no se guarda");
+    expect(text()).toContain("último paso");
+    for (const w of ["Rápida", "Estándar", "Completa", "AES-256", "verificacion"]) expect(text()).toContain(w);
+  });
+  it("nunca incluye una contraseña de ejemplo", () => {
+    expect(text()).not.toMatch(/clave-e2e/);
   });
 });

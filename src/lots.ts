@@ -1,6 +1,31 @@
 import { effectiveLocale } from "./i18n/detect";
 import { effectiveLookahead } from "./settings";
-import type { DocInfo, Lot, MergeRequest, PageRange, Plan, Settings } from "./types";
+import type { DocInfo, EncryptSpec, Lot, MergeRequest, PageRange, Plan, PostProcess, Settings } from "./types";
+
+/** Las claves del cifrado de salida: solo existen entre el diálogo y la petición de unir (nunca en estado, ajustes ni historial). */
+export interface EncryptSecret {
+  user?: string;
+  owner?: string;
+}
+
+/**
+ * Pasos sobre cada PDF unido según los ajustes: verificación (si no es la rápida) y cifrado (si se pidió y hay clave).
+ * Con todo por defecto devuelve `undefined` y la petición es idéntica a la de siempre.
+ */
+export function postOf(s: Settings, secret?: EncryptSecret): PostProcess | undefined {
+  const post: PostProcess = {};
+  if (s.verifyLevel !== "fast") {
+    post.verify = s.verifyLevel;
+    if (s.verifyExhaustive) post.verifyExhaustive = true;
+  }
+  if (s.encryptOutput && secret && (secret.user || secret.owner)) {
+    const encrypt: EncryptSpec = { print: s.encryptPrint, copy: s.encryptCopy, modify: s.encryptModify, annotate: s.encryptAnnotate, assemble: s.encryptAssemble };
+    if (secret.user) encrypt.user = secret.user;
+    if (secret.owner) encrypt.owner = secret.owner;
+    post.encrypt = encrypt;
+  }
+  return Object.keys(post).length > 0 ? post : undefined;
+}
 
 /**
  * Identidad de una fila de documento. Con el modo dividir varias filas comparten la ruta del original, así que una pieza se
@@ -76,7 +101,10 @@ export function buildMergeRequest(
   passwords: Record<string, string> = {},
   /** Páginas detectadas en blanco que NO se omiten (acción «Marcar»), por ruta: solo para la nota del reporte. */
   blankMarked: Record<string, number[]> = {},
+  /** Claves de cifrado de salida: solo al lanzar la unión, directo desde el diálogo. */
+  secret?: EncryptSecret,
 ): MergeRequest {
+  const post = postOf(s, secret);
   return {
     lots: plan.lots.map((lot) => ({
       n: lot.n,
@@ -112,6 +140,7 @@ export function buildMergeRequest(
     originals: s.originals,
     originalsDir: s.originalsDir,
     bookmarks: s.bookmarks,
+    ...(post ? { post } : {}),
     extras: {
       locale: effectiveLocale(s.language),
       hashes: s.checkDuplicates,

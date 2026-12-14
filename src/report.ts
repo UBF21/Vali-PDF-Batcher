@@ -4,7 +4,7 @@ import { joinList } from "./i18n/format";
 import { currentLocale } from "./i18n";
 import { toCsv } from "./format";
 import { leftOutReason } from "./labels";
-import { errorText, lotLabel, partsList, recutGroups, renderMsg, warningText } from "./recut";
+import { errorText, lotLabel, partsList, recutGroups, renderMsg, techDetail, warningText } from "./recut";
 import type { Finished, LeftOut, LotDoc, LotResult, LotStatus, OriginalOutcome, OriginalsMode } from "./types";
 
 /** Estado de un lote en el idioma activo (los mismos textos que escribe el motor en su reporte). */
@@ -30,6 +30,24 @@ export const REPORT_HEADER = [
 
 /** Columna que se añade AL FINAL solo cuando alguna página se dejó fuera por estar en blanco (spec C). */
 export const OMITTED_COLUMN = "paginas_omitidas";
+/** Columna final (tras `paginas_omitidas`) que solo existe si se verificó más allá del nivel rápido: `estandar`, `completa`, `parcial` o `fallo: …`. Espejo del motor. */
+export const VERIFY_COLUMN = "verificacion";
+
+/** Valor de `verificacion` de un lote: la clave estable del nivel (nunca traducida) y, si no pasó, `fallo: ` con la causa. */
+export function verifyCell(r: LotResult): string {
+  switch (r.verified) {
+    case "standard":
+      return "estandar";
+    case "full":
+      return "completa";
+    case "partial":
+      return "parcial";
+    case "failed":
+      return `fallo: ${errorText(r) ?? ""}`;
+    default:
+      return "";
+  }
+}
 
 const BLANK = (n: number): string[] => Array<string>(n).fill("");
 
@@ -96,14 +114,16 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
   let seen = 0;
   // La columna de páginas omitidas solo existe si algún documento dejó páginas fuera: sin ellas el CSV es el de siempre.
   const withOmitted = f.results.some((r) => (r.docs ?? []).some((d) => (d.omitted?.length ?? 0) > 0));
-  const header = withOmitted ? [...REPORT_HEADER, OMITTED_COLUMN] : REPORT_HEADER;
-  const extra = (d?: LotDoc): string[] => (withOmitted ? [(d?.omitted ?? []).join(";")] : []);
+  // Y la de verificación solo si algún lote se verificó más allá de la rápida (con el nivel por defecto el CSV es el de siempre).
+  const withVerify = f.results.some((r) => r.verified != null && r.verified !== "fast");
+  const header = [...REPORT_HEADER, ...(withOmitted ? [OMITTED_COLUMN] : []), ...(withVerify ? [VERIFY_COLUMN] : [])];
+  const extra = (d?: LotDoc, r?: LotResult): string[] => [...(withOmitted ? [(d?.omitted ?? []).join(";")] : []), ...(withVerify ? [r ? verifyCell(r) : ""] : [])];
   const rows: string[][] = [header];
   for (const r of f.results) {
     const head = [lotLabel(r.n, r.part), r.file ?? ""];
     const docs = r.docs ?? [];
     if (docs.length === 0) {
-      rows.push([...head, ...BLANK(8), "", statusText(r.status), noteOf(f.results, r, undefined), "", ...extra()]);
+      rows.push([...head, ...BLANK(8), "", statusText(r.status), noteOf(f.results, r, undefined), "", ...extra(undefined, r)]);
       continue;
     }
     docs.forEach((d, i) => {
@@ -122,7 +142,7 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
         statusText(r.status),
         noteOf(f.results, r, d),
         d.original?.target ?? (missingPieces(d.original) ? originalError(d.original) : ""),
-        ...extra(d),
+        ...extra(d, r),
       ]);
     });
   }
@@ -192,6 +212,11 @@ export function firstFailure(f: Finished): string | null {
   const r = f.results.find((x) => x.status === "failed");
   if (!r) return null;
   return i18next.t("result.lotPrefix", { lot: lotLabel(r.n, r.part), text: errorText(r)?.trim() || i18next.t("result.noDetail") });
+}
+
+/** Texto original de la herramienta del primer lote fallido (el «detalle técnico» bajo su motivo traducido), o null si no hay. */
+export function firstFailureDetail(f: Finished): string | null {
+  return techDetail(f.results.find((x) => x.status === "failed")?.errorMsg);
 }
 
 const two = (n: number): string => String(n).padStart(2, "0");

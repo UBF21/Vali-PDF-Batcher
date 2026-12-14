@@ -33,6 +33,7 @@ vi.mock("./api", () => ({
   pickFolder: vi.fn(),
   pickSavePath: vi.fn(),
   onCloseRequested: vi.fn(async () => () => undefined),
+  onTrayExitRequested: vi.fn(async () => () => undefined),
   destroyWindow: vi.fn(),
 }));
 // NumberFlow es un elemento personalizado con animaciones que jsdom no implementa: aquí basta con su valor.

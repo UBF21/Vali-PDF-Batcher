@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
-import { buildMergeRequest, canStart } from "./lots";
+import { buildMergeRequest, canStart, type EncryptSecret } from "./lots";
 import { effectiveLookahead } from "./settings";
 import { useBlankPages } from "./hooks/useBlankPages";
+import { useProgressDwell } from "./hooks/useProgressDwell";
 import { moveInOrder, moveToLot as moveToLotOrder } from "./manualOrder";
-import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings, SpaceCheck } from "./types";
+import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Settings, SpaceCheck } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
 export function useTemplateCheck(template: string, overwrite: boolean): string | null {
@@ -107,7 +108,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [planned, setPlanned] = useState<Planned | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [progress, setProgress] = useProgressDwell();
   const [finished, setFinished] = useState<Finished | null>(null);
   // Pendientes que NO entraron en la última unión (sin contraseñas): para el resultado, el reporte y «Reintentar pendientes».
   const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
@@ -485,8 +486,16 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   // Hay una consulta de conflictos en vuelo: un segundo clic no lanza otra.
   const checkingRef = useRef(false);
 
-  const launch = useCallback(() => {
+  // Falta pedir la clave del cifrado de salida: mientras sea `true` la interfaz muestra el diálogo. La clave NO se guarda aquí.
+  const [encryptAsk, setEncryptAsk] = useState(false);
+
+  const launch = useCallback((secret?: EncryptSecret) => {
     if (runningRef.current || !ordered || !settings.destination) return;
+    // Con el cifrado pedido, jamás se une en claro por un descuido: sin clave no se lanza nada.
+    if (settings.encryptOutput && !(secret?.user || secret?.owner)) {
+      setStartError(i18next.t("encrypt.missing"));
+      return;
+    }
     if (!canStart({ phase, previewing, planPending: !ready, lotsCount: ordered.plan.lots.length })) return;
     const o = ordered;
     runningRef.current = true;
@@ -499,7 +508,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     setProgress(null);
     setFinished(null);
     setPhase("running");
-    api.startMerge({ ...buildMergeRequest(o.docs, o.plan, settings, passwords, blank.marked), runId }).catch((e) => {
+    api.startMerge({ ...buildMergeRequest(o.docs, o.plan, settings, passwords, blank.marked, secret), runId }).catch((e) => {
       runningRef.current = false;
       runRef.current = null;
       setStartError(describeError(e));
@@ -515,14 +524,20 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
    * Último paso antes de unir: pregunta al motor si la unión cabe en el disco. Si no cabe, espera la decisión (`spaceAsk`); si no se
    * puede medir o la consulta falla, no bloquea (el motor vuelve a comprobarlo lote a lote y se detiene limpiamente si de verdad falta).
    */
+  /** Último paso antes de unir: con el cifrado pedido se abre el diálogo de la clave; si no, se une directamente. */
+  const proceed = useCallback(() => {
+    if (settings.encryptOutput) setEncryptAsk(true);
+    else launch();
+  }, [settings.encryptOutput, launch]);
+
   const checkSpaceThenLaunch = useCallback(async () => {
     if (!ordered) return;
     const check = await Promise.resolve()
       .then(() => api.estimateSpace(buildMergeRequest(ordered.docs, ordered.plan, settings, passwords, blank.marked)))
       .catch(() => null);
     if (check && !check.ok) setSpaceAsk(check);
-    else launch();
-  }, [ordered, settings, passwords, blank.marked, launch]);
+    else proceed();
+  }, [ordered, settings, passwords, blank.marked, proceed]);
 
   const start = useCallback(() => {
     if (runningRef.current || checkingRef.current || !ordered || !settings.destination) return;
@@ -547,9 +562,18 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     // «Unir de todos modos»: nunca con un faltante crítico.
     if (spaceAsk?.critical) return;
     setSpaceAsk(null);
-    launch();
-  }, [spaceAsk, launch]);
+    proceed();
+  }, [spaceAsk, proceed]);
   const cancelSpace = useCallback(() => setSpaceAsk(null), []);
+  /** La persona escribió la clave: se lanza con ella y no queda en ninguna parte. */
+  const confirmEncrypt = useCallback(
+    (secret: EncryptSecret) => {
+      setEncryptAsk(false);
+      launch(secret);
+    },
+    [launch],
+  );
+  const cancelEncrypt = useCallback(() => setEncryptAsk(false), []);
 
   /** Vuelve a leer los documentos que otro programa tenía abiertos (sin tocar el resto de la lista). */
   const retryInUse = useCallback(async () => {
@@ -660,6 +684,10 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     spaceAsk,
     confirmSpace,
     cancelSpace,
+    /** Hay que pedir la clave del cifrado de salida (diálogo); la clave solo pasa por `confirmEncrypt`. */
+    encryptAsk,
+    confirmEncrypt,
+    cancelEncrypt,
     retryInUse,
     cancel,
     pause,

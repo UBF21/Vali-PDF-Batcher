@@ -36,6 +36,8 @@ export function extrasSummary(s: Settings): string {
     s.lotMetadata && t("profiles.brief.metadata"),
     s.summary && t("profiles.brief.runSummary"),
     s.blankAction !== "none" && t(`profiles.brief.blank_${s.blankAction}`),
+    s.encryptOutput && t("profiles.brief.encrypt"),
+    s.verifyLevel !== "fast" && t(`profiles.brief.verify_${s.verifyLevel}`),
   ].filter(Boolean);
   return on.length > 0 ? on.join(", ") : t("profiles.brief.noExtras");
 }

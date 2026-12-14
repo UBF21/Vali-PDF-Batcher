@@ -665,6 +665,32 @@
           }
         }
       },
+      "bandeja": {
+        "title": "System tray",
+        "lead": "Leave the application working next to the Windows clock, without taking up the taskbar.",
+        "points": {
+          "i01": {
+            "title": "Turn it on",
+            "text": "In \"Settings\", group \"System tray\", turn on \"Keep in the tray when closing\". It starts off: with the setting off the X closes the application as usual and there is no tray icon."
+          },
+          "i02": {
+            "title": "What the X does",
+            "text": "With the setting on, the X hides the window instead of closing the application. A merge in progress keeps working and, if it finishes while the window is hidden, you get the Windows notification (if you have it on)."
+          },
+          "i03": {
+            "title": "Opening it again",
+            "text": "Click the tray icon or choose \"Open\" in its menu (right click). If you do not see the icon, expand the hidden icons next to the clock."
+          },
+          "i04": {
+            "title": "Really quitting",
+            "text": "\"Quit\" in the icon menu closes the application. If a merge is running it does not cut it off: it shows the window and asks the same question as closing during a merge (\"Keep merging\" or \"Cancel and close\")."
+          },
+          "i05": {
+            "title": "Language and turning it off",
+            "text": "The menu texts follow the application language. Turning the setting off removes the icon; if the window was hidden, it is shown again."
+          }
+        }
+      },
       "problemas": {
         "title": "Troubleshooting",
         "lead": "What the most common notices mean and what to do.",
@@ -700,6 +726,52 @@
           "i08": {
             "title": "Final summary",
             "text": "“Open folder” shows the output folder, and the report has already been saved on its own in the destination folder (the name is shown there) and “Report” saves a copy wherever you choose (see “Report and bookmarks”). If you chose to copy or move the originals, it says here how many and where to. “New batch” starts from scratch. If pending items were left out, the title is “Merge finished with warnings” instead of “Everything merged successfully”."
+          },
+          "i09": {
+            "title": "An error from qpdf or the PDF reader",
+            "text": "When a batch fails, the reason is shown translated and at error level (for example “the file is not a valid PDF”, “the password is missing or incorrect” or “there is not enough space on the disk”), not with the tool’s English message. Below it, the “Technical detail” control opens with Enter or Space and shows the original text exactly as qpdf, PDFium or Windows returned it, so you can select it or copy it with its button and send it to support. Windows errors are recognised by their numeric code, not by their text. If the error is not one of the known ones, the original text is shown as before."
+          }
+        }
+      },
+      "cifrado": {
+        "title": "Encryption and verification",
+        "lead": "Protects the merged PDFs with a password (AES-256) and checks that each lot came out right before sealing it.",
+        "points": {
+          "i01": {
+            "title": "Turning encryption on",
+            "text": "In “Rules”, section “Extras”, turn on “Encrypt the lots”. Choose what the PDF allows: printing, copying text, modifying, annotating and filling in forms, and assembling pages. It is off by default."
+          },
+          "i02": {
+            "title": "The password is asked when merging",
+            "text": "When you press “Merge” a dialog asks for it (twice) and, if you want, a different permissions password. The password is never saved: not in the settings, profiles, history or reports. If you lose it, nobody can open those PDFs."
+          },
+          "i03": {
+            "title": "Permissions password only",
+            "text": "You can leave the open password empty and type only the permissions one: the PDF opens without a password but keeps the restrictions. If the permissions password is empty, the open password is used."
+          },
+          "i04": {
+            "title": "Two rules that are always kept",
+            "text": "Encryption is always the last step on each lot (after bookmarks, the index sheet and metadata), and if a lot cannot be encrypted or checked, the lot fails: a clear PDF is never saved when you asked for encryption."
+          },
+          "i05": {
+            "title": "Profiles",
+            "text": "A profile only stores whether to encrypt and with which permissions, never the password. It is asked again when merging."
+          },
+          "i06": {
+            "title": "Verifying the lots",
+            "text": "In “Rules”, section “Output”, choose the level. “Quick” (default) only counts pages, as always. “Standard” checks the structure with qpdf, counts pages with another engine (PDFium), checks bookmarks and renders the first and last pages. “Full” renders every page and compares each document's text with its original."
+          },
+          "i07": {
+            "title": "What happens on failure",
+            "text": "A lot that fails verification is not sealed, its originals are not moved and the reason appears in the result. If something could not be fully checked (for instance, the other engine could not open the file) the lot is saved with the “Partial verification” badge and a warning."
+          },
+          "i08": {
+            "title": "Very large lots",
+            "text": "With “Full”, lots over 2000 pages are verified by sampling so they do not take minutes; “Exhaustive verification” renders them all anyway. Verification is capped at about 2 minutes per lot."
+          },
+          "i09": {
+            "title": "In the result and the report",
+            "text": "Each lot shows a lock if it came out encrypted and a badge with what was verified. If you verified beyond “Quick”, the CSV report adds a final “verificacion” column (estandar, completa, parcial or failure with the reason) and the summary states the encryption and level."
           }
         }
       }

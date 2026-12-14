@@ -29,6 +29,11 @@
       "notify": "Notify when a merge finishes",
       "notifyHelp": "Shows a Windows notification only when the window is not in the foreground."
     },
+    "tray": {
+      "group": "System tray",
+      "keep": "Keep in the tray when closing",
+      "keepHelp": "When you close the window with the X, the app stays in the Windows tray (next to the clock) and a merge in progress keeps going. Reopen it with a click on the icon or with \"Open\"; \"Quit\" in the icon menu closes the app (it asks first if a merge is running). Off: the X closes the app."
+    },
     "history": {
       "group": "History",
       "label": "Merge log",
@@ -174,6 +179,29 @@
       "noReview": "Skip without reviewing",
       "noReviewHelp": "Leaves blank pages out without opening the review sheet. “Almost blank” pages (with annotations or some ink) are always kept.",
       "review": "Review blank pages ({{count}})"
+    },
+    "encrypt": {
+      "label": "Encrypt the lots",
+      "topic": "encrypting the lots",
+      "help": "Protects each merged PDF with a new password (AES-256). The password is asked when merging and is never saved.",
+      "perms": "Permissions of the encrypted PDF",
+      "perm": {
+        "print": "Print",
+        "copy": "Copy text",
+        "modify": "Modify",
+        "annotate": "Annotate and fill in forms",
+        "assemble": "Assemble pages"
+      }
+    },
+    "verify": {
+      "label": "Verify the lots",
+      "topic": "verifying the lots",
+      "fast": "Quick (recommended)",
+      "standard": "Standard",
+      "full": "Full",
+      "help": "Quick checks the pages. Standard opens each lot with another engine and checks its structure and bookmarks. Full renders every page.",
+      "cost": "Adds about {{secs}} s per lot.",
+      "exhaustive": "Exhaustive verification (no sampling)"
     }
   },
   "run": {
@@ -217,6 +245,7 @@
       "index": "Adding the index sheet",
       "docsOf_one": "{{done}} of {{count}} document",
       "docsOf_other": "{{done}} of {{count}} documents",
+      "docPosition": "Document {{n}} of {{total}}",
       "lotN": "Batch {{n}}",
       "saving": "Saving",
       "waiting": "Waiting for the first batch",
@@ -254,7 +283,9 @@
     "pausing": "Pausing…",
     "pausingHint": "It finishes the current step and then stops.",
     "excluded_one": "{{count}} document changed since the analysis and was left out.",
-    "excluded_other": "{{count}} documents changed since the analysis and were left out."
+    "excluded_other": "{{count}} documents changed since the analysis and were left out.",
+    "verifying": "Verifying lot {{n}}…",
+    "encrypting": "Encrypting lot {{n}}…"
   },
   "result": {
     "recut": {
@@ -355,10 +386,27 @@
       "copyPath": "Could not copy the path.",
       "saveReport": "Could not save the report.",
       "openFolder": "Could not open the folder."
+    },
+    "encrypted": "Encrypted (AES-256)",
+    "verified": {
+      "standard": "Verified (standard)",
+      "full": "Verified (full)",
+      "partial": "Partial verification",
+      "failed": "Did not pass verification"
+    },
+    "verifiedTip": {
+      "standard": "Structure checked with qpdf, pages counted with another engine (PDFium), bookmarks checked and the first and last pages rendered.",
+      "full": "Everything in the standard level plus every page rendered, each document's text compared, the index sheet and the encryption.",
+      "partial": "Something could not be fully checked; the lot was saved anyway."
     }
   },
   "engine": {
     "raw": "{{text}}",
+    "tray": {
+      "open": "Open",
+      "exit": "Quit",
+      "tooltip": "Vali-PDF-Batcher"
+    },
     "list": {
       "and": "and"
     },
@@ -370,7 +418,9 @@
       "sourceOutline": "The bookmarks that “{{name}}” already had were not kept: {{detail}}",
       "lockedRetried": "A file was in use by another program; the merge was retried {{count}} time and succeeded.",
       "stepFailed": "Step {{n}} of {{total}} of the merge failed: {{detail}}",
-      "outlineClipped": "The original bookmarks were clipped to each piece's range."
+      "outlineClipped": "The original bookmarks were clipped to each piece's range.",
+      "encryptFailed": "The lot could not be encrypted: {{detail}}",
+      "encryptVerifyFailed": "The encrypted lot failed verification: {{detail}}"
     },
     "blank": {
       "changed": "The file changed while blank pages were being looked for: it will be tried again."
@@ -399,6 +449,7 @@
       "failed": "Failed",
       "pending": "Pending",
       "exceeds": "exceeds the limit",
+      "errorFile": "File: {{file}}",
       "indexNote": "has an index sheet (pages 1-{{pages}})",
       "originalNotMoved": "Original not moved: {{error}}",
       "recutNote": "re-cut by weight: batch {{from}} → {{parts}} (first attempt {{first, bytes}} > limit {{limit, bytes}}; this part {{part, bytes}})",
@@ -465,6 +516,12 @@
         "blank": {
           "mark": "only mark them",
           "omit": "leave them out of the merge"
+        },
+        "encrypted": "yes (AES-256)",
+        "verify": "{{level}} ({{done}} of {{total}} lots)",
+        "verifyLevel": {
+          "standard": "standard",
+          "full": "full"
         }
       },
       "writeCreate": "Could not create {{name}}: {{detail}}",
@@ -600,7 +657,7 @@
       "saveResult": "$t(engine.err.leadIo) could not save the result: {{detail}}",
       "qpdfWatch": "$t(engine.err.leadIo) could not monitor qpdf: {{detail}}",
       "qpdfTimeout": "$t(engine.err.leadTimeout) qpdf exceeded {{secs}} s and was stopped",
-      "destWrite": "$t(engine.err.leadIo) could not write to the destination folder (permissions or disk space): {{detail}}",
+      "destWrite": "$t(engine.err.leadIo) could not write to the destination folder (permissions or disk space).",
       "noBookmarks": "$t(engine.err.leadCorrupt) there are no bookmarks to write",
       "bookmarkBadPage": "$t(engine.err.leadCorrupt) the bookmark “{{title}}” points to page {{page}}, which does not exist",
       "bookmarkNoPage": "$t(engine.err.leadCorrupt) the bookmark “{{title}}” has no destination page",
@@ -619,7 +676,41 @@
       "pageOutOfRange": "$t(engine.err.leadIo) page {{page}} does not exist in the document",
       "fileGone": "$t(engine.err.leadIo) the file no longer exists",
       "notAFile": "$t(engine.err.leadIo) it is not a file",
-      "locked": "$t(engine.err.leadIo) the file is in use by another program."
+      "locked": "$t(engine.err.leadIo) the file is in use by another program.",
+      "encryptUnsupported": "$t(engine.err.leadIo) this engine cannot encrypt",
+      "verifyUnsupported": "$t(engine.err.leadIo) this engine cannot verify",
+      "readerNoText": "$t(engine.err.leadIo) this reader does not extract text",
+      "encryptCheck": "$t(engine.err.leadCorrupt) the encrypted PDF does not match what was asked ({{detail}})",
+      "encryptRun": "$t(engine.err.leadCorrupt) qpdf could not encrypt: {{detail}}",
+      "checkFailed": "$t(engine.err.leadCorrupt) qpdf found errors in the PDF: {{detail}}"
+    },
+    "tool": {
+      "password": "The PDF is protected: the password is missing or incorrect.",
+      "unsupportedEncryption": "The PDF uses an encryption or security system that is not supported.",
+      "notPdf": "$t(engine.err.leadCorrupt) the file is not a valid PDF (it has no PDF header or it is empty).",
+      "noRoot": "$t(engine.err.leadCorrupt) the document catalog is missing and cannot be repaired.",
+      "noPageTree": "$t(engine.err.leadCorrupt) the document has no page tree or contains no pages.",
+      "pageRange": "$t(engine.err.leadCorrupt) the requested pages do not exist in the document (did the file change?).",
+      "truncated": "$t(engine.err.leadCorrupt) the file ends unexpectedly; it looks incomplete (an interrupted download or copy?).",
+      "unrecoverable": "$t(engine.err.leadCorrupt) qpdf tried to rebuild the document structure and could not recover it.",
+      "streamData": "$t(engine.err.leadCorrupt) the content of a page cannot be decompressed.",
+      "badObject": "$t(engine.err.leadCorrupt) the document refers to an object that does not exist.",
+      "damaged": "$t(engine.err.leadCorrupt) the document structure is damaged.",
+      "noSpace": "$t(engine.err.leadIo) there is not enough space on the disk.",
+      "readOnly": "$t(engine.err.leadIo) the disk or folder is read-only.",
+      "accessDenied": "$t(engine.err.leadIo) access denied: there is no permission to read or write there (protected folder or read-only file).",
+      "nameTooLong": "$t(engine.err.leadIo) the file path is too long for Windows.",
+      "badName": "$t(engine.err.leadIo) the file name or path is not valid in Windows.",
+      "notFound": "$t(engine.err.leadIo) the file or folder cannot be found (was it moved or deleted?).",
+      "tooManyOpen": "$t(engine.err.leadIo) too many files are open at the same time.",
+      "ioDevice": "$t(engine.err.leadIo) the disk or device is not responding (input/output error).",
+      "notReady": "$t(engine.err.leadIo) the drive is not ready (disconnected or no disk?).",
+      "networkPath": "$t(engine.err.leadIo) the network path cannot be reached.",
+      "pdfiumUnknown": "$t(engine.err.leadCorrupt) the PDF reader could not open the document (unknown error).",
+      "pdfiumFile": "$t(engine.err.leadIo) the PDF reader could not open the file (it does not exist or cannot be read).",
+      "pdfiumFormat": "$t(engine.err.leadCorrupt) the file does not have a valid PDF format.",
+      "pdfiumSecurity": "The PDF uses a security protection that the reader does not support.",
+      "pdfiumPage": "$t(engine.err.leadCorrupt) the PDF reader could not load a page."
     },
     "naming": {
       "shortened": "The lot name was shortened to “{{short}}” so the path fits in Windows (full: “{{full}}”)."
@@ -629,6 +720,27 @@
     },
     "space": {
       "notEnough": "Not enough disk space: {{needed}} needed and {{free}} free. Free up space or choose another destination."
+    },
+    "encrypt": {
+      "needOne": "Enter at least one password to encrypt with.",
+      "empty": "The encryption password cannot be empty.",
+      "tooLong": "The encryption password is longer than {{max}} bytes.",
+      "badChar": "The encryption password contains a line break or a control character.",
+      "watchRejected": "Watching cannot be used with output encryption: there is nobody to type the password."
+    },
+    "verify": {
+      "structure": "The merged PDF has a damaged structure: {{detail}}",
+      "pages": "The merged PDF has {{got}} pages but {{expected}} were expected (checked with another engine).",
+      "bookmarks": "A bookmark points to a page that does not exist.",
+      "bookmarkCount": "Bookmarks are missing: found {{got}}, at least {{expected}} expected.",
+      "render": "Page {{page}} cannot be rendered.",
+      "text": "The content of “{{name}}” does not match the original.",
+      "index": "The index sheet does not have the expected entries.",
+      "encrypted": "The encrypted lot does not behave as expected when opened.",
+      "timeout": "The verification could not be completed in time.",
+      "sampled": "Sampled verification ({{pages}} pages).",
+      "partial": "The verification was incomplete: {{what}} could not check it.",
+      "checkWarnings": "qpdf reported {{count}} minor structure details (the first: {{first}})."
     }
   },
   "lots": {
@@ -863,7 +975,13 @@
     "invalidArgs": "The app sent invalid data to the engine. Restart the app and try again.",
     "missingField": "A required value is missing (“{{field}}”).",
     "invalidType": "A value has an invalid format.",
-    "invalidValue": "A value is not valid."
+    "invalidValue": "A value is not valid.",
+    "techDetail": {
+      "label": "Technical detail",
+      "copy": "Copy technical detail",
+      "copied": "Technical detail copied",
+      "copyFailed": "Could not copy the technical detail"
+    }
   },
   "notify": {
     "sealed_one": "{{count}} batch merged",
@@ -1201,7 +1319,12 @@
       "fillOptimize": "Optimize fill",
       "blank": "Blank pages",
       "blank_mark": "Only mark them",
-      "blank_omit": "Leave them out of the merge"
+      "blank_omit": "Leave them out of the merge",
+      "encrypt": "Encrypt the lots",
+      "verify": "Verification",
+      "verify_fast": "Quick",
+      "verify_standard": "Standard",
+      "verify_full": "Full"
     },
     "brief": {
       "pages_one": "{{count}} page",
@@ -1225,7 +1348,10 @@
       "split": "splits oversized ones",
       "fill": "optimized fill ({{count}})",
       "blank_mark": "blank pages: mark",
-      "blank_omit": "blank pages: leave out"
+      "blank_omit": "blank pages: leave out",
+      "encrypt": "AES-256 encryption",
+      "verify_standard": "standard verification",
+      "verify_full": "full verification"
     }
   },
   "onboarding": {
@@ -1344,7 +1470,8 @@
       "exceeds_other": "exceed"
     },
     "inUse_one": "{{count}} document is open in another program and will not be merged. Close it and read it again.",
-    "inUse_other": "{{count}} documents are open in another program and will not be merged. Close them and read them again."
+    "inUse_other": "{{count}} documents are open in another program and will not be merged. Close them and read them again.",
+    "encryptNote": "The lots will be saved encrypted (AES-256). We will ask for the password when merging."
   },
   "list": {
     "view": "View",
@@ -1459,5 +1586,33 @@
     "advice": "Free up space or choose another destination folder.",
     "critical": "Almost all the space is missing: it cannot continue.",
     "continue": "Merge anyway"
+  },
+  "encrypt": {
+    "note": "The lots will be saved encrypted (AES-256). We will ask for the password when merging.",
+    "missing": "The password for the encrypted PDFs is missing.",
+    "show": "Show password",
+    "hide": "Hide password",
+    "strength": {
+      "short": "Short",
+      "ok": "Acceptable",
+      "good": "Strong"
+    },
+    "strengthLabel": "Strength: {{level}}",
+    "dialog": {
+      "title": "Password for the merged PDFs",
+      "description": "It will be used to encrypt each lot as it is merged.",
+      "open": "Password to open",
+      "owner": "Permissions password",
+      "ownerHelp": "If left empty, the open password is used.",
+      "repeat": "Repeat password",
+      "warn": "If you lose it, there is no way to open the PDFs. We do not store it anywhere.",
+      "confirm": "Encrypt and merge",
+      "needOne": "Enter at least one password.",
+      "mismatch": "The passwords do not match.",
+      "spaces": "The password starts or ends with a space.",
+      "tooLong": "Too long: the maximum is 127 bytes (accented letters take more than one).",
+      "badChar": "The password cannot contain line breaks or control characters.",
+      "reason": "To continue: {{reason}}"
+    }
   }
 }

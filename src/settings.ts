@@ -1,5 +1,5 @@
 import { asLanguagePref } from "./i18n/detect";
-import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VIEW_MODES, type RuleSection, type Settings } from "./types";
+import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VERIFY_LEVELS, VIEW_MODES, type RuleSection, type Settings } from "./types";
 
 /** Secciones abiertas guardadas: solo las conocidas y sin repetir; si no es una lista, las de por defecto. */
 function sanitizeOpenSections(v: unknown): RuleSection[] {
@@ -57,10 +57,22 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     recutByWeight: merged.recutByWeight !== false,
     includeSubfolders: merged.includeSubfolders !== false,
     notifyOnFinish: merged.notifyOnFinish !== false,
+    // Solo se activa con un `true` guardado: cualquier otro valor deja que la X cierre la app.
+    keepInTray: merged.keepInTray === true,
     // Lo opcional solo se activa con un booleano verdadero: cualquier otro valor guardado queda apagado.
     summary: merged.summary === true,
     lotMetadata: merged.lotMetadata === true,
     indexSheet: merged.indexSheet === true,
+    // Cifrado: solo interruptores (nunca una clave). Apagado salvo `true`; los permisos de por defecto salvo un booleano guardado.
+    encryptOutput: merged.encryptOutput === true,
+    encryptPrint: typeof merged.encryptPrint === "boolean" ? merged.encryptPrint : DEFAULT_SETTINGS.encryptPrint,
+    encryptCopy: typeof merged.encryptCopy === "boolean" ? merged.encryptCopy : DEFAULT_SETTINGS.encryptCopy,
+    encryptModify: typeof merged.encryptModify === "boolean" ? merged.encryptModify : DEFAULT_SETTINGS.encryptModify,
+    encryptAnnotate: typeof merged.encryptAnnotate === "boolean" ? merged.encryptAnnotate : DEFAULT_SETTINGS.encryptAnnotate,
+    encryptAssemble: typeof merged.encryptAssemble === "boolean" ? merged.encryptAssemble : DEFAULT_SETTINGS.encryptAssemble,
+    // Un nivel desconocido vuelve a «rápida».
+    verifyLevel: VERIFY_LEVELS.includes(merged.verifyLevel) ? merged.verifyLevel : DEFAULT_SETTINGS.verifyLevel,
+    verifyExhaustive: merged.verifyExhaustive === true,
     splitOversized: merged.splitOversized === true,
     splitAck: merged.splitAck === true,
     fillOptimize: merged.fillOptimize === true,

@@ -247,8 +247,15 @@ describe("subcarpetas y notificación (lote F)", () => {
     expect(sanitizeSettings({ includeSubfolders: false, notifyOnFinish: false })).toMatchObject({ includeSubfolders: false, notifyOnFinish: false });
     expect(sanitizeSettings({ includeSubfolders: "no" as never, notifyOnFinish: 0 as never })).toMatchObject({ includeSubfolders: true, notifyOnFinish: true });
   });
+  it("«Mantener en la bandeja al cerrar» está apagado por defecto y solo un true guardado lo enciende", () => {
+    expect(DEFAULT_SETTINGS.keepInTray).toBe(false);
+    expect(sanitizeSettings({ maxPages: 20 } as Partial<Settings>).keepInTray).toBe(false);
+    expect(sanitizeSettings({ keepInTray: true }).keepInTray).toBe(true);
+    for (const bad of ["si", 1, null, "true"]) expect(sanitizeSettings({ keepInTray: bad as never }).keepInTray).toBe(false);
+  });
   it("no son reglas: no entran en el perfil", async () => {
     const { rulesOf } = await import("./profiles");
+    expect(Object.keys(rulesOf(DEFAULT_SETTINGS))).not.toContain("keepInTray");
     expect(Object.keys(rulesOf(DEFAULT_SETTINGS))).not.toContain("includeSubfolders");
     expect(Object.keys(rulesOf(DEFAULT_SETTINGS))).not.toContain("notifyOnFinish");
   });

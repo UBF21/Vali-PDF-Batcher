@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { bannerState } from "./report";
-import { errorText, renderMsg, warningText } from "./recut";
+import { errorText, fileLabel, renderMsg, verifiedKey, warningText } from "./recut";
 import { rulesOf, sanitizeRules, type ProfileRules } from "./profiles";
 import { ORIGINALS_MODES, type DocStatus, type EngineMsg, type Finished, type LeftOut, type LotStatus, type OriginalsMode, type ReportKind, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
@@ -42,6 +42,10 @@ export interface HistoryLot {
   warningMsgs?: EngineMsg[];
   /** Cuántos documentos de origen lleva (no se guardan sus nombres ni rutas). */
   docs: number;
+  /** El lote salió cifrado (solo el hecho: la clave no existe en el historial). Ausente = no. */
+  encrypted?: boolean;
+  /** Qué se verificó de verdad (ausente con el nivel rápido). */
+  verified?: "standard" | "full" | "partial" | "failed";
 }
 export interface HistoryPending {
   name: string;
@@ -118,6 +122,8 @@ export function buildEntry(f: Finished, ctx: RunContext): HistoryEntry {
       ...(r.errorMsg ? { errorMsg: r.errorMsg } : {}),
       ...(r.warningMsgs && r.warningMsgs.length > 0 ? { warningMsgs: r.warningMsgs } : {}),
       docs: r.docs?.length ?? 0,
+      ...(r.encrypted ? { encrypted: true } : {}),
+      ...(verifiedKey(r.verified) ? { verified: verifiedKey(r.verified) as NonNullable<HistoryLot["verified"]> } : {}),
     })),
     pending: ctx.leftOut.map((l) => ({ name: l.name, status: l.status })),
     reports: f.reports?.files.map((x) => ({ kind: x.kind, path: x.path })) ?? [],
@@ -169,6 +175,8 @@ function sanitizeLot(raw: unknown): HistoryLot | null {
     warning: nullableString(raw.warning),
     ...msgFields(raw),
     docs: count(raw.docs),
+    ...(raw.encrypted === true ? { encrypted: true } : {}),
+    ...(raw.verified === "standard" || raw.verified === "full" || raw.verified === "partial" || raw.verified === "failed" ? { verified: raw.verified } : {}),
   };
 }
 
@@ -282,7 +290,7 @@ export function filterEntries(entries: HistoryEntry[], filter: HistoryFilter): H
 /** Motivo de un lote de una ejecución guardada, en el idioma ACTUAL si hay mensajes con código; si no, el texto guardado. */
 export function lotProblem(lot: HistoryLot): string | null {
   const error = lot.errorMsg ? renderMsg(lot.errorMsg) : lot.error;
-  if (error) return error;
+  if (error) return lot.errorMsg && fileLabel(lot.errorMsg) ? `${error} · ${fileLabel(lot.errorMsg)}` : error;
   const warnings = (lot.warningMsgs ?? []).map(renderMsg).filter(Boolean).join(" · ");
   return warnings || lot.warning || null;
 }

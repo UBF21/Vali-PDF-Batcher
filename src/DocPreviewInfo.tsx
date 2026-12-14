@@ -8,7 +8,8 @@ import { api } from "./api";
 import { describeError } from "./errors";
 import { formatPageSize } from "./format";
 import { useLocale } from "./i18n/useLocale";
-import { renderMsg } from "./recut";
+import { renderMsg, techDetail } from "./recut";
+import { TechDetail } from "./TechDetail";
 import type { DocInfo, DocumentDetails } from "./types";
 
 /** Dónde queda un documento en el plan de lotes (pestaña «Lote»). */
@@ -212,6 +213,9 @@ export function DetailsPanel({ doc, password, placement, onReveal }: { doc: DocI
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
               {loaded.details.problemMsg ? renderMsg(loaded.details.problemMsg) : loaded.details.problem}
             </p>
+          )}
+          {techDetail(loaded.details.problemMsg) && (
+            <TechDetail raw={techDetail(loaded.details.problemMsg) ?? ""} />
           )}
           <Tabs defaultValue="general" className="min-w-0 gap-3">
             <TabsList className="w-full">

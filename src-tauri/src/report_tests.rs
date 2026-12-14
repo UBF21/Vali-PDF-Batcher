@@ -37,6 +37,8 @@ fn lot(n: u32, status: LotStatus, docs: Vec<LotDoc>) -> LotResult {
         recut: None,
         error_msg: None,
         warning_msgs: Vec::new(),
+        encrypted: false,
+        verified: None,
         docs,
     }
 }
@@ -480,4 +482,45 @@ fn the_summary_lists_the_blank_pages_rule_only_when_it_is_on() {
     assert_eq!(get(&on, "paginas_omitidas"), "2");
     r.extras.rules.blank_action = "mark".into();
     assert_eq!(get(&summary_rows_l(Locale::En, &r, &res, Duration::from_secs(1), &now()), "paginas_en_blanco"), "only mark them");
+}
+
+#[test]
+fn the_verification_column_appears_only_when_a_level_above_quick_was_used() {
+    use crate::verify::Verified;
+    let quick = report_rows_l(Locale::Es, &sealed_one(), &[]);
+    assert!(!quick[0].contains(&"verificacion".to_owned()), "con el nivel rápido el reporte es el de siempre");
+    let mut res = sealed_one();
+    res[0].verified = Some(Verified::Standard);
+    let mut failed = lot(2, LotStatus::Failed, vec![doc("z.pdf", 1, 1)]);
+    failed.verified = Some(Verified::Failed);
+    failed.error = Some("estructura dañada".into());
+    res.push(failed);
+    let rows = report_rows_l(Locale::Es, &res, &[]);
+    let col = rows[0].iter().position(|c| c == "verificacion").expect("columna verificacion");
+    assert_eq!(col, rows[0].len() - 1, "va al final");
+    assert_eq!(rows[1][col], "estandar");
+    assert_eq!(rows.last().unwrap()[col], "fallo: estructura dañada");
+    res[0].verified = Some(Verified::Full);
+    assert_eq!(report_rows_l(Locale::En, &res, &[])[1][col], "completa", "el valor es estable en cualquier idioma");
+}
+
+#[test]
+fn the_summary_says_the_output_was_encrypted_and_how_it_was_verified_without_any_key() {
+    use crate::verify::Verified;
+    let get = |rows: &Vec<Vec<String>>, k: &str| rows.iter().find(|x| x[0] == k).map(|x| x[1].clone());
+    let t = tempfile::tempdir().unwrap();
+    let mut r = request(t.path());
+    let plain = summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now());
+    assert!(get(&plain, "cifrado_salida").is_none() && get(&plain, "verificacion").is_none());
+    r.post.encrypt = Some(crate::engine::EncryptSpec { user: Some("clave-e2e".into()), owner: Some("otra-e2e".into()), print: true, copy: false, modify: false, annotate: false, assemble: false });
+    r.post.verify = crate::engine::VerifyLevel::Standard;
+    let mut res = sealed_one();
+    res[0].encrypted = true;
+    res[0].verified = Some(Verified::Standard);
+    let rows = summary_rows_l(Locale::Es, &r, &res, Duration::from_secs(1), &now());
+    assert_eq!(get(&rows, "cifrado_salida").as_deref(), Some("sí (AES-256)"));
+    assert_eq!(get(&rows, "verificacion").as_deref(), Some("estándar (1 de 1 lotes)"));
+    let all = format!("{rows:?} {:?}", report_rows_l(Locale::Es, &res, &[]));
+    assert!(!all.contains("clave-e2e") && !all.contains("otra-e2e"));
+    assert_eq!(get(&summary_rows_l(Locale::En, &r, &res, Duration::from_secs(1), &now()), "cifrado_salida").as_deref(), Some("yes (AES-256)"));
 }

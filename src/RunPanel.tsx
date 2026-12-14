@@ -10,8 +10,7 @@ import { RunRail } from "./RunRail";
 import { RunStage } from "./RunStage";
 import { RunStats } from "./RunStats";
 import { clampPct } from "./report";
-import { deriveRun, phaseOf, type RunModel } from "./runModel";
-import type { DocInfo, OriginalsMode, Plan, Progress } from "./types";
+import { deriveRun, phaseOf, type RunModel } from "./runModel";import type { DocInfo, OriginalsMode, Plan, Progress } from "./types";
 
 const CANCEL_GRACE_MS = 20_000;
 

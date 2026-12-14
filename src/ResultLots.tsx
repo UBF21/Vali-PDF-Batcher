@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { FileText, FolderSearch, Scissors } from "lucide-react";
+import { FileText, FolderSearch, Lock, Scissors, ShieldCheck } from "lucide-react";
 import { useLocale } from "./i18n/useLocale";
-import { errorText, lotLabel, partsList, recutGroups, warningText, type RecutGroup } from "./recut";
+import { errorReason, fileLabel, lotLabel, partsList, recutGroups, techDetail, verifiedKey, warningText, type RecutGroup } from "./recut";
+import { TechDetail } from "./TechDetail";
 import { Badge } from "@/components/ui/badge";
 import { formatBytes, formatPages } from "./format";
 import { IconAction } from "./ResultPaths";
@@ -82,14 +83,32 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
                 {name}
               </p>
               <p className="truncate text-xs text-muted-foreground tabular-nums">
-                {sealed ? `${formatPages(r.pages)} · ${formatBytes(r.bytes)}` : (errorText(r) ?? t("result.noSeal"))}
+                {sealed ? `${formatPages(r.pages)} · ${formatBytes(r.bytes)}` : (errorReason(r) ?? t("result.noSeal"))}
               </p>
+              {!sealed && fileLabel(r.errorMsg) && (
+                <p data-testid="lot-error-file" className="truncate text-xs font-medium text-destructive" title={fileLabel(r.errorMsg) ?? undefined}>
+                  {fileLabel(r.errorMsg)}
+                </p>
+              )}
+              {!sealed && techDetail(r.errorMsg) && <TechDetail raw={techDetail(r.errorMsg) ?? ""} className="mt-0.5" />}
               {group && r.recut && <RecutNote r={r} group={group} />}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <Badge variant={sealed ? (warning ? "outline" : "secondary") : "destructive"}>
                 {sealed ? (warning ? t("result.badge.warn") : t("result.badge.sealed")) : t("result.badge.failed")}
               </Badge>
+              {sealed && r.encrypted && (
+                <Badge variant="outline" data-testid="encrypted-badge" className="gap-1" title={t("result.encrypted")}>
+                  <Lock className="size-3" aria-hidden />
+                  {t("result.encrypted")}
+                </Badge>
+              )}
+              {verifiedKey(r.verified) && (
+                <Badge variant="outline" data-testid="verified-badge" data-verified={r.verified} className="gap-1" title={r.verified === "failed" ? t("result.verified.failed") : t(`result.verifiedTip.${r.verified === "full" ? "full" : r.verified === "partial" ? "partial" : "standard"}`)}>
+                  <ShieldCheck className="size-3" aria-hidden />
+                  {t(`result.verified.${verifiedKey(r.verified) ?? "standard"}`)}
+                </Badge>
+              )}
               {r.recut && (
                 <Badge variant="outline" className="gap-1 border-primary/40 text-primary" title={t("result.recut.title", { real: fmt.bytes(r.recut.firstBytes), max: fmt.bytes(r.recut.limitBytes) })}>
                   <Scissors className="size-3" aria-hidden />

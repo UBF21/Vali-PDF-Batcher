@@ -2,6 +2,7 @@ pub mod analyze;
 pub mod blank;
 pub mod cloud;
 pub mod dupes;
+pub mod encrypt;
 pub mod engine;
 pub mod i18n;
 pub mod indexsheet;
@@ -20,6 +21,8 @@ pub mod steps;
 pub mod thumbs;
 pub mod scan;
 pub mod throttle;
+pub mod tray;
+pub mod verify;
 
 use i18n::{Locale, Msg};
 use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader, Secret};
@@ -451,6 +454,10 @@ fn check_request(req: &MergeRequest) -> Result<(), String> {
     if req.originals != merge::OriginalsMode::Keep && !req.originals_dir.trim().is_empty() {
         check_dest(Path::new(req.originals_dir.trim())).map_err(|e| Msg::new("engine.cmd.originalsDir").with("detail", e.render(l)).to_ipc(l))?;
     }
+    // El cifrado de salida pide al menos una clave válida (spec D); el error nunca cita la clave.
+    if let Some(spec) = &req.post.encrypt {
+        encrypt::validate(spec).map_err(|m| m.to_ipc(l))?;
+    }
     Ok(())
 }
 
@@ -691,6 +698,29 @@ async fn open_document(app: AppHandle, path: String) -> Result<(), String> {
     launch_opener(&app, OpenAction::Open, &p)
 }
 
+/// Ajuste «Mantener en la bandeja al cerrar» e idioma de la interfaz: crea, actualiza o quita el icono de la bandeja.
+#[tauri::command]
+fn set_tray_prefs(app: AppHandle, keep: bool, language: String) -> Result<tray::TrayStatus, String> {
+    tray::sync(&app, keep, i18n::Locale::parse(&language))
+}
+
+/// Estado de la bandeja (ajuste conocido por Rust, icono creado, ventana visible).
+#[tauri::command]
+fn tray_status(app: AppHandle) -> tray::TrayStatus {
+    tray::status(&app)
+}
+
+/// Ejecuta una opción del menú de la bandeja (`open` o `exit`): lo mismo que hace el clic en el menú del icono.
+#[tauri::command]
+fn tray_activate(app: AppHandle, action: String) -> Result<(), String> {
+    match action.as_str() {
+        "open" => tray::run_item(&app, "tray-open"),
+        "exit" => tray::run_item(&app, "tray-exit"),
+        _ => return Err(format!("opción de bandeja desconocida: {action}")),
+    }
+    Ok(())
+}
+
 fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
     let res = app
         .path()
@@ -701,8 +731,9 @@ fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
         .map_err(|e| e.msg().ipc())?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let qpdf = exe.parent().ok_or_else(|| Msg::new("engine.cmd.noExeDir").ipc())?.join("qpdf.exe");
-    let reader = engine::qpdf::WithRestrictions::new(reader, qpdf.clone());
-    Ok(EngineSet { reader: Arc::new(reader), merger: Arc::new(QpdfMerger::new(qpdf.clone())), qpdf })
+    let reader: Arc<dyn PdfReader> = Arc::new(engine::qpdf::WithRestrictions::new(reader, qpdf.clone()));
+    // PDFium es también el segundo motor con el que se verifica el PDF unido (spec H).
+    Ok(EngineSet { merger: Arc::new(QpdfMerger::new(qpdf.clone()).with_reader(reader.clone())), reader, qpdf })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -713,6 +744,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Runner::default())
         .manage(BlankState::default())
+        .manage(tray::TrayState::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    tray::on_close_requested(window, api);
+                }
+            }
+        })
         .setup(|app| {
             // Contraseñas en claro de una ejecución anterior que murió a mitad de una unión.
             engine::qpdf::ArgsFile::remove_orphans(&std::env::temp_dir(), std::time::Duration::from_secs(3600));
@@ -730,6 +769,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
             open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats, detect_blank_pages, cancel_blank, render_page,
+            set_tray_prefs, tray_status, tray_activate,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
@@ -1440,5 +1480,41 @@ mod tests {
         if std::os::windows::fs::symlink_file(&real, &link).is_ok() {
             assert!(pathsafe::resolve_local(&link).is_ok());
         }
+    }
+
+    fn encrypt_spec(user: Option<&str>) -> crate::engine::EncryptSpec {
+        crate::engine::EncryptSpec { user: user.map(Into::into), owner: None, print: true, copy: true, modify: false, annotate: true, assemble: false }
+    }
+
+    #[test]
+    fn check_request_validates_the_encryption_without_quoting_the_password() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.post.encrypt = Some(encrypt_spec(Some("clave-e2e")));
+        assert_eq!(check_request(&r), Ok(()));
+        r.post.encrypt = Some(encrypt_spec(None));
+        let v: serde_json::Value = serde_json::from_str(&check_request(&r).unwrap_err()).unwrap();
+        assert_eq!(v["code"], "engine.encrypt.needOne");
+        r.post.encrypt = Some(encrypt_spec(Some("mala\nclave-e2e")));
+        let err = check_request(&r).unwrap_err();
+        assert!(err.contains("engine.encrypt.badChar") && !err.contains("clave-e2e"), "{err}");
+    }
+
+    #[test]
+    fn no_event_report_or_log_of_a_merge_ever_carries_the_password() {
+        let t = tempfile::tempdir().unwrap();
+        let mut r = valid_request(t.path());
+        r.post.encrypt = Some(encrypt_spec(Some("clave-e2e")));
+        r.post.verify = crate::engine::VerifyLevel::Standard;
+        let mut seen = String::new();
+        let res = merge::run_merge(&r, &engine::FakeMerger, &std::sync::atomic::AtomicBool::new(false), &mut |p| seen.push_str(&serde_json::to_string(&p).unwrap()));
+        seen.push_str(&serde_json::to_string(&res).unwrap());
+        seen.push_str(&format!("{r:?} {res:?}"));
+        for (name, rows) in [("reporte", report::report_rows_l(i18n::Locale::Es, &res, &[])), ("resumen", report::summary_rows_l(i18n::Locale::Es, &r, &res, std::time::Duration::from_secs(1), &chrono::Local::now()))] {
+            seen.push_str(&format!("{name} {rows:?}"));
+        }
+        assert!(res.iter().any(|l| l.encrypted), "el lote salió cifrado: {res:?}");
+        assert!(!seen.contains("clave-e2e"), "la clave se filtró");
+        assert!(!serde_json::to_string(&r).unwrap().contains("clave-e2e"), "la petición no se serializa de vuelta con la clave");
     }
 }

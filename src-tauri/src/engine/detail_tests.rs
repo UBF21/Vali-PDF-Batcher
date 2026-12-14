@@ -10,7 +10,7 @@ fn no_params() -> BTreeMap<String, String> {
 /// Todos los `Detail::new("x")` y `Detail::new(&format!("jsonBad_{what}"))` escritos en el código del motor.
 fn detail_names() -> Vec<String> {
     let mut names = Vec::new();
-    for file in ["engine/qpdf.rs", "engine/pdfium.rs", "engine/mod.rs", "thumbs.rs"] {
+    for file in ["engine/qpdf.rs", "engine/qpdf_post.rs", "engine/pdfium.rs", "engine/mod.rs", "thumbs.rs"] {
         let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(file)).unwrap();
         // Solo el código de producción: las pruebas de este archivo y de los demás no cuentan.
         let prod = src.split("#[cfg(test)]").next().unwrap();

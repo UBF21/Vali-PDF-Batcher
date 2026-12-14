@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { leftOutReason } from "./labels";
 import { PathRow } from "./ResultPaths";
-import { firstFailure, lotWarnings, originalsSummary, reportErrors, reportFileNames } from "./report";
+import { TechDetail } from "./TechDetail";
+import { firstFailure, firstFailureDetail, lotWarnings, originalsSummary, reportErrors, reportFileNames } from "./report";
 import type { Finished, LeftOut, OriginalsMode } from "./types";
 
 const ORIGINAL_DONE = { copy: "result.paths.original.copy", move: "result.paths.original.move", keep: "result.paths.original.copy" } as const;
@@ -138,13 +139,18 @@ export function ResultSide(props: Props) {
   const { t } = useLocale();
   const { finished, leftOut } = props;
   const reason = finished.error != null ? null : firstFailure(finished);
+  const reasonDetail = finished.error != null ? null : firstFailureDetail(finished);
   return (
     <>
       <Paths {...props} />
       {reason && (
-        <Note icon={CircleAlert} warn={false}>
-          {reason}
-        </Note>
+        <div data-testid="failure-reason" role="alert" className="flex flex-col gap-1.5">
+          <p className="flex items-start gap-2 text-sm font-medium text-destructive break-words">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{reason}</span>
+          </p>
+          {reasonDetail && <TechDetail raw={reasonDetail} className="pl-6" />}
+        </div>
       )}
       <Recuts finished={finished} />
       <OriginalFailures finished={finished} />

@@ -136,10 +136,27 @@ export interface PageRange {
 }
 /** Pasos opcionales sobre el PDF unido; cada spec (cifrado, normalizar, verificar) añade los suyos. */
 export interface PostProcess {
-  verify?: "fast" | "standard" | "full";
+  verify?: VerifyLevel;
   verifyExhaustive?: boolean;
   normalizeBestEffort?: boolean;
+  /** Cifrado de salida AES-256 (spec D). Las claves solo viven en esta petición: nunca se guardan ni vuelven por ningún evento. */
+  encrypt?: EncryptSpec;
 }
+/** Qué tan a fondo se revisa cada PDF unido (spec H): rápida (por defecto), estándar o completa. */
+export type VerifyLevel = "fast" | "standard" | "full";
+export const VERIFY_LEVELS: readonly VerifyLevel[] = ["fast", "standard", "full"];
+/** Cifrado de salida: clave para abrir y/o clave de permisos, y qué se permite hacer con el PDF. */
+export interface EncryptSpec {
+  user?: string;
+  owner?: string;
+  print: boolean;
+  copy: boolean;
+  modify: boolean;
+  annotate: boolean;
+  assemble: boolean;
+}
+/** Lo que se verificó de un lote sellado (los valores del motor): `fast` no se informa. */
+export type LotVerified = "fast" | "standard" | "full" | "partial" | "failed";
 /** Un pendiente que quedó fuera del plan, para `Pendientes_…csv` (sin contraseñas). */
 export interface LeftOutRef {
   path: string;
@@ -296,6 +313,10 @@ export interface LotResult {
   /** Páginas de la hoja índice antepuesta al lote (0 o ausente = sin hoja); `pages` ya las cuenta. */
   indexPages?: number;
   docs?: LotDoc[];
+  /** El PDF sellado va cifrado con AES-256. Solo un booleano: ninguna clave viaja de vuelta. */
+  encrypted?: boolean;
+  /** Qué se verificó de verdad; ausente con el nivel rápido. */
+  verified?: LotVerified | null;
 }
 export interface Finished {
   results: LotResult[];
@@ -364,6 +385,18 @@ export interface Settings {
   lotMetadata: boolean;
   /** Hoja índice al inicio de cada lote. */
   indexSheet: boolean;
+  /** Cifrar los lotes con AES-256 (regla de perfil, spec D). Solo los interruptores: la clave se pide al unir y no se guarda nunca. */
+  encryptOutput: boolean;
+  /** Permisos del PDF cifrado (reglas de perfil). */
+  encryptPrint: boolean;
+  encryptCopy: boolean;
+  encryptModify: boolean;
+  encryptAnnotate: boolean;
+  encryptAssemble: boolean;
+  /** Qué tan a fondo se verifica cada lote sellado (regla de perfil, spec H): rápida por defecto. */
+  verifyLevel: VerifyLevel;
+  /** Verificación sin muestreo en lotes enormes. */
+  verifyExhaustive: boolean;
   /** Modo dividir (regla de perfil): los documentos que exceden se parten en piezas. Apagado por defecto. */
   splitOversized: boolean;
   /** El usuario ya confirmó el aviso de «Dividir documentos» (preferencia de la interfaz: no entra en los perfiles). */
@@ -392,6 +425,8 @@ export interface Settings {
   includeSubfolders: boolean;
   /** Avisar con una notificación de Windows al terminar una unión si la ventana no tiene el foco (spec §5.20). */
   notifyOnFinish: boolean;
+  /** «Mantener en la bandeja al cerrar»: la X oculta la ventana a la bandeja del sistema en vez de cerrar la app. Apagado por defecto. Preferencia de la app: no entra en los perfiles. */
+  keepInTray: boolean;
   /** Secciones del panel de reglas que están abiertas (preferencia de la interfaz, no una regla: no entra en los perfiles). */
   rulesOpen: RuleSection[];
   /** ¿El panel de reglas (derecha, o abajo en ventana angosta) está visible? Se abre y cierra con el botón «Reglas» de la barra de destino. */
@@ -417,6 +452,14 @@ export const DEFAULT_SETTINGS: Settings = {
   summary: false,
   lotMetadata: false,
   indexSheet: false,
+  encryptOutput: false,
+  encryptPrint: true,
+  encryptCopy: true,
+  encryptModify: false,
+  encryptAnnotate: true,
+  encryptAssemble: false,
+  verifyLevel: "fast",
+  verifyExhaustive: false,
   splitOversized: false,
   splitAck: false,
   fillOptimize: false,
@@ -431,10 +474,24 @@ export const DEFAULT_SETTINGS: Settings = {
   recutByWeight: true,
   includeSubfolders: true,
   notifyOnFinish: true,
+  keepInTray: false,
   rulesOpen: ["limits"],
   rulesPanelOpen: true,
   rulesPanelSize: 28,
 };
+
+/** Estado de la bandeja del sistema que expone Rust (`set_tray_prefs` / `tray_status`). */
+export interface TrayStatus {
+  /** Ajuste «Mantener en la bandeja al cerrar» que conoce Rust. */
+  keep: boolean;
+  /** ¿Existe el icono en la bandeja? */
+  active: boolean;
+  /** ¿Está visible la ventana principal? */
+  visible: boolean;
+  /** Idioma vigente de los textos de la bandeja y los textos aplicados. */
+  locale: string;
+  labels: { open: string; exit: string; tooltip: string };
+}
 
 /** PDFs de práctica que crea el motor (`create_sample_pdfs`). */
 export interface SampleSet {

@@ -53,7 +53,7 @@ export interface RunModel {
   phase: string | null;
 }
 
-const MERGING = new Set(["merge", "index", "recut"]);
+const MERGING = new Set(["merge", "index", "recut", "encrypt", "verify"]);
 const CLOSING = new Set(["save", "originals", "reports"]);
 
 function stageOf(phase: string | null): RunStage {
@@ -198,6 +198,8 @@ export function phaseOf(model: RunModel): -1 | 0 | 1 | 2 | 3 {
 export function stageLine(progress: Progress | null, model: RunModel): string {
   if (!progress) return i18next.t("labels.stage.preparing");
   if (progress.phase === "recut") return i18next.t("run.recutting", { n: progress.lot });
+  if (progress.phase === "encrypt") return i18next.t("run.encrypting", { n: progress.lot });
+  if (progress.phase === "verify") return i18next.t("run.verifying", { n: progress.lot });
   switch (model.stage) {
     case "analyze":
       if (progress.doc) return i18next.t("labels.stage.verifyingDoc", { name: progress.doc.name, index: progress.doc.index, total: progress.doc.total });

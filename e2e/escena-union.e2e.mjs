@@ -34,6 +34,25 @@ const watchFlights = (pattern) =>
     const re = new RegExp(src);
     new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => re.test(String(n.className ?? "")) && window.__flights++))).observe(document.body, { subtree: true, childList: true });
   }, pattern);
+/** Anota qué lotes llegaron a pintarse sellados (cuadernillo) y cuántas veces el anillo mostró «1 / 1 págs». */
+const watchSealed = () =>
+  page.evaluate(() => {
+    window.__sealedLots = new Set();
+    window.__ringDone = new Set();
+    window.__ringTotal = new Set();
+    const read = () => {
+      const card = document.querySelector("[data-testid=run-card]");
+      const ring = card?.querySelector("[data-testid=run-ring]");
+      if (ring) {
+        window.__ringDone.add(ring.getAttribute("data-done"));
+        window.__ringTotal.add(ring.getAttribute("data-total"));
+      }
+      if (!card || card.getAttribute("data-sealed") === null) return;
+      const lot = /Lote (\d+)/.exec(card.querySelector("b")?.textContent ?? "")?.[1];
+      if (lot && card.querySelector("[data-testid=run-booklet]")) window.__sealedLots.add(lot);
+    };
+    new MutationObserver(read).observe(document.body, { subtree: true, attributes: true, childList: true, characterData: true });
+  });
 const finish = async () => {
   await page.getByRole("button", { name: "Reanudar" }).click();
   await page.getByRole("button", { name: "Nuevo lote" }).waitFor({ timeout: 120000 });
@@ -54,6 +73,9 @@ describe("escena de «uniendo»", { skip }, () => {
     assert.equal(await page.locator("ol[aria-label='Fases de la unión'] [aria-current=step]").innerText(), "Unir");
     assert.ok((await page.evaluate(() => window.__flights)) >= 1, "al menos una hoja voló del muro al montón");
     assert.equal(await stage().getAttribute("aria-hidden"), "true", "la escena es decorativa");
+    // El montón nunca queda vacío: cada PDF del lote que aún no se unió aparece como hueco punteado, y en pausa no gira el arco de trabajo.
+    assert.ok((await count("[data-testid=run-card] [data-testid=run-sheet-pending]")) + (await count("[data-testid=run-card] [data-testid=run-sheet]")) >= 1, "el montón de la tarjeta muestra los PDFs del lote");
+    assert.equal(await count("[data-testid=run-ring-work]"), 0, "en pausa no hay arco de trabajo");
     assert.equal(await page.locator("#run-lot-line").getAttribute("role"), "status", "el avance se anuncia como estado");
     assert.match(await page.locator("#run-lot-line").innerText(), /Lote \d+ de 30/);
     const sc = await pageScroll();
@@ -89,6 +111,23 @@ describe("escena de «uniendo»", { skip }, () => {
     assert.ok((await count("[data-testid=run-wall] [data-state=done]")) >= 1, "el avance sigue visible (estático)");
     await shot("268-uniendo-escena-sin-movimiento");
     await finish();
+  });
+});
+
+describe("lotes pequeños que se sellan al instante", { skip }, () => {
+  it("el cuadernillo sellado y el anillo lleno llegan a verse en varios lotes aunque el siguiente arranque enseguida", async () => {
+    await viewport(1200, 780);
+    await resetApp();
+    await loadMany(12);
+    await page.getByLabel("Máx. páginas por lote").fill("1");
+    await page.getByText(/Lote 12 ·/).waitFor();
+    await watchSealed();
+    await joinButton().click();
+    await page.getByRole("button", { name: "Nuevo lote" }).waitFor({ timeout: 120000 });
+    const seen = await page.evaluate(() => ({ lots: [...window.__sealedLots], done: [...window.__ringDone], total: [...window.__ringTotal] }));
+    assert.ok(seen.lots.length >= 6, `se vio sellarse al menos la mitad de los lotes (${seen.lots.join(",")})`);
+    assert.deepEqual(seen.total, ["12"], "el anillo cuenta las páginas de toda la unión");
+    assert.ok(seen.done.length >= 5, `el anillo avanza con los lotes y no se queda en 0 y 1 (${seen.done.join(",")})`);
   });
 });
 

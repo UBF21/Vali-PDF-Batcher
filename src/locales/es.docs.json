@@ -665,6 +665,32 @@
           }
         }
       },
+      "bandeja": {
+        "title": "Bandeja del sistema",
+        "lead": "Deja la aplicación trabajando junto al reloj de Windows, sin ocupar la barra de tareas.",
+        "points": {
+          "i01": {
+            "title": "Activarla",
+            "text": "En «Ajustes», grupo «Bandeja del sistema», enciende «Mantener en la bandeja al cerrar». Viene apagado: con el ajuste apagado la X cierra la aplicación como siempre y no hay icono en la bandeja."
+          },
+          "i02": {
+            "title": "Qué hace la X",
+            "text": "Con el ajuste encendido, la X oculta la ventana en vez de cerrar la aplicación. Una unión en curso sigue trabajando y, si termina con la ventana oculta, recibes la notificación de Windows (si la tienes activada)."
+          },
+          "i03": {
+            "title": "Volver a abrirla",
+            "text": "Haz clic en el icono de la bandeja o elige «Abrir» en su menú (clic derecho). Si no ves el icono, despliega los iconos ocultos junto al reloj."
+          },
+          "i04": {
+            "title": "Salir de verdad",
+            "text": "«Salir» en el menú del icono cierra la aplicación. Si hay una unión en curso, no la corta sin más: muestra la ventana y hace la misma pregunta que al cerrar durante la unión («Seguir uniendo» o «Cancelar y cerrar»)."
+          },
+          "i05": {
+            "title": "Idioma y apagado",
+            "text": "Los textos del menú siguen al idioma de la aplicación. Al apagar el ajuste el icono desaparece; si la ventana estaba oculta, se muestra de nuevo."
+          }
+        }
+      },
       "problemas": {
         "title": "Solución de problemas",
         "lead": "Qué significan los avisos más comunes y qué hacer.",
@@ -700,6 +726,52 @@
           "i08": {
             "title": "Resumen final",
             "text": "«Abrir carpeta» muestra la carpeta de salida y el reporte ya se guardó solo en la carpeta de destino (ahí se indica el nombre) y «Reporte» guarda una copia donde elijas (ver «Reporte y marcadores»). Si elegiste copiar o mover los originales, aquí se dice cuántos y a dónde. «Nuevo lote» empieza de cero. Si hubo pendientes fuera, el título es «Unión terminada con avisos» en vez de «Todo unido correctamente»."
+          },
+          "i09": {
+            "title": "Un error de qpdf o del lector de PDF",
+            "text": "Cuando un lote falla, el motivo sale en español y a nivel de error (por ejemplo «el archivo no es un PDF válido», «la contraseña falta o no es correcta» o «no hay espacio suficiente en el disco»), no con el mensaje en inglés de la herramienta. Debajo, el control «Detalle técnico» se abre con Intro o Espacio y muestra el texto original tal cual lo devolvió qpdf, PDFium o Windows, para poder seleccionarlo o copiarlo con su botón y enviarlo a soporte. Los errores de Windows se reconocen por su código numérico, no por su texto. Si el error no es uno de los conocidos, se muestra el texto original como siempre."
+          }
+        }
+      },
+      "cifrado": {
+        "title": "Cifrado y verificación",
+        "lead": "Protege los PDF unidos con una contraseña (AES-256) y comprueba que cada lote salió bien antes de darlo por sellado.",
+        "points": {
+          "i01": {
+            "title": "Activar el cifrado",
+            "text": "En «Reglas», sección «Extras», enciende «Cifrar los lotes». Elige qué se permite hacer con el PDF: imprimir, copiar texto, modificar, anotar y rellenar formularios, y ensamblar páginas. Viene apagado."
+          },
+          "i02": {
+            "title": "La contraseña se pide al unir",
+            "text": "Al pulsar «Unir» aparece un diálogo para escribirla (dos veces) y, si quieres, una contraseña de permisos distinta. La contraseña no se guarda: ni en los ajustes, ni en los perfiles, ni en el historial, ni en los reportes. Si la pierdes, nadie podrá abrir esos PDF."
+          },
+          "i03": {
+            "title": "Solo la de permisos",
+            "text": "Puedes dejar vacía la contraseña de apertura y escribir solo la de permisos: el PDF se abre sin contraseña pero conserva las restricciones. Si dejas vacía la de permisos se usa la de apertura."
+          },
+          "i04": {
+            "title": "Dos reglas que se respetan",
+            "text": "El cifrado es siempre el último paso sobre cada lote (después de los marcadores, la hoja índice y los metadatos), y si no se puede cifrar o comprobar el lote, el lote falla: nunca se guarda un PDF en claro cuando pediste cifrarlo."
+          },
+          "i05": {
+            "title": "Los perfiles",
+            "text": "Un perfil guarda solo si se cifra y con qué permisos, nunca la contraseña. Al cargarlo se vuelve a pedir al unir."
+          },
+          "i06": {
+            "title": "Verificar los lotes",
+            "text": "En «Reglas», sección «Salida», elige el nivel. «Rápida» (por defecto) solo cuenta las páginas, como siempre. «Estándar» revisa la estructura con qpdf, cuenta las páginas con otro motor (PDFium), comprueba los marcadores y dibuja la primera y la última página. «Completa» dibuja todas las páginas y compara el texto de cada documento con su original."
+          },
+          "i07": {
+            "title": "Qué pasa si falla",
+            "text": "Un lote que no pasa la verificación no se sella, no se mueven sus originales y el motivo aparece en el resultado. Si algo no se pudo comprobar del todo (por ejemplo, el otro motor no abrió el archivo) el lote se guarda con la insignia «Verificación parcial» y un aviso."
+          },
+          "i08": {
+            "title": "Lotes muy grandes",
+            "text": "Con «Completa» los lotes de más de 2000 páginas se verifican por muestreo para no tardar minutos; la opción «Verificación exhaustiva» dibuja todas igualmente. La verificación tiene un tope de unos 2 minutos por lote."
+          },
+          "i09": {
+            "title": "En el resultado y el reporte",
+            "text": "Cada lote muestra un candado si salió cifrado y una insignia con lo que se verificó. Si verificaste más allá de «Rápida», el reporte CSV añade al final la columna «verificacion» (estandar, completa, parcial o fallo con el motivo) y el resumen indica el cifrado y el nivel."
           }
         }
       }

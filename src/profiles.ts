@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { MAX_MB, MAX_PAGES, applySettingsEdit, hasLimit, sanitizeLookahead } from "./settings";
-import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
+import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, VERIFY_LEVELS, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
 
 export const PROFILES_SCHEMA = 1;
@@ -34,6 +34,14 @@ export const RULE_KEYS = [
   "summary",
   "lotMetadata",
   "indexSheet",
+  "encryptOutput",
+  "encryptPrint",
+  "encryptCopy",
+  "encryptModify",
+  "encryptAnnotate",
+  "encryptAssemble",
+  "verifyLevel",
+  "verifyExhaustive",
   "recutByWeight",
   "splitOversized",
   "fillOptimize",
@@ -111,6 +119,15 @@ export function sanitizeRules(raw: unknown): ProfileRules {
     summary: asBool(r.summary, d.summary),
     lotMetadata: asBool(r.lotMetadata, d.lotMetadata),
     indexSheet: asBool(r.indexSheet, d.indexSheet),
+    // Cifrado: un perfil guarda SOLO estos interruptores; la clave se pide al unir y no existe en ningún perfil. Un perfil antiguo queda sin cifrar.
+    encryptOutput: r.encryptOutput === true,
+    encryptPrint: asBool(r.encryptPrint, d.encryptPrint),
+    encryptCopy: asBool(r.encryptCopy, d.encryptCopy),
+    encryptModify: asBool(r.encryptModify, d.encryptModify),
+    encryptAnnotate: asBool(r.encryptAnnotate, d.encryptAnnotate),
+    encryptAssemble: asBool(r.encryptAssemble, d.encryptAssemble),
+    verifyLevel: oneOf(r.verifyLevel, VERIFY_LEVELS, d.verifyLevel),
+    verifyExhaustive: r.verifyExhaustive === true,
     // Activo salvo que el perfil lo tenga apagado a propósito (un perfil antiguo sin el campo lo trae activo).
     recutByWeight: r.recutByWeight !== false,
     // Opcionales y apagados por defecto: un perfil antiguo (sin los campos) conserva el plan de siempre.

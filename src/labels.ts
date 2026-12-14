@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import type { ParseKeys } from "i18next";
-import type { Conflict, DocStatus, Layout, OrderKey, OriginalsMode } from "./types";
+import type { Conflict, DocStatus, Layout, OrderKey, OriginalsMode, VerifyLevel } from "./types";
 
 /** "1 lote" / "3 lotes" (en el idioma activo). */
 export const lotsLabel = (n: number): string => i18next.t("labels.lots", { count: n });
@@ -40,6 +40,8 @@ const ORIGINALS_KEY = { keep: "labels.originals.keep", copy: "labels.originals.c
 const LAYOUT_KEY = { flat: "labels.layout.flat", subfolder: "labels.layout.subfolder" } as const satisfies Record<Layout, ParseKeys>;
 const CONFLICT_KEY = { rename: "labels.conflict.rename", skip: "labels.conflict.skip", overwrite: "labels.conflict.overwrite" } as const satisfies Record<Conflict, ParseKeys>;
 
+const VERIFY_KEY = { fast: "rules.verify.fast", standard: "rules.verify.standard", full: "rules.verify.full" } as const satisfies Record<VerifyLevel, ParseKeys>;
+
 const build = <K extends string>(keys: Record<K, ParseKeys>): Options<K> => (Object.entries(keys) as [K, ParseKeys][]).map(([k, key]) => [k, i18next.t(key)] as const);
 
 /** Opciones de los desplegables, traducidas en el idioma activo en el momento de pedirlas. */
@@ -47,6 +49,7 @@ export const orderOptions = (): Options<OrderKey> => build(ORDER_KEY);
 export const originalsOptions = (): Options<OriginalsMode> => build(ORIGINALS_KEY);
 export const layoutOptions = (): Options<Layout> => build(LAYOUT_KEY);
 export const conflictOptions = (): Options<Conflict> => build(CONFLICT_KEY);
+export const verifyOptions = (): Options<VerifyLevel> => build(VERIFY_KEY);
 
 /** Una lista «viva»: cada lectura (map, find, índice…) se arma con el idioma actual, así los módulos que la importan no cambian. */
 const live = <K extends string>(make: () => Options<K>): Options<K> => new Proxy([] as unknown as (readonly [K, string])[], { get: (_t, p) => Reflect.get(make(), p) });
