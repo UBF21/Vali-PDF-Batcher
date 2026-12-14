@@ -284,6 +284,9 @@ pub struct LotDoc {
     /// Pieza de un documento dividido (`None` si el documento entra entero).
     #[serde(default)]
     pub piece: Option<crate::engine::PieceInfo>,
+    /// Posición original (desde 1) si «optimizar relleno» adelantó este documento; `None` si no se movió.
+    #[serde(default)]
+    pub from_pos: Option<u32>,
     /// Primera y última página que ocupa en el lote (desde 1).
     pub start_page: u32,
     pub end_page: u32,
@@ -373,10 +376,11 @@ fn lot_docs(job: &LotJob) -> Vec<LotDoc> {
             let pages = i.selected_pages();
             next += pages;
             LotDoc {
-                name: i.path.file_name().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned()),
+                name: i.display_name(),
                 path: i.path.to_string_lossy().into_owned(),
                 pages,
                 piece: i.piece,
+                from_pos: i.from_pos,
                 start_page: start,
                 end_page: next.saturating_sub(1).max(start),
                 size: i.size.or_else(|| fs::metadata(&i.path).ok().map(|m| m.len())),
@@ -395,8 +399,7 @@ fn index_sheet(job: &LotJob, lot_name: &str, locale: Locale) -> crate::indexshee
         .inputs
         .iter()
         .map(|i| {
-            let name = i.path.file_stem().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-            let entry = (name, page);
+            let entry = (i.display_stem(), page);
             page += i.selected_pages();
             entry
         })
@@ -445,16 +448,22 @@ fn shift_outline_clipped(marks: &[crate::engine::Bookmark], offset: u32, pages: 
 /// no se pudieron leer: ese documento queda sin anidados, pero su marcador y los demás se escriben igualmente.
 fn lot_bookmarks(job: &LotJob, merger: &dyn PdfMerger, offset: u32) -> (Vec<crate::engine::Bookmark>, Vec<Msg>) {
     let mut page = 1 + offset;
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<Msg> = Vec::new();
     let marks = job
         .inputs
         .iter()
         .map(|i| {
-            let title = i.path.file_stem().map_or_else(|| i.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-            let mut mark = crate::engine::Bookmark::at(title, page);
+            let mut mark = crate::engine::Bookmark::at(i.display_stem(), page);
             match merger.source_outline(i) {
                 Ok(own) => {
                     mark.kids = shift_outline_clipped(&own, page - 1, i.pages, &i.ranges);
+                    // Una pieza solo conserva los marcadores de su rango (spec B §2.4): los de fuera se descartan y se avisa una vez por lote.
+                    if i.piece.is_some() {
+                        mark.kids = prune_unanchored(mark.kids);
+                        if count_marks(&own) > count_marks(&mark.kids) && !warnings.iter().any(|w| w.code == "engine.merge.outlineClipped") {
+                            warnings.push(Msg::new("engine.merge.outlineClipped"));
+                        }
+                    }
                     mark.open = !mark.kids.is_empty();
                 }
                 Err(e) => {
@@ -467,6 +476,21 @@ fn lot_bookmarks(job: &LotJob, merger: &dyn PdfMerger, offset: u32) -> (Vec<crat
         })
         .collect();
     (marks, warnings)
+}
+
+fn count_marks(marks: &[crate::engine::Bookmark]) -> usize {
+    marks.iter().map(|m| 1 + count_marks(&m.kids)).sum()
+}
+
+/// Descarta los marcadores que se quedaron sin destino y sin hijos con destino (los de fuera del rango de una pieza).
+fn prune_unanchored(marks: Vec<crate::engine::Bookmark>) -> Vec<crate::engine::Bookmark> {
+    marks
+        .into_iter()
+        .filter_map(|mut m| {
+            m.kids = prune_unanchored(std::mem::take(&mut m.kids));
+            (m.page > 0 || !m.kids.is_empty()).then_some(m)
+        })
+        .collect()
 }
 
 fn size_label(bytes: u64) -> String {
@@ -994,8 +1018,10 @@ struct LotOutcome {
 /// Con límite de peso, un lote cuyo PDF unido pesa más se divide y se vuelve a unir (hasta 2 reintentos por parte).
 fn seal_lot(job: &LotJob, pre_notes: Vec<Msg>, run: &mut Run, step: &mut dyn FnMut(Ev)) -> LotOutcome {
     // `pre_notes` son los avisos de lo que ya se excluyó al verificar (P6); lo que cambió DESPUÉS de verificar se excluye aquí (doble guarda).
-    let changed: Vec<Msg> = job.inputs.iter().filter_map(changed_msg).collect();
-    let (first_job, mut notes) = if changed.is_empty() || changed.len() == job.inputs.len() {
+    let mut said: std::collections::HashSet<&Path> = std::collections::HashSet::new();
+    let changed: Vec<Msg> = job.inputs.iter().filter_map(|i| changed_msg(i).filter(|_| said.insert(i.path.as_path()))).collect();
+    let changed_inputs = job.inputs.iter().filter(|i| changed_msg(i).is_some()).count();
+    let (first_job, mut notes) = if changed_inputs == 0 || changed_inputs == job.inputs.len() {
         (job.clone(), pre_notes)
     } else {
         let kept: Vec<MergeInput> = job.inputs.iter().filter(|i| changed_msg(i).is_none()).cloned().collect();
@@ -1129,7 +1155,9 @@ struct Verified {
 fn verify_documents(req: &MergeRequest, cancel: &AtomicBool, pause: &AtomicBool, tally: &mut Tally, on: &mut dyn FnMut(Progress)) -> Option<Verified> {
     let total = req.lots.iter().map(|l| l.inputs.len()).sum::<usize>() as u32;
     let mut done = 0u32;
-    let mut verdicts: Vec<Vec<Option<Msg>>> = Vec::with_capacity(req.lots.len());
+    // Un original que cambió deja fuera TODAS sus piezas (modo dividir), pero se avisa una sola vez: `said` recuerda cuáles ya se dijeron.
+    let mut said: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    let mut verdicts: Vec<Vec<Option<(Msg, bool)>>> = Vec::with_capacity(req.lots.len());
     for lot in &req.lots {
         let mut v = Vec::with_capacity(lot.inputs.len());
         for input in &lot.inputs {
@@ -1140,7 +1168,7 @@ fn verify_documents(req: &MergeRequest, cancel: &AtomicBool, pause: &AtomicBool,
             if cancel.load(Ordering::SeqCst) {
                 return None;
             }
-            v.push(changed_msg(input));
+            v.push(changed_msg(input).map(|m| (m, said.insert(input.path.clone()))));
             done += 1;
             if done == total || done.is_multiple_of(16) {
                 let mut p = tally.progress("analyze", 0);
@@ -1167,7 +1195,7 @@ fn verify_documents(req: &MergeRequest, cancel: &AtomicBool, pause: &AtomicBool,
             continue;
         }
         let kept: Vec<MergeInput> = lot.inputs.iter().zip(&v).filter(|(_, m)| m.is_none()).map(|(i, _)| i.clone()).collect();
-        out.notes.push(v.into_iter().flatten().map(|m| Msg { code: m.code.replace("engine.changed.", "engine.excluded."), params: m.params }).collect());
+        out.notes.push(v.into_iter().flatten().filter(|(_, first)| *first).map(|(m, _)| Msg { code: m.code.replace("engine.changed.", "engine.excluded."), params: m.params }).collect());
         out.jobs.push(sub_job(lot, kept));
     }
     Some(out)
@@ -1399,7 +1427,7 @@ mod tests {
             inputs: pages
                 .iter()
                 .enumerate()
-                .map(|(i, p)| MergeInput { path: format!("d{n}_{i}.pdf").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None })
+                .map(|(i, p)| MergeInput { path: format!("d{n}_{i}.pdf").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None })
                 .collect(),
             first: format!("d{n}_0"),
             last: format!("d{n}_end"),
@@ -1580,7 +1608,7 @@ mod tests {
             password: None,
             pages: 3,
             size: Some(fs::metadata(&p).unwrap().len()),
-            modified: Some(mtime(&p)), ranges: Vec::new(), piece: None };
+            modified: Some(mtime(&p)), ranges: Vec::new(), piece: None, from_pos: None };
         (LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }, p)
     }
 
@@ -1823,7 +1851,7 @@ mod tests {
     fn named_job(n: u32, docs: &[(&str, u32)]) -> LotJob {
         LotJob {
             n,
-            inputs: docs.iter().map(|(name, p)| MergeInput { path: format!("C:/x/{name}").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None }).collect(),
+            inputs: docs.iter().map(|(name, p)| MergeInput { path: format!("C:/x/{name}").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }).collect(),
             first: String::new(),
             last: String::new(),
             folder: String::new(),
@@ -3007,7 +3035,7 @@ mod tests {
     fn documents_that_changed_since_the_analysis_are_left_out_at_the_start_and_the_totals_are_real() {
         let t = tempdir().unwrap();
         let (mut j, p) = analyzed_job(t.path(), b"%PDF-1.4");
-        let gone = MergeInput { path: t.path().join("ya-no-esta.pdf"), password: None, pages: 5, size: Some(9), modified: Some(1), ranges: Vec::new(), piece: None };
+        let gone = MergeInput { path: t.path().join("ya-no-esta.pdf"), password: None, pages: 5, size: Some(9), modified: Some(1), ranges: Vec::new(), piece: None, from_pos: None };
         j.inputs.push(gone);
         let r = req(&t.path().join("out"), vec![j], Layout::Flat, Conflict::Rename);
         let (res, events) = run(&r, &FakeMerger, &AtomicBool::new(false));
@@ -3078,5 +3106,122 @@ mod tests {
         run(&r, &FakeMerger, &AtomicBool::new(false));
         assert!(!orphan.exists(), "huérfano viejo");
         assert!(fresh.exists(), "uno reciente puede ser de otra instancia que une ahora");
+    }
+
+    /// Merger con marcadores de origen propios, para ver cómo se recortan al rango de una pieza.
+    #[derive(Default)]
+    struct WithOutline {
+        marks: std::sync::Mutex<Vec<Vec<crate::engine::Bookmark>>>,
+    }
+    impl PdfMerger for WithOutline {
+        fn merge(&self, i: &[MergeInput], o: &Path) -> Result<u32, EngineError> {
+            FakeMerger.merge(i, o)
+        }
+        fn source_outline(&self, _: &MergeInput) -> Result<Vec<crate::engine::Bookmark>, EngineError> {
+            use crate::engine::Bookmark;
+            let mut cap2 = Bookmark::at("Capítulo 2", 45);
+            cap2.kids = vec![Bookmark::at("Sección 2.1", 46), Bookmark::at("Sección 2.2", 70)];
+            Ok(vec![Bookmark::at("Capítulo 1", 3), cap2, Bookmark::at("Capítulo 3", 100)])
+        }
+        fn add_bookmarks(&self, _pdf: &Path, marks: &[crate::engine::Bookmark]) -> Result<(), EngineError> {
+            self.marks.lock().unwrap().push(marks.to_vec());
+            Ok(())
+        }
+    }
+
+    fn piece_job(n: u32, name: &str, total_pages: u32, pieces: &[(u32, u32, u32)], of: u32) -> LotJob {
+        let mut j = named_job(n, &[]);
+        for &(k, from, to) in pieces {
+            let mut i = MergeInput::plain(format!("C:/x/{name}"), None, total_pages);
+            i.ranges = vec![crate::engine::PageRange { from, to }];
+            i.piece = Some(crate::engine::PieceInfo { n: k, total: of, from, to, original_pages: total_pages, original_size: 0 });
+            j.inputs.push(i);
+        }
+        j
+    }
+
+    #[test]
+    fn a_piece_is_named_after_its_part_in_the_report_the_index_sheet_and_the_bookmarks() {
+        let t = tempdir().unwrap();
+        let mut j = piece_job(1, "informe.pdf", 120, &[(2, 41, 80)], 3);
+        j.inputs.push(MergeInput::plain("C:/x/otro.pdf", None, 10));
+        let mut r = req(t.path(), vec![j], Layout::Flat, Conflict::Rename);
+        r.extras.index_sheet = true;
+        r.bookmarks = true;
+        let m = Indexing::default();
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        let docs = &res[0].docs;
+        assert_eq!((docs[0].name.as_str(), docs[0].pages, docs[0].piece.map(|p| (p.n, p.total))), ("informe_parte2.pdf", 40, Some((2, 3))));
+        assert_eq!(docs[0].path, "C:/x/informe.pdf", "la ruta es la del original");
+        assert_eq!(docs[1].name, "otro.pdf");
+        let sheets = m.sheets.lock().unwrap();
+        assert_eq!(sheets[0].0.entries.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), vec!["informe_parte2", "otro"]);
+        let marks = m.marks.lock().unwrap();
+        assert_eq!(marks[0].iter().map(|b| b.title.as_str()).collect::<Vec<_>>(), vec!["informe_parte2", "otro"]);
+    }
+
+    #[test]
+    fn a_piece_keeps_only_the_source_bookmarks_inside_its_range_and_says_so_once() {
+        let t = tempdir().unwrap();
+        // Piezas 2 (41-80) y 3 (81-120) en el mismo lote: la 2 conserva «Capítulo 2» con la sección 2.1; la 3 no tiene ninguno salvo «Capítulo 3».
+        let r = {
+            let mut r = req(t.path(), vec![piece_job(1, "informe.pdf", 120, &[(2, 41, 80), (3, 81, 120)], 3)], Layout::Flat, Conflict::Rename);
+            r.bookmarks = true;
+            r
+        };
+        let m = WithOutline::default();
+        let (res, _) = run(&r, &m, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed);
+        let marks = m.marks.lock().unwrap();
+        let top = &marks[0];
+        assert_eq!(top[0].title, "informe_parte2");
+        let kids: Vec<(&str, u32)> = top[0].kids.iter().map(|b| (b.title.as_str(), b.page)).collect();
+        // Capítulo 2 (pág. 45 del original) es la 5.ª de la pieza; 2.1 (46) la 6.ª; 2.2 (70) la 30.ª; todo desplazado por el inicio de la pieza (1).
+        assert_eq!(kids, vec![("Capítulo 2", 5)]);
+        assert_eq!(top[0].kids[0].kids.iter().map(|b| (b.title.as_str(), b.page)).collect::<Vec<_>>(), vec![("Sección 2.1", 6), ("Sección 2.2", 30)]);
+        assert_eq!(top[1].title, "informe_parte3");
+        assert_eq!(top[1].page, 41);
+        assert_eq!(top[1].kids.iter().map(|b| (b.title.as_str(), b.page)).collect::<Vec<_>>(), vec![("Capítulo 3", 41 + 19)]);
+        let clipped = res[0].warning_msgs.iter().filter(|w| w.code == "engine.merge.outlineClipped").count();
+        assert_eq!(clipped, 1, "se avisa una sola vez por lote: {:?}", res[0].warning_msgs);
+    }
+
+    #[test]
+    fn a_changed_original_leaves_out_every_piece_but_says_so_once() {
+        let t = tempdir().unwrap();
+        let dir = t.path().join("in");
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("informe.pdf");
+        fs::write(&p, b"%PDF-1.4 original").unwrap();
+        let meta = fs::metadata(&p).unwrap();
+        let mtime = meta.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let mk = |k: u32, from: u32, to: u32, size: u64| {
+            let mut i = MergeInput::plain(&p, None, 120);
+            i.ranges = vec![crate::engine::PageRange { from, to }];
+            i.piece = Some(crate::engine::PieceInfo { n: k, total: 3, from, to, original_pages: 120, original_size: size });
+            i.size = Some(size);
+            i.modified = Some(mtime);
+            i
+        };
+        // El tamaño que vio el análisis ya no coincide: cambió.
+        let stale = meta.len() + 5;
+        let mut other = MergeInput::plain(dir.join("otro.pdf"), None, 3);
+        fs::write(&other.path, b"x").unwrap();
+        other.size = Some(1);
+        other.modified = Some(fs::metadata(&other.path).unwrap().modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64);
+        let jobs = vec![
+            LotJob { n: 1, inputs: vec![mk(1, 1, 40, stale), mk(2, 41, 80, stale), other.clone()], first: String::new(), last: String::new(), folder: String::new() },
+            LotJob { n: 2, inputs: vec![mk(3, 81, 120, stale)], first: String::new(), last: String::new(), folder: String::new() },
+        ];
+        let r = req(&t.path().join("out"), jobs, Layout::Flat, Conflict::Rename);
+        let (res, prog) = run(&r, &FakeMerger, &AtomicBool::new(false));
+        assert_eq!(res[0].status, LotStatus::Sealed, "{:?}", res[0]);
+        assert_eq!(res[0].docs.len(), 1, "solo queda el otro documento");
+        assert_eq!(res[0].docs[0].name, "otro.pdf");
+        let said: usize = res[0].warning_msgs.iter().filter(|w| w.code == "engine.excluded.size").count();
+        assert_eq!(said, 1, "un solo aviso por el original, no uno por pieza: {:?}", res[0].warning_msgs);
+        assert_eq!(res[1].status, LotStatus::Failed, "el lote con solo piezas del original cambiado falla");
+        assert_eq!(prog.last().unwrap().excluded, 3, "tres piezas excluidas");
     }
 }

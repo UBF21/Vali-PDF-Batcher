@@ -9,6 +9,8 @@ export interface MenuDoc {
   name: string;
   status: DocStatus;
   lot: number | null;
+  /** Fila de una pieza (modo dividir): quitarla quita el documento completo y no se mueve entre lotes. */
+  piece?: boolean;
 }
 
 /** Sobre qué se hizo clic derecho. `many` = la selección cuando el documento está dentro de ella y hay más de uno marcado. */
@@ -104,6 +106,8 @@ function reorder(doc: MenuDoc, ctx: MenuCtx): MenuItemModel[] {
   }
   const up = item("up", "ctx.doc.up", { shortcut: "Alt+↑", disabled: ctx.edge === "first" || ctx.edge === "only", action: { type: "move", path: doc.path, delta: -1 } });
   const down = item("down", "ctx.doc.down", { shortcut: "Alt+↓", disabled: ctx.edge === "last" || ctx.edge === "only", action: { type: "move", path: doc.path, delta: 1 } });
+  // Las piezas de un documento van juntas (spec B2): subir y bajar mueven el bloque, pero no se reparten entre lotes.
+  if (doc.piece) return [up, down, item("moveTo", "ctx.doc.moveTo", { disabled: true, hint: { key: "ctx.doc.movePieceHint" } })];
   return [up, down, ...moveSubmenu([doc.path], doc.lot, ctx, { key: "ctx.doc.moveTo" })];
 }
 
@@ -155,7 +159,7 @@ function docMenu(doc: MenuDoc, many: MenuDoc[], ctx: MenuCtx): MenuItemModel[] {
     [...previewEntries(doc, ctx, true), ...fileEntries(doc)],
     [selectEntry(doc, ctx), ...reorder(doc, ctx)],
     dupes,
-    [item("remove", "ctx.doc.remove", { destructive: true, shortcut: "Supr", action: removeAction([doc]) })],
+    [item("remove", doc.piece ? "ctx.doc.removeWhole" : "ctx.doc.remove", { destructive: true, shortcut: "Supr", action: removeAction([doc]) })],
   );
 }
 

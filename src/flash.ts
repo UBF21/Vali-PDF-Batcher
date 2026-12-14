@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { docKey } from "./lots";
 import type { DocInfo, Plan } from "./types";
 
 /** Cuánto dura el destello de un lote que cambió (spec §4.5). */
@@ -6,7 +7,7 @@ export const FLASH_MS = 1000;
 
 /** Firma de cada lote: sus documentos, en orden. */
 export function lotSignatures(docs: DocInfo[], plan: Plan): Map<number, string> {
-  return new Map(plan.lots.map((l) => [l.n, l.docs.map((i) => docs[i]?.path ?? "").join("\n")]));
+  return new Map(plan.lots.map((l) => [l.n, l.docs.map((i) => docs[i] ? docKey(docs[i]) : "").join("\n")]));
 }
 
 /** Lotes de `next` nuevos o con otros documentos (o en otro orden) que en `prev`. Sin plan anterior no hay destello. */

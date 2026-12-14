@@ -27,6 +27,11 @@ export function StatsStrip({ plan, maxPages }: { plan: Plan; maxPages: number | 
           {tile.label}
         </span>
       ))}
+      {stats.fillBefore != null && stats.advanced ? (
+        <span data-testid="fill-gain" className="text-foreground">
+          {t("rules.fill.gain", { before: t("batch.stats.percent", { n: Math.round(stats.fillBefore * 100) }), after: t("batch.stats.percent", { n: Math.round(stats.fill * 100) }) })}
+        </span>
+      ) : null}
       {plan.lots.length > 0 && (
         <div className="flex min-w-[130px] flex-1 basis-[160px]">
           <PlanChart plan={plan} maxPages={maxPages} compact />

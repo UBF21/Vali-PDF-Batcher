@@ -32,7 +32,34 @@ const BLANK = (n: number): string[] => Array<string>(n).fill("");
 const indexNote = (r: LotResult): string | null => (r.indexPages ? i18next.t("engine.report.indexNote", { pages: r.indexPages }) : null);
 /** Por qué no se movió o copió un original, en el idioma actual (con su código si lo trae). */
 const originalError = (o: OriginalOutcome | null | undefined): string => (o?.errorMsg ? renderMsg(o.errorMsg) : (o?.error ?? ""));
-const originalNote = (d: LotDoc | undefined): string | null => (d?.original?.error ? i18next.t("engine.report.originalNotMoved", { error: originalError(d.original) }) : null);
+/** «Faltan piezas» no es un fallo de este documento: va en la columna `destino_original`, no como nota. */
+const missingPieces = (o: OriginalOutcome | null | undefined): boolean => o?.errorMsg?.code === "engine.originals.missingPieces";
+const originalNote = (d: LotDoc | undefined): string | null =>
+  d?.original?.error && !missingPieces(d.original) ? i18next.t("engine.report.originalNotMoved", { error: originalError(d.original) }) : null;
+const pieceNote = (d: LotDoc | undefined): string | null =>
+  d?.piece ? i18next.t("engine.report.piece", { n: d.piece.n, total: d.piece.total, from: d.piece.from, to: d.piece.to }) : null;
+const advancedNote = (d: LotDoc | undefined): string | null => (d?.fromPos ? i18next.t("engine.report.advanced", { from: d.fromPos }) : null);
+
+/**
+ * Posición original (desde 1) de cada documento de los resultados, en el orden en que aparecen. Sin documentos adelantados es el
+ * propio orden; uno adelantado (`fromPos`) ocupa su posición original y los demás conservan su orden relativo (igual que el motor).
+ */
+export function originalPositions(results: LotResult[]): number[] {
+  const docs = results.flatMap((r) => r.docs ?? []);
+  const moved = docs.flatMap((d, i) => (d.fromPos ? [{ i, pos: d.fromPos }] : [])).sort((a, b) => a.pos - b.pos || a.i - b.i);
+  if (moved.length === 0) return docs.map((_, i) => i + 1);
+  const isMoved = new Set(moved.map((m) => m.i));
+  const rest = docs.map((_, i) => i).filter((i) => !isMoved.has(i));
+  const out = new Array<number>(docs.length).fill(0);
+  let next = 0;
+  let r = 0;
+  for (let pos = 1; pos <= docs.length; pos++) {
+    if (next < moved.length && moved[next].pos <= pos) out[moved[next++].i] = pos;
+    else if (r < rest.length) out[rest[r++]] = pos;
+  }
+  for (; next < moved.length; next++) out[moved[next].i] = docs.length;
+  return out;
+}
 
 /** Nota de un lote re-cortado por peso: de qué lote salió, cómo se dividió y cuánto pesaba (mismo texto que el reporte del motor). */
 function recutNote(results: LotResult[], r: LotResult): string | null {
@@ -47,7 +74,7 @@ function recutNote(results: LotResult[], r: LotResult): string | null {
  * original, separados por « · » (mismo orden y texto que el reporte que escribe el motor).
  */
 function noteOf(results: LotResult[], r: LotResult, d: LotDoc | undefined): string {
-  const parts = [r.exceeds ? i18next.t("engine.report.exceeds") : null, indexNote(r), recutNote(results, r), errorText(r), warningText(r), originalNote(d)];
+  const parts = [pieceNote(d), advancedNote(d), r.exceeds ? i18next.t("engine.report.exceeds") : null, indexNote(r), recutNote(results, r), errorText(r), warningText(r), originalNote(d)];
   return parts.filter((p): p is string => !!p).join(" · ");
 }
 
@@ -57,7 +84,8 @@ function noteOf(results: LotResult[], r: LotResult, d: LotDoc | undefined): stri
  * Un lote sin detalle de documentos (resultado antiguo) ocupa una sola fila.
  */
 export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][] {
-  let order = 0;
+  const positions = originalPositions(f.results);
+  let seen = 0;
   const rows: string[][] = [REPORT_HEADER];
   for (const r of f.results) {
     const head = [lotLabel(r.n, r.part), r.file ?? ""];
@@ -67,7 +95,7 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
       continue;
     }
     docs.forEach((d, i) => {
-      order += 1;
+      const order = positions[seen++];
       rows.push([
         ...head,
         String(i + 1),
@@ -81,7 +109,7 @@ export function buildReportRows(f: Finished, leftOut: LeftOut[] = []): string[][
         d.sha256 ?? "",
         statusText(r.status),
         noteOf(f.results, r, d),
-        d.original?.target ?? "",
+        d.original?.target ?? (missingPieces(d.original) ? originalError(d.original) : ""),
       ]);
     });
   }

@@ -8,7 +8,7 @@ use vali_pdf_batcher_lib::models::{DocStatus, PlanConfig};
 use vali_pdf_batcher_lib::plan::plan_lots;
 use vali_pdf_batcher_lib::sample;
 
-const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
+const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true, split_oversized: false, fill_lookahead: 0 };
 
 fn analyze(e: &common::Engines, set: &sample::SampleSet, password: Option<&str>) -> BTreeMap<String, DocStatus> {
     set.paths

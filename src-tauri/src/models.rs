@@ -33,6 +33,9 @@ pub struct DocInfo {
     /// Cifrado de permisos: abre sin clave pero con restricciones. Se une igualmente (spec §6.5).
     #[serde(default)]
     pub read_only: bool,
+    /// Pieza generada por el modo dividir (spec B): mismo `path` que el original, `pages` y `size` ya son los de la pieza.
+    #[serde(default)]
+    pub piece: Option<crate::engine::PieceInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,7 +49,16 @@ pub struct PlanConfig {
     /// `false`: «excede» ya con el límite reducido por la holgura.
     #[serde(default = "default_true")]
     pub exceeds_ignores_slack: bool,
+    /// Modo dividir (spec B): los documentos que exceden el límite se parten por páginas en piezas. Apagado por defecto.
+    #[serde(default)]
+    pub split_oversized: bool,
+    /// Optimizar relleno (spec A): 0 = apagado; 1–20 = cuántos documentos se miran hacia adelante para tapar el hueco del lote.
+    #[serde(default)]
+    pub fill_lookahead: u32,
 }
+
+/// Máximo de documentos que mira hacia adelante el modo «optimizar relleno».
+pub const MAX_LOOKAHEAD: u32 = 20;
 
 fn default_true() -> bool {
     true
@@ -74,6 +86,9 @@ impl PlanConfig {
         if self.slack_percent > 50 {
             return Err(Msg::new("engine.plan.slackTooBig").ipc());
         }
+        if self.fill_lookahead > MAX_LOOKAHEAD {
+            return Err(Msg::new("engine.plan.lookaheadTooBig").with("max", MAX_LOOKAHEAD).ipc());
+        }
         Ok(())
     }
 
@@ -93,6 +108,19 @@ pub struct Lot {
     pub est_bytes: u64,
     /// El documento (único del lote) supera por sí solo algún límite.
     pub exceeds: bool,
+    /// Documentos de este lote que se adelantaron (optimizar relleno), en el orden en que se colocaron.
+    #[serde(default)]
+    pub advanced: Vec<Advanced>,
+}
+
+/// Un documento que el modo «optimizar relleno» adelantó para tapar el hueco de un lote.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Advanced {
+    /// Índice en la lista de entrada.
+    pub doc: usize,
+    /// Su posición original (desde 1) entre los documentos planificados (sin contar los pendientes).
+    pub from: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -106,6 +134,12 @@ pub struct PlanStats {
     /// Lotes por debajo del 60 % del límite de páginas (sin contar los que exceden).
     pub low: u32,
     pub exceeds: u32,
+    /// Aprovechamiento del plan SIN optimizar relleno (solo con el modo encendido y límite de páginas).
+    #[serde(default)]
+    pub fill_before: Option<f64>,
+    /// Documentos adelantados en total.
+    #[serde(default)]
+    pub advanced: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

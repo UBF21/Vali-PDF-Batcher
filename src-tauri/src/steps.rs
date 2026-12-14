@@ -45,7 +45,7 @@ pub fn input_weights(inputs: &[MergeInput]) -> Vec<Weight> {
         .iter()
         .map(|i| Weight {
             pages: i.selected_pages(),
-            bytes: i.size.or_else(|| std::fs::metadata(&i.path).ok().map(|m| m.len())).unwrap_or(0),
+            bytes: i.est_bytes(),
         })
         .collect()
 }

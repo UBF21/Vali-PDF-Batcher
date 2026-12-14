@@ -1,5 +1,5 @@
 import i18next from "i18next";
-import { MAX_MB, MAX_PAGES, applySettingsEdit, hasLimit } from "./settings";
+import { MAX_MB, MAX_PAGES, applySettingsEdit, hasLimit, sanitizeLookahead } from "./settings";
 import { DEFAULT_SETTINGS, ORIGINALS_MODES, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
 
@@ -35,6 +35,9 @@ export const RULE_KEYS = [
   "lotMetadata",
   "indexSheet",
   "recutByWeight",
+  "splitOversized",
+  "fillOptimize",
+  "fillLookahead",
 ] as const;
 export type ProfileRules = Pick<Settings, (typeof RULE_KEYS)[number]>;
 
@@ -107,6 +110,10 @@ export function sanitizeRules(raw: unknown): ProfileRules {
     indexSheet: asBool(r.indexSheet, d.indexSheet),
     // Activo salvo que el perfil lo tenga apagado a propósito (un perfil antiguo sin el campo lo trae activo).
     recutByWeight: r.recutByWeight !== false,
+    // Opcionales y apagados por defecto: un perfil antiguo (sin los campos) conserva el plan de siempre.
+    splitOversized: r.splitOversized === true,
+    fillOptimize: r.fillOptimize === true,
+    fillLookahead: sanitizeLookahead(r.fillLookahead),
   };
   return hasLimit(rules) ? rules : { ...rules, maxPages: d.maxPages, maxBytes: d.maxBytes };
 }

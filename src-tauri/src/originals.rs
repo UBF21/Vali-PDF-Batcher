@@ -9,6 +9,7 @@
 //! - Un fallo en un documento se informa en su resultado y no detiene a los demás.
 use crate::i18n::{Locale, Msg};
 use crate::merge::{changed_since_analysis, LotResult, LotStatus, MergeRequest, OriginalOutcome, OriginalsMode};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -162,17 +163,38 @@ pub fn apply_originals_with(req: &MergeRequest, results: &mut [LotResult], betwe
     let dir = originals_dir(req);
     let remove = req.originals == OriginalsMode::Move;
     let l = Locale::parse(&req.extras.locale);
-    for r in results.iter_mut().filter(|r| r.status == LotStatus::Sealed) {
+    // Un documento dividido en piezas (spec B) solo se copia o mueve cuando TODAS sus piezas quedaron en lotes sellados y verificados,
+    // y se hace UNA vez (no una por pieza). Por eso se cuenta, por ruta, cuántas piezas pidió la corrida y cuántas se sellaron.
+    let mut expected: HashMap<String, usize> = HashMap::new();
+    for i in req.lots.iter().flat_map(|j| j.inputs.iter()) {
+        *expected.entry(i.path.to_string_lossy().into_owned()).or_default() += 1;
+    }
+    let intact: Vec<bool> = results.iter().map(|r| r.status == LotStatus::Sealed && sealed_output_is_intact(r)).collect();
+    // (piezas selladas, todas con su PDF intacto)
+    let mut sealed: HashMap<String, (usize, bool)> = HashMap::new();
+    for (r, ok) in results.iter().zip(&intact).filter(|(r, _)| r.status == LotStatus::Sealed) {
+        for d in &r.docs {
+            let e = sealed.entry(d.path.clone()).or_insert((0, true));
+            e.0 += 1;
+            e.1 &= *ok;
+        }
+    }
+    let mut done: HashMap<String, OriginalOutcome> = HashMap::new();
+    for (r, r_intact) in results.iter_mut().zip(intact).filter(|(r, _)| r.status == LotStatus::Sealed) {
         let Some(job) = req.lots.iter().find(|l| l.n == r.n) else { continue };
-        let intact = sealed_output_is_intact(r);
         // Por ruta, no por posición: un documento excluido del lote (cambió o desapareció) no figura en `r.docs`.
         for doc in r.docs.iter_mut() {
             let Some(input) = job.inputs.iter().find(|i| i.path.to_string_lossy() == doc.path.as_str()) else { continue };
             between();
-            doc.original = Some(if intact {
-                process_one(input, &dir, remove, l)
-            } else {
+            let (count, all_intact) = sealed.get(&doc.path).copied().unwrap_or((0, true));
+            doc.original = Some(if !r_intact {
                 fail(Msg::new("engine.originals.notVerified"), l)
+            } else if count < expected.get(&doc.path).copied().unwrap_or(1) {
+                fail(Msg::new("engine.originals.missingPieces"), l)
+            } else if !all_intact {
+                fail(Msg::new("engine.originals.notVerified"), l)
+            } else {
+                done.entry(doc.path.clone()).or_insert_with(|| process_one(input, &dir, remove, l)).clone()
             });
         }
     }

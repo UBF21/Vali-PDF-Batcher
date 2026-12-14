@@ -9,7 +9,7 @@ fn source(dir: &Path, name: &str, content: &[u8]) -> MergeInput {
     let p = dir.join(name);
     fs::write(&p, content).unwrap();
     let m = fs::metadata(&p).unwrap();
-    MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)), ranges: Vec::new(), piece: None }
+    MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)), ranges: Vec::new(), piece: None, from_pos: None }
 }
 
 fn req(dest: &Path, mode: OriginalsMode, lots: Vec<Vec<MergeInput>>) -> MergeRequest {
@@ -61,7 +61,8 @@ fn sealed(r: &MergeRequest, status: impl Fn(u32) -> LotStatus) -> Vec<LotResult>
                     .map(|i| LotDoc {
                         name: i.path.file_name().unwrap().to_string_lossy().into_owned(),
                         path: i.path.to_string_lossy().into_owned(),
-                        piece: None,
+                        piece: i.piece,
+                        from_pos: None,
                         pages: 1,
                         start_page: 1,
                         end_page: 1,
@@ -246,7 +247,7 @@ fn long_paths_over_260_characters_are_handled() {
     let p = deep.join("a.pdf");
     fs::write(long(&p), b"larga").unwrap();
     let m = fs::metadata(long(&p)).unwrap();
-    let a = MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)), ranges: Vec::new(), piece: None };
+    let a = MergeInput { path: p, password: None, pages: 1, size: Some(m.len()), modified: Some(mtime_secs(&m)), ranges: Vec::new(), piece: None, from_pos: None };
     let r = req(&t.path().join("out"), OriginalsMode::Move, vec![vec![a.clone()]]);
     let mut res = sealed(&r, all_sealed);
     let dir = apply_originals(&r, &mut res).unwrap();
@@ -300,4 +301,68 @@ fn a_document_excluded_from_a_sealed_lot_is_not_moved_and_the_others_are_matched
     assert_eq!(fs::read(dir.join("c.pdf")).unwrap(), b"C", "c no se confundió con b");
     assert_eq!(res[0].docs.len(), 2);
     assert!(res[0].docs.iter().all(|d| d.original.as_ref().is_some_and(|o| o.error.is_none())));
+}
+
+/// Un original dividido en tres piezas (una por lote) y otro documento entero.
+fn split_setup(t: &Path, mode: OriginalsMode) -> (MergeRequest, MergeInput) {
+    let big = source(&t.join("in"), "informe.pdf", b"CONTENIDO DEL INFORME");
+    let other = source(&t.join("in"), "otro.pdf", b"OTRO");
+    let piece = |n: u32, from: u32, to: u32| MergeInput {
+        pages: 120,
+        ranges: vec![crate::engine::PageRange { from, to }],
+        piece: Some(crate::engine::PieceInfo { n, total: 3, from, to, original_pages: 120, original_size: 0 }),
+        ..big.clone()
+    };
+    let r = req(&t.join("out"), mode, vec![vec![piece(1, 1, 40)], vec![piece(2, 41, 80), other.clone()], vec![piece(3, 81, 120)]]);
+    (r, big)
+}
+
+#[test]
+fn a_split_original_moves_once_and_only_when_every_piece_was_sealed() {
+    let t = tempdir().unwrap();
+    let (r, big) = split_setup(t.path(), OriginalsMode::Move);
+    let mut res = sealed(&r, all_sealed);
+    let dir = apply_originals(&r, &mut res).unwrap();
+    assert!(!big.path.exists(), "con todas las piezas selladas el original se movió");
+    let moved: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(moved.len(), 2, "una sola copia del original (no una por pieza) y el otro documento: {moved:?}");
+    assert_eq!(fs::read(dir.join("informe.pdf")).unwrap(), b"CONTENIDO DEL INFORME");
+    let targets: Vec<_> = res.iter().flat_map(|r| &r.docs).filter(|d| d.path.ends_with("informe.pdf")).map(|d| d.original.clone().unwrap().target).collect();
+    assert_eq!(targets.len(), 3);
+    assert!(targets.iter().all(|x| x == &targets[0] && x.is_some()), "las tres piezas apuntan al mismo destino");
+}
+
+#[test]
+fn a_split_original_stays_put_when_any_piece_is_not_sealed() {
+    for failed in 1..=3 {
+        let t = tempdir().unwrap();
+        let (r, big) = split_setup(t.path(), OriginalsMode::Move);
+        let mut res = sealed(&r, |n| if n == failed { LotStatus::Failed } else { LotStatus::Sealed });
+        apply_originals(&r, &mut res);
+        assert!(big.path.exists(), "lote {failed} fallido: el original no se mueve");
+        assert!(!t.path().join("out").join("Procesados").join("informe.pdf").exists());
+        let outcomes: Vec<_> = res.iter().filter(|x| x.status == LotStatus::Sealed).flat_map(|x| &x.docs).filter(|d| d.path.ends_with("informe.pdf")).collect();
+        assert_eq!(outcomes.len(), 2);
+        for d in outcomes {
+            let o = d.original.clone().unwrap();
+            assert!(o.target.is_none());
+            assert_eq!(o.error_msg.unwrap().code, "engine.originals.missingPieces");
+        }
+        // El documento entero de un lote sellado sí se movió.
+        assert!(!t.path().join("in").join("otro.pdf").exists() || failed == 2);
+    }
+}
+
+#[test]
+fn a_split_original_is_not_touched_if_one_pieces_output_is_not_intact() {
+    let t = tempdir().unwrap();
+    let (r, big) = split_setup(t.path(), OriginalsMode::Copy);
+    let mut res = sealed(&r, all_sealed);
+    fs::write(t.path().join("out").join("L3.pdf"), b"cambiado").unwrap();
+    apply_originals(&r, &mut res);
+    assert!(big.path.exists());
+    assert!(!t.path().join("out").join("Procesados").join("informe.pdf").exists());
+    for d in res.iter().flat_map(|x| &x.docs).filter(|d| d.path.ends_with("informe.pdf")) {
+        assert!(d.original.as_ref().unwrap().target.is_none(), "{d:?}");
+    }
 }

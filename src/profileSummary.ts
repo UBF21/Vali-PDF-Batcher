@@ -11,6 +11,10 @@ export function summarizeRules(r: ProfileRules): { label: string; value: string 
   const t = i18next.t.bind(i18next);
   const order = t(`profiles.summary.order_${r.order}`);
   const recut = r.recutByWeight === false ? [{ label: t("profiles.summary.recut"), value: t("profiles.summary.no") }] : [];
+  const optional = [
+    ...(r.splitOversized ? [{ label: t("profiles.summary.splitOversized"), value: t("profiles.summary.yes") }] : []),
+    ...(r.fillOptimize ? [{ label: t("profiles.summary.fillOptimize"), value: t("profiles.brief.fill", { count: r.fillLookahead }) }] : []),
+  ];
   return [
     { label: t("profiles.summary.pages"), value: r.maxPages == null ? t("profiles.summary.unlimited") : String(r.maxPages) },
     { label: t("profiles.summary.weight"), value: r.maxBytes == null ? t("profiles.summary.unlimited") : t("profiles.summary.weightValue", { mb: megabytes(r.maxBytes), slack: r.slackPercent }) },
@@ -25,5 +29,6 @@ export function summarizeRules(r: ProfileRules): { label: string; value: string 
     { label: t("profiles.summary.runSummary"), value: yesNo(r.summary) },
     { label: t("profiles.summary.checkDuplicates"), value: yesNo(r.checkDuplicates) },
     ...recut,
+    ...optional,
   ];
 }

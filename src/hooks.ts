@@ -4,6 +4,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart } from "./lots";
+import { effectiveLookahead } from "./settings";
 import { moveInOrder, moveToLot as moveToLotOrder } from "./manualOrder";
 import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Progress, Settings, SpaceCheck } from "./types";
 
@@ -131,14 +132,17 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const analyzed = useMemo(() => analysis?.docs ?? [], [analysis]);
   const ordered = planned?.ordered ?? null;
 
+  const lookahead = effectiveLookahead(settings);
   const config: PlanConfig = useMemo(
     () => ({
       maxPages: settings.maxPages,
       maxBytes: settings.maxBytes,
       slackPercent: settings.slackPercent,
       exceedsIgnoresSlack: settings.exceedsIgnoresSlack,
+      splitOversized: settings.splitOversized,
+      fillLookahead: lookahead,
     }),
-    [settings.maxPages, settings.maxBytes, settings.slackPercent, settings.exceedsIgnoresSlack],
+    [settings.maxPages, settings.maxBytes, settings.slackPercent, settings.exceedsIgnoresSlack, settings.splitOversized, lookahead],
   );
 
   // Analiza solo cuando cambia la lista de archivos.

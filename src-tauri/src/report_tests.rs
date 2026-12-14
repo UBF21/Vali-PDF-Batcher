@@ -11,6 +11,7 @@ fn doc(name: &str, start: u32, end: u32) -> LotDoc {
         pages: end - start + 1,
         start_page: start,
         piece: None,
+        from_pos: None,
         end_page: end,
         size: Some(1000),
         sha256: None,
@@ -387,4 +388,77 @@ fn the_report_file_follows_the_language_of_the_request() {
     let text = fs::read_to_string(&r.files[0].path).unwrap();
     assert!(text.starts_with('\u{FEFF}') && text.contains("\"lote\",\"archivo_salida\"") && text.contains("\"Sealed\""), "{text}");
     assert!(r.files[0].path.contains("Reporte_2026-12-08_09-05"), "el prefijo no depende del idioma: {}", r.files[0].path);
+}
+
+fn piece_doc(name: &str, n: u32, from: u32, to: u32) -> LotDoc {
+    LotDoc {
+        piece: Some(crate::engine::PieceInfo { n, total: 3, from, to, original_pages: 120, original_size: 0 }),
+        path: r"C:\entrada\informe.pdf".into(),
+        ..doc(name, 1, to - from + 1)
+    }
+}
+
+#[test]
+fn a_piece_row_carries_its_name_pages_and_the_piece_note_and_the_pages_add_up_to_the_original() {
+    let res = vec![
+        lot(1, LotStatus::Sealed, vec![piece_doc("informe_parte1.pdf", 1, 1, 40)]),
+        lot(2, LotStatus::Sealed, vec![piece_doc("informe_parte2.pdf", 2, 41, 80)]),
+        lot(3, LotStatus::Sealed, vec![piece_doc("informe_parte3.pdf", 3, 81, 120)]),
+    ];
+    let rows = report_rows(&res, &[]);
+    assert_eq!(rows[2][4], "informe_parte2.pdf");
+    assert_eq!(rows[2][5], r"C:\entrada\informe.pdf", "la ruta es la del original");
+    assert_eq!(rows[2][12], "pieza 2/3 de un documento dividido (págs 41–80 del original)");
+    assert_eq!(rows[1..].iter().map(|r| r[6].parse::<u32>().unwrap()).sum::<u32>(), 120);
+    let en = report_rows_l(Locale::En, &res, &[]);
+    assert_eq!(en[3][12], "piece 3/3 of a split document (pages 81–120 of the original)");
+}
+
+#[test]
+fn a_piece_whose_siblings_were_not_sealed_says_the_original_was_not_moved() {
+    let mut res = vec![lot(1, LotStatus::Sealed, vec![piece_doc("informe_parte1.pdf", 1, 1, 40)])];
+    let msg = Msg::new("engine.originals.missingPieces");
+    res[0].docs[0].original = Some(OriginalOutcome { target: None, error: Some(msg.render(Locale::Es)), error_msg: Some(msg) });
+    let row = &report_rows(&res, &[])[1];
+    assert_eq!(row[13], "no se movió: faltan piezas");
+    assert!(!row[12].contains("Original no movido"), "no es un fallo de este documento: {}", row[12]);
+}
+
+#[test]
+fn an_advanced_document_reports_its_original_position_and_the_rest_keep_theirs() {
+    // Lista original [A, B, C, D]; el plan puso C en el lote 1: [A, C] y [B, D].
+    let mut c = doc("c.pdf", 3, 3);
+    c.from_pos = Some(3);
+    let res = vec![
+        lot(1, LotStatus::Sealed, vec![doc("a.pdf", 1, 2), c]),
+        lot(2, LotStatus::Sealed, vec![doc("b.pdf", 1, 2), doc("d.pdf", 3, 4)]),
+    ];
+    let rows = report_rows(&res, &[]);
+    let by_name = |n: &str| rows.iter().find(|r| r[4] == n).unwrap().clone();
+    assert_eq!((by_name("a.pdf")[2].as_str(), by_name("a.pdf")[3].as_str()), ("1", "1"));
+    assert_eq!((by_name("c.pdf")[2].as_str(), by_name("c.pdf")[3].as_str()), ("2", "3"), "orden_en_lote 2, orden_original 3");
+    assert_eq!(by_name("c.pdf")[12], "adelantado desde #3");
+    assert_eq!(by_name("b.pdf")[3], "2");
+    assert_eq!(by_name("d.pdf")[3], "4");
+    assert_eq!(by_name("a.pdf")[12], "");
+    assert_eq!(report_rows_l(Locale::En, &res, &[])[2][12], "moved ahead from #3");
+}
+
+#[test]
+fn without_advanced_documents_the_original_order_is_the_running_order_as_before() {
+    let res = vec![lot(1, LotStatus::Sealed, vec![doc("a.pdf", 1, 2), doc("b.pdf", 3, 3)]), lot(2, LotStatus::Sealed, vec![doc("c.pdf", 1, 1)])];
+    assert_eq!(report_rows(&res, &[]).iter().skip(1).map(|r| r[3].clone()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
+}
+
+#[test]
+fn the_summary_lists_the_lookahead_and_the_split_rules() {
+    let t = tempfile::tempdir().unwrap();
+    let mut r = request(t.path());
+    let rows = summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now());
+    let get = |rows: &Vec<Vec<String>>, k: &str| rows.iter().find(|x| x[0] == k).unwrap()[1].clone();
+    assert_eq!((get(&rows, "optimizar_relleno").as_str(), get(&rows, "dividir_documentos").as_str()), ("no", "no"));
+    r.extras.rules.fill_lookahead = 5;
+    r.extras.rules.split_oversized = true;
+    let rows = summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now());
+    assert_eq!((get(&rows, "optimizar_relleno").as_str(), get(&rows, "dividir_documentos").as_str()), ("sí (k = 5)", "sí"));
 }

@@ -15,7 +15,7 @@ fn reads_page_counts_and_merges_the_corpus() {
     let mut inputs = Vec::new();
     for p in corpus() {
         match reader.inspect(&p, None) {
-            Ok(i) => inputs.push(MergeInput { path: p, password: None, pages: i.pages, size: None, modified: None, ranges: Vec::new(), piece: None }),
+            Ok(i) => inputs.push(MergeInput { path: p, password: None, pages: i.pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }),
             Err(e) => println!("omitido {}: {e}", p.display()),
         }
     }

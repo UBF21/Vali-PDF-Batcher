@@ -9,6 +9,8 @@ import { DEFAULT_SETTINGS, type Settings } from "./types";
 import type { ProfileRules } from "./profiles";
 import { LimitPresets } from "./LimitPresets";
 import { FIELD, Field, SelectRule, SwitchRule } from "./rulesUi";
+import { ConfirmDialog } from "./ConfirmDialog";
+import type { PlanStats } from "./types";
 
 /** Selector rápido de perfil (spec §7.5): lo que ofrece, cuál está activo y si las reglas ya no coinciden con él. */
 export interface PanelProfiles {
@@ -25,6 +27,42 @@ export interface SectionProps {
   s: Settings;
   onChange: (n: Settings) => void;
   disabled: boolean;
+  /** Estadísticas del plan vigente: «optimizar relleno» las usa para decir que el orden ya era el más compacto. */
+  stats?: PlanStats | null;
+}
+
+/**
+ * «Dividir los documentos que exceden»: la única función que corta un documento. La primera vez que se enciende pide confirmación
+ * (el aviso se recuerda con `splitAck`); apagarlo no pregunta nada.
+ */
+function SplitRule({ s, onChange, disabled }: SectionProps) {
+  const { t } = useLocale();
+  const [asking, setAsking] = useState(false);
+  const change = (on: boolean) => {
+    if (on && !s.splitAck) setAsking(true);
+    else onChange({ ...s, splitOversized: on });
+  };
+  return (
+    <>
+      <SwitchRule
+        label={t("rules.split.label")}
+        checked={s.splitOversized}
+        disabled={disabled}
+        onChange={change}
+        help={{ topic: t("rules.split.topic"), text: t("rules.split.help") }}
+      />
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t("rules.split.ack.title")}
+        description={t("rules.split.ack.body")}
+        keep={t("rules.split.ack.keep")}
+        confirm={t("rules.split.ack.confirm")}
+        destructive={false}
+        onConfirm={() => onChange({ ...s, splitOversized: true, splitAck: true })}
+      />
+    </>
+  );
 }
 
 export function ProfilePicker({
@@ -216,6 +254,7 @@ export function LimitsSection({
           help={{ topic: t("rules.recut.topic"), text: mbText.trim() === "" ? `${t("rules.recut.help")} ${t("rules.recut.needsLimit")}` : t("rules.recut.help") }}
         />
       </MoreOptions>
+      <SplitRule s={s} onChange={onChange} disabled={disabled} />
       {limitsFromText(pagesText, mbText) === null && (
         <p
           role="status"

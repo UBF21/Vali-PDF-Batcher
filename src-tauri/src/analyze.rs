@@ -26,11 +26,11 @@ pub fn inspect_one_with(reader: &dyn PdfReader, path: &str, password: Option<&st
         .map_or(0, |d| d.as_secs() as i64);
     // Un archivo solo en la nube no se abre: PDFium lo descargaría entero (spec §13).
     if crate::cloud::is_cloud_only(p) {
-        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::CloudOnly, modified, created, read_only: false };
+        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::CloudOnly, modified, created, read_only: false, piece: None };
     }
     // Archivo abierto por otro programa (escáner, Word, antivirus): se reintenta la lectura 3 veces y, si no cede, queda «en uso».
     if meta.is_some() && retry::open_read(p, None, Some(budget)).is_err_and(|e| retry::is_transient_lock_for(&e, p)) {
-        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::InUse, modified, created, read_only: false };
+        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::InUse, modified, created, read_only: false, piece: None };
     }
     let (status, pages) = match reader.inspect(p, password) {
         Ok(i) if i.pages == 0 => (DocStatus::ZeroPages, Some(0)),
@@ -45,7 +45,7 @@ pub fn inspect_one_with(reader: &dyn PdfReader, path: &str, password: Option<&st
         Err(_) => (DocStatus::Corrupt, None),
     };
     let read_only = status == DocStatus::Ok && reader.is_restricted(p);
-    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified, created, read_only }
+    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified, created, read_only, piece: None }
 }
 
 /// Analiza todas las rutas, avisando tras cada una con (hechos, total).
@@ -137,7 +137,7 @@ mod tests {
         // Escanear la carpeta lo incluye (por su extensión) sin leerlo.
         assert_eq!(crate::scan::expand_paths(&[t.path().to_string_lossy().into_owned()]), vec![p.clone()]);
         // Si se cuela en un lote, se excluye con aviso en vez de descargarlo.
-        let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None, ranges: Vec::new(), piece: None };
+        let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None, ranges: Vec::new(), piece: None, from_pos: None };
         assert!(crate::merge::changed_since_analysis(&input).is_some_and(|m| m.contains("nube")));
     }
 

@@ -8,6 +8,7 @@ import { formatBytes, formatPages } from "./format";
 import type { Item } from "./LotGridSections";
 import { rangeText } from "./lotText";
 import { PasswordField } from "./PendingPasswords";
+import { docKey } from "./lots";
 import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus } from "./types";
 
@@ -133,7 +134,7 @@ function CardCaption({ item, selected, duplicate, caps, api }: { item: Item; sel
       </div>
       <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {pending ? <PendingStatus doc={doc} /> : <span className="tabular-nums">{range ? rangeText(t, range) : ""}</span>}
-        {!pending && <DocFlags doc={doc} duplicate={duplicate} onShowDuplicates={caps.duplicates ? api.showDuplicates : undefined} />}
+        {!pending && <DocFlags doc={doc} duplicate={duplicate} onShowDuplicates={caps.duplicates ? api.showDuplicates : undefined} advancedFrom={item.advancedFrom} />}
       </div>
     </>
   );
@@ -161,15 +162,15 @@ function useCardHandlers(item: Item, caps: CardCaps, api: CardApi) {
         toggle: toggle ? () => api.toggle(doc.path) : undefined,
         open: preview ? () => api.preview(doc.path, true) : undefined,
         move: move && order !== null ? (delta) => api.move(doc.path, delta) : undefined,
-        grid: (key) => api.navigate(doc.path, key),
+        grid: (key) => api.navigate(docKey(doc), key),
       }),
-    [api, toggle, preview, move, doc.path, order],
+    [api, toggle, preview, move, doc, order],
   );
   const onFocus = useCallback(
     (e: FocusEvent<HTMLElement>) => {
-      if (e.target === e.currentTarget) api.focused(doc.path);
+      if (e.target === e.currentTarget) api.focused(docKey(doc));
     },
-    [api, doc.path],
+    [api, doc],
   );
   return { onKeyDown, onFocus };
 }
@@ -192,7 +193,7 @@ export const Card = memo(function Card({ item, selected, duplicate, password, ca
   return (
     <Tag
       data-row
-      data-path={doc.path}
+      data-path={docKey(doc)}
       {...slotProps(slot)}
       aria-haspopup="menu"
       aria-keyshortcuts="Delete ArrowUp ArrowDown ContextMenu Shift+F10"

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, CircleAlert, Copy, Eye, FolderSearch, Info, Trash2, TriangleAlert } from "lucide-react";
+import type { TFunction } from "i18next";
+import { ArrowDown, ArrowUp, CircleAlert, Copy, CornerRightUp, Eye, FolderSearch, Info, Scissors, Trash2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -37,14 +38,19 @@ export function RevealButton({ doc, onReveal, className }: { doc: DocInfo; onRev
   );
 }
 
+/** Quitar una pieza quita el documento ORIGINAL con todas sus piezas: la etiqueta lo dice con el nombre del archivo. */
+function removeLabel(t: TFunction, doc: DocInfo): string {
+  return doc.piece ? t("row.removeWhole", { name: doc.path.split(/[\\/]/).pop() ?? doc.name }) : t("row.remove", { name: doc.name });
+}
+
 export function RemoveButton({ doc, onRemove, className }: { doc: DocInfo; onRemove: (path: string) => void; className?: string }) {
   const { t } = useTranslation();
   return (
     <Button type="button" variant="ghost" size="icon-lg"
       className={cn(BUTTON, "hover:text-destructive", className)}
       onClick={() => onRemove(doc.path)}
-      aria-label={t("row.remove", { name: doc.name })}
-      title={t("row.remove", { name: doc.name })}
+      aria-label={removeLabel(t, doc)}
+      title={removeLabel(t, doc)}
     >
       <Trash2 className="size-4" aria-hidden="true" />
     </Button>
@@ -129,10 +135,21 @@ export function PendingStatus({ doc }: { doc: DocInfo }) {
 }
 
 /** Avisos de un documento que sí se une: restricciones de permisos y copia de otro anterior. */
-export function DocFlags({ doc, duplicate, onShowDuplicates }: { doc: DocInfo; duplicate: boolean; onShowDuplicates?: (path: string) => void }) {
+export function DocFlags({ doc, duplicate, onShowDuplicates, advancedFrom }: { doc: DocInfo; duplicate: boolean; onShowDuplicates?: (path: string) => void; advancedFrom?: number }) {
   const { t } = useTranslation();
   return (
     <>
+      {doc.piece && (
+        <span data-piece className="flex items-center gap-1 text-xs text-muted-foreground" title={`${t("row.pieceTitle")} · ${t("row.willSplit", { count: doc.piece.total })}`}>
+          <Scissors className="size-3.5" aria-hidden />
+          {t("row.piece", { n: doc.piece.n, total: doc.piece.total, from: doc.piece.from, to: doc.piece.to, pages: doc.piece.originalPages })}
+        </span>
+      )}
+      {advancedFrom !== undefined && (
+        <span data-advanced role="img" className="flex items-center text-muted-foreground" aria-label={t("row.advanced", { from: advancedFrom })} title={t("row.advanced", { from: advancedFrom })}>
+          <CornerRightUp className="size-4" aria-hidden />
+        </span>
+      )}
       {doc.readOnly && (
         <span className="flex items-center gap-1 text-xs text-muted-foreground" title={t("row.readOnlyTitle")}>
           <Eye className="size-3.5" aria-hidden />

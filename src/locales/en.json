@@ -132,6 +132,28 @@
       "useDefault": "Use the default",
       "safe": "Only documents in batches that were sealed successfully are touched; if you cancel or a batch fails, its originals are left alone.",
       "safeMove": "An original is only removed from its folder once its copy has been verified. An existing file is never overwritten."
+    },
+    "split": {
+      "label": "Split documents that exceed the limit",
+      "topic": "split",
+      "help": "Instead of leaving them alone in their lot, they are cut into pieces of at most the limit. It is the only thing that cuts a document; your originals are not touched.",
+      "ack": {
+        "title": "Split documents",
+        "body": "Documents over the limit will be cut by pages into pieces. Each piece is marked in the list, the report and the bookmarks. Your originals are not modified.",
+        "keep": "Not now",
+        "confirm": "Turn on"
+      }
+    },
+    "fill": {
+      "label": "Optimize fill",
+      "topic": "optimize fill",
+      "help": "If a document does not fit, one of the next ones that does fit is used to fill the lot. This changes the order of some documents.",
+      "lookahead": "Look ahead up to {{n}} documents",
+      "lookaheadAria": "Documents to look ahead",
+      "lookaheadHelp": "Between 1 and 20. More documents fill better but move more.",
+      "manualOff": "Manual order is kept as is.",
+      "gain": "Optimized fill: {{before}} → {{after}}",
+      "noChange": "The order was already as compact as possible: no document was moved ahead."
     }
   },
   "run": {
@@ -327,7 +349,8 @@
       "noMetadata": "Merged without the batch metadata: {{detail}}",
       "sourceOutline": "The bookmarks that “{{name}}” already had were not kept: {{detail}}",
       "lockedRetried": "A file was in use by another program; the merge was retried {{count}} time and succeeded.",
-      "stepFailed": "Step {{n}} of {{total}} of the merge failed: {{detail}}"
+      "stepFailed": "Step {{n}} of {{total}} of the merge failed: {{detail}}",
+      "outlineClipped": "The original bookmarks were clipped to each piece's range."
     },
     "changed": {
       "gone": "“{{name}}” is gone or cannot be read.",
@@ -411,10 +434,13 @@
           "rename": "Rename with a suffix",
           "skip": "Skip",
           "overwrite": "Overwrite"
-        }
+        },
+        "fill": "yes (k = {{k}})"
       },
       "writeCreate": "Could not create {{name}}: {{detail}}",
-      "writeFail": "Could not write {{name}}: {{detail}}"
+      "writeFail": "Could not write {{name}}: {{detail}}",
+      "piece": "piece {{n}}/{{total}} of a split document (pages {{from}}–{{to}} of the original)",
+      "advanced": "moved ahead from #{{from}}"
     },
     "err": {
       "needsPassword": "The PDF needs a password",
@@ -466,7 +492,8 @@
       "limitZero": "Limits must be greater than zero.",
       "pagesTooBig": "The page limit cannot exceed {{max}}.",
       "bytesTooBig": "The weight limit is too large.",
-      "slackTooBig": "The weight margin cannot exceed 50%."
+      "slackTooBig": "The weight margin cannot exceed 50%.",
+      "lookaheadTooBig": "Look-ahead supports at most {{max}} documents."
     },
     "template": {
       "unclosed": "A closing brace “}” is missing in the template.",
@@ -486,7 +513,8 @@
       "changedWhileCopying": "“{{name}}” changed while it was being copied: it was not touched.",
       "removeFailed": "“{{name}}” was copied but could not be removed from its source: {{detail}}",
       "notVerified": "the batch PDF could not be verified: the originals were not touched.",
-      "isLink": "“{{name}}” is a link: its content was copied and the link was left where it was."
+      "isLink": "“{{name}}” is a link: its content was copied and the link was left where it was.",
+      "missingPieces": "not moved: pieces are missing"
     },
     "sample": {
       "create": "Could not create {{name}}: {{detail}}",
@@ -571,7 +599,9 @@
   "lots": {
     "cut": "Batch {{n}} · {{pages}} pages · ≈ {{size}}",
     "exceeds": "exceeds the limit",
-    "pendingHeader": "Pending · {{count}} · they stay out of the batches until you resolve them"
+    "pendingHeader": "Pending · {{count}} · they stay out of the batches until you resolve them",
+    "advancedCount_one": "{{count}} moved ahead",
+    "advancedCount_other": "{{count}} moved ahead"
   },
   "grid": {
     "list": "Documents by batch",
@@ -603,7 +633,9 @@
       "moveNeedsManual": "Move (needs manual order)",
       "moveNeedsManualHint": "Set the order to “Manual” in Rules to move documents between batches",
       "dupes": "View duplicates…",
-      "remove": "Remove from list"
+      "remove": "Remove from list",
+      "removeWhole": "Remove the whole document",
+      "movePieceHint": "Pieces stay together: move the whole document with Move up and Move down"
     },
     "many": {
       "remove": "Remove {{count}} selected from the list",
@@ -1094,7 +1126,9 @@
       "conflict_overwrite": "Overwrite",
       "originals_keep": "Leave them where they are",
       "originals_copy": "Copy them to a folder",
-      "originals_move": "Move them to a folder"
+      "originals_move": "Move them to a folder",
+      "splitOversized": "Split documents that exceed",
+      "fillOptimize": "Optimize fill"
     },
     "brief": {
       "pages_one": "{{count}} page",
@@ -1114,7 +1148,9 @@
       "indexSheet": "index sheet",
       "metadata": "metadata",
       "runSummary": "summary",
-      "noExtras": "none enabled"
+      "noExtras": "none enabled",
+      "split": "splits oversized ones",
+      "fill": "optimized fill ({{count}})"
     }
   },
   "onboarding": {
@@ -1265,7 +1301,14 @@
     "zoomTitle": "Enlarge thumbnail",
     "select": "Select {{name}}",
     "inUseHint": "Another program has this file open. Close it and try again.",
-    "retryInUse": "Retry reading"
+    "retryInUse": "Retry reading",
+    "piece": "Piece {{n}}/{{total}} · pages {{from}}–{{to}} of {{pages}}",
+    "pieceTitle": "Piece of a split document: the original is not modified",
+    "willSplit_one": "Will be split into {{count}} piece",
+    "willSplit_other": "Will be split into {{count}} pieces",
+    "cannotSplit": "A one-page document cannot be split.",
+    "advanced": "Moved ahead from position {{from}}",
+    "removeWhole": "Remove the whole document {{name}}"
   },
   "thumbui": {
     "locked": "Protected: no thumbnail until unlocked",

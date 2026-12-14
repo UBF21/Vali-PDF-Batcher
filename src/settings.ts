@@ -12,6 +12,26 @@ export function sanitizePanelSize(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? Math.min(60, Math.max(15, Math.round(v))) : DEFAULT_SETTINGS.rulesPanelSize;
 }
 
+/** Documentos que «optimizar relleno» mira hacia adelante: máximo que acepta el motor (src-tauri/src/models.rs: MAX_LOOKAHEAD). */
+export const MAX_LOOKAHEAD = 20;
+
+/** Entero de 1 a 20; cualquier otra cosa (texto, 0, decimal, fuera de rango) vuelve al valor por defecto. */
+export function sanitizeLookahead(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_LOOKAHEAD ? v : DEFAULT_SETTINGS.fillLookahead;
+}
+
+/** Documentos que se miran hacia adelante en el plan: 0 (apagado) si «optimizar relleno» está apagado o el orden es manual. */
+export function effectiveLookahead(s: Pick<Settings, "fillOptimize" | "fillLookahead" | "order">): number {
+  return s.fillOptimize && s.order !== "manual" ? s.fillLookahead : 0;
+}
+
+/** Lo que escribe una persona en el campo «Mirar hasta N»: entero acotado a 1–20; null si no es un número. */
+export function parseLookahead(v: string): number | null {
+  const t = v.trim().replace(",", ".");
+  if (t === "" || !Number.isFinite(Number(t))) return null;
+  return Math.min(MAX_LOOKAHEAD, Math.max(1, Math.floor(Number(t))));
+}
+
 /** El plan necesita al menos un límite; sin ninguno `plan_lots` rechaza todo. */
 export const hasLimit = (s: Pick<Settings, "maxPages" | "maxBytes">): boolean => s.maxPages != null || s.maxBytes != null;
 
@@ -41,6 +61,10 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     summary: merged.summary === true,
     lotMetadata: merged.lotMetadata === true,
     indexSheet: merged.indexSheet === true,
+    splitOversized: merged.splitOversized === true,
+    splitAck: merged.splitAck === true,
+    fillOptimize: merged.fillOptimize === true,
+    fillLookahead: sanitizeLookahead(merged.fillLookahead),
     rulesOpen: sanitizeOpenSections(merged.rulesOpen),
     // Abierto salvo que se haya guardado cerrado a propósito.
     rulesPanelOpen: merged.rulesPanelOpen !== false,

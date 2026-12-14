@@ -6,17 +6,20 @@ import type { RuleSection, Settings } from "./types";
 export function limitsSummary(s: Settings): string {
   const t = i18next.t.bind(i18next);
   const pages = s.maxPages != null ? t("profiles.brief.pages", { count: s.maxPages }) : t("profiles.brief.noPageLimit");
-  if (s.maxBytes == null) return `${pages} · ${t("profiles.brief.noWeightLimit")}`;
+  // Lo opcional solo se nombra cuando está encendido.
+  const split = s.splitOversized ? ` · ${t("profiles.brief.split")}` : "";
+  if (s.maxBytes == null) return `${pages} · ${t("profiles.brief.noWeightLimit")}${split}`;
   const slack = s.slackPercent > 0 ? ` (+${s.slackPercent} %)` : "";
   // Solo se nombra cuando está apagado: lo normal (re-cortar) no ocupa espacio.
   const recut = s.recutByWeight ? "" : ` · ${t("profiles.brief.noRecut")}`;
-  return `${pages} · ${Math.round(s.maxBytes / 1048576)} MB${slack}${recut}`;
+  return `${pages} · ${Math.round(s.maxBytes / 1048576)} MB${slack}${recut}${split}`;
 }
 
 export function orderSummary(s: Settings): string {
   const t = i18next.t.bind(i18next);
   const label = t(`profiles.summary.order_${s.order}`);
-  return `${label}${s.descending ? " ↓" : ""} · ${t(s.checkDuplicates ? "profiles.brief.checksDupes" : "profiles.brief.noCheckDupes")}`;
+  const fill = s.fillOptimize ? ` · ${t("profiles.brief.fill", { count: s.fillLookahead })}` : "";
+  return `${label}${s.descending ? " ↓" : ""} · ${t(s.checkDuplicates ? "profiles.brief.checksDupes" : "profiles.brief.noCheckDupes")}${fill}`;
 }
 
 export function outputSummary(s: Settings): string {

@@ -147,11 +147,21 @@ function killApp() {
 
 const reachable = (url) => fetch(url, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
 
+// Vite en reposo puede tardar más de 2 s en contestar la primera petición: se reintenta hasta `ms` antes de darlo por caído.
+async function reachableWithin(url, ms = 30000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await reachable(url)) return true;
+    if (Date.now() >= end) return false;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
 async function launch(opts = {}) {
   const exe = opts.exe ?? EXE;
   const embedded = Boolean(opts.exe) || Boolean(CUSTOM_EXE);
   const appUrl = embedded ? "http://tauri.localhost" : APP_URL;
-  if (!embedded) assert.ok(await reachable(DEV_URL), `Vite no está corriendo en ${DEV_URL} (ejecuta \`pnpm dev\`)`);
+  if (!embedded) assert.ok(await reachableWithin(DEV_URL), `Vite no está corriendo en ${DEV_URL} (ejecuta \`pnpm dev\`)`);
   assert.ok(fs.existsSync(exe), `Falta el binario: ${exe} (ejecuta cargo build en src-tauri)`);
   app = spawn(exe, [], {
     stdio: "ignore",

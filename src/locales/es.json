@@ -132,6 +132,28 @@
       "useDefault": "Usar la predeterminada",
       "safe": "Solo se actúa sobre los documentos de lotes que se sellaron bien; si cancelas o un lote falla, sus originales no se tocan.",
       "safeMove": "Un original solo se retira de su carpeta cuando su copia está verificada. Nunca se pisa un archivo existente."
+    },
+    "split": {
+      "label": "Dividir los documentos que exceden",
+      "topic": "dividir",
+      "help": "En vez de dejarlos solos en su lote, se parten en piezas de a lo sumo el límite. Es lo único que corta un documento; tus originales no se tocan.",
+      "ack": {
+        "title": "Dividir documentos",
+        "body": "Los documentos que superen el límite se cortarán por páginas en piezas. Cada pieza quedará indicada en la lista, el reporte y los marcadores. Tus originales no se modifican.",
+        "keep": "Ahora no",
+        "confirm": "Activar"
+      }
+    },
+    "fill": {
+      "label": "Optimizar relleno",
+      "topic": "optimizar relleno",
+      "help": "Si un documento no cabe, se busca entre los siguientes uno que sí quepa para llenar el lote. Cambia el orden de algunos documentos.",
+      "lookahead": "Mirar hasta {{n}} documentos adelante",
+      "lookaheadAria": "Documentos que se miran hacia adelante",
+      "lookaheadHelp": "Entre 1 y 20. Más documentos llenan mejor, pero mueven más.",
+      "manualOff": "El orden manual se respeta tal cual.",
+      "gain": "Relleno optimizado: {{before}} → {{after}}",
+      "noChange": "El orden ya era el más compacto: no se adelantó ningún documento."
     }
   },
   "run": {
@@ -327,7 +349,8 @@
       "noMetadata": "Se unió sin metadatos del lote: {{detail}}",
       "sourceOutline": "No se conservaron los marcadores que ya traía «{{name}}»: {{detail}}",
       "lockedRetried": "Algún archivo estaba en uso por otro programa; la unión se reintentó {{count}} vez y salió bien.",
-      "stepFailed": "Falló el tramo {{n}} de {{total}} de la unión: {{detail}}"
+      "stepFailed": "Falló el tramo {{n}} de {{total}} de la unión: {{detail}}",
+      "outlineClipped": "Los marcadores originales se recortaron al rango de cada pieza."
     },
     "changed": {
       "gone": "«{{name}}» ya no está o no se puede leer.",
@@ -411,10 +434,13 @@
           "rename": "Renombrar con sufijo",
           "skip": "Omitir",
           "overwrite": "Sobrescribir"
-        }
+        },
+        "fill": "sí (k = {{k}})"
       },
       "writeCreate": "No se pudo crear {{name}}: {{detail}}",
-      "writeFail": "No se pudo escribir {{name}}: {{detail}}"
+      "writeFail": "No se pudo escribir {{name}}: {{detail}}",
+      "piece": "pieza {{n}}/{{total}} de un documento dividido (págs {{from}}–{{to}} del original)",
+      "advanced": "adelantado desde #{{from}}"
     },
     "err": {
       "needsPassword": "El PDF necesita contraseña",
@@ -466,7 +492,8 @@
       "limitZero": "Los límites deben ser mayores que cero.",
       "pagesTooBig": "El límite de páginas no puede superar {{max}}.",
       "bytesTooBig": "El límite de peso es demasiado grande.",
-      "slackTooBig": "La holgura de peso no puede superar el 50 %."
+      "slackTooBig": "La holgura de peso no puede superar el 50 %.",
+      "lookaheadTooBig": "Mirar hacia adelante admite como máximo {{max}} documentos."
     },
     "template": {
       "unclosed": "Falta cerrar una llave «}» en la plantilla.",
@@ -486,7 +513,8 @@
       "changedWhileCopying": "«{{name}}» cambió mientras se copiaba: no se tocó.",
       "removeFailed": "«{{name}}» se copió pero no se pudo retirar del origen: {{detail}}",
       "notVerified": "el PDF del lote no se pudo verificar: los originales no se tocaron.",
-      "isLink": "«{{name}}» es un enlace: se copió su contenido y el enlace se dejó donde estaba."
+      "isLink": "«{{name}}» es un enlace: se copió su contenido y el enlace se dejó donde estaba.",
+      "missingPieces": "no se movió: faltan piezas"
     },
     "sample": {
       "create": "No se pudo crear {{name}}: {{detail}}",
@@ -571,7 +599,9 @@
   "lots": {
     "cut": "Lote {{n}} · {{pages}} págs · ≈ {{size}}",
     "exceeds": "excede el límite",
-    "pendingHeader": "Pendientes · {{count}} · quedan fuera de los lotes hasta que los resuelvas"
+    "pendingHeader": "Pendientes · {{count}} · quedan fuera de los lotes hasta que los resuelvas",
+    "advancedCount_one": "{{count}} adelantado",
+    "advancedCount_other": "{{count}} adelantados"
   },
   "grid": {
     "list": "Documentos por lote",
@@ -603,7 +633,9 @@
       "moveNeedsManual": "Mover (requiere orden manual)",
       "moveNeedsManualHint": "Cambia el orden a «Manual» en Reglas para mover documentos entre lotes",
       "dupes": "Ver duplicados…",
-      "remove": "Quitar de la lista"
+      "remove": "Quitar de la lista",
+      "removeWhole": "Quitar el documento completo",
+      "movePieceHint": "Las piezas van juntas: mueve el documento completo con Subir y Bajar"
     },
     "many": {
       "remove": "Quitar {{count}} seleccionados de la lista",
@@ -1094,7 +1126,9 @@
       "conflict_overwrite": "Sobrescribir",
       "originals_keep": "Dejarlos donde están",
       "originals_copy": "Copiarlos a una carpeta",
-      "originals_move": "Moverlos a una carpeta"
+      "originals_move": "Moverlos a una carpeta",
+      "splitOversized": "Dividir documentos que exceden",
+      "fillOptimize": "Optimizar relleno"
     },
     "brief": {
       "pages_one": "{{count}} pág",
@@ -1114,7 +1148,9 @@
       "indexSheet": "hoja índice",
       "metadata": "metadatos",
       "runSummary": "resumen",
-      "noExtras": "ninguno activado"
+      "noExtras": "ninguno activado",
+      "split": "divide los que exceden",
+      "fill": "relleno optimizado ({{count}})"
     }
   },
   "onboarding": {
@@ -1265,7 +1301,14 @@
     "zoomTitle": "Ampliar miniatura",
     "select": "Seleccionar {{name}}",
     "inUseHint": "Otro programa tiene este archivo abierto. Ciérralo y reintenta.",
-    "retryInUse": "Reintentar lectura"
+    "retryInUse": "Reintentar lectura",
+    "piece": "Pieza {{n}}/{{total}} · págs {{from}}–{{to}} de {{pages}}",
+    "pieceTitle": "Pieza de un documento dividido: el original no se modifica",
+    "willSplit_one": "Se dividirá en {{count}} pieza",
+    "willSplit_other": "Se dividirá en {{count}} piezas",
+    "cannotSplit": "No se puede dividir un documento de una sola página.",
+    "advanced": "Adelantado desde la posición {{from}}",
+    "removeWhole": "Quitar el documento completo {{name}}"
   },
   "thumbui": {
     "locked": "Protegido: sin miniatura hasta desbloquear",

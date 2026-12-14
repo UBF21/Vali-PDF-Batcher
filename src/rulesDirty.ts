@@ -3,8 +3,8 @@ import type { RuleSection, Settings } from "./types";
 
 /** Reglas de perfil que muestra cada sección del panel. */
 const KEYS: Record<RuleSection, readonly (keyof ProfileRules)[]> = {
-  limits: ["maxPages", "maxBytes", "slackPercent", "exceedsIgnoresSlack", "recutByWeight"],
-  order: ["order", "descending", "checkDuplicates"],
+  limits: ["maxPages", "maxBytes", "slackPercent", "exceedsIgnoresSlack", "recutByWeight", "splitOversized"],
+  order: ["order", "descending", "checkDuplicates", "fillOptimize", "fillLookahead"],
   output: ["layout", "conflict", "template", "originals", "originalsDir"],
   extras: ["bookmarks", "indexSheet", "lotMetadata", "summary"],
 };

@@ -34,7 +34,7 @@ fn probe_fixture_folder() {
     for d in &docs {
         println!("{:<26} {:?} pages={:?} read_only={}", d.name, d.status, d.pages, d.read_only);
     }
-    let cfg = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
+    let cfg = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true, split_oversized: false, fill_lookahead: 0 };
     let plan = plan_lots(&docs, &cfg).unwrap();
     println!("lotes={} pendientes={:?}", plan.lots.len(), plan.pending);
     let req = MergeRequest {
@@ -51,7 +51,7 @@ fn probe_fixture_folder() {
                         password: if docs[*i].name == "cifrado_con_clave.pdf" { pass.as_deref().map(Into::into) } else { None },
                         pages: docs[*i].pages.unwrap_or(0),
                         size: Some(docs[*i].size),
-                        modified: Some(docs[*i].modified), ranges: Vec::new(), piece: None })
+                        modified: Some(docs[*i].modified), ranges: Vec::new(), piece: None, from_pos: None })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap_or(&l.docs[0])].name.clone(),

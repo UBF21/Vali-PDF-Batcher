@@ -8,6 +8,8 @@ export interface Item {
   doc: DocInfo;
   order: number | null;
   range: { from: number; to: number } | null;
+  /** Posición original (desde 1) si «optimizar relleno» adelantó el documento. */
+  advancedFrom?: number;
 }
 
 export interface Section {
@@ -28,7 +30,12 @@ export function sectionsOf(rows: Row[]): Section[] {
     else {
       const section = out.at(-1);
       const pages = r.doc.pages ?? 0;
-      section?.items.push({ doc: r.doc, order: (section.items.length ?? 0) + 1, range: { from: offset, to: offset + Math.max(pages, 1) - 1 } });
+      section?.items.push({
+        doc: r.doc,
+        order: (section.items.length ?? 0) + 1,
+        range: { from: offset, to: offset + Math.max(pages, 1) - 1 },
+        ...(r.advancedFrom !== undefined ? { advancedFrom: r.advancedFrom } : {}),
+      });
       offset += pages;
     }
   }

@@ -8,7 +8,7 @@ import type { CardApi, CardCaps } from "./LotCard";
 import { CardOf, sectionLabel, SectionHeader, type GridShared, type LotGridProps, type NavFn } from "./LotGridParts";
 import { sectionsOf, type Section } from "./LotGridSections";
 import { LotGridVirtual } from "./LotGridVirtual";
-import { buildRows } from "./lots";
+import { buildRows, docKey } from "./lots";
 
 export type { LotGridProps } from "./LotGridParts";
 
@@ -66,7 +66,7 @@ function LotGridStatic({ sections, shared }: { sections: Section[]; shared: Grid
             <SectionHeader header={s.header} maxPages={shared.props.maxPages} flashing={s.header.kind === "lot" && (shared.props.flash?.has(s.header.lot.n) ?? false)} />
             <ul aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(168px,200px))] gap-x-4 gap-y-6 px-2 pb-2">
               {s.items.map((item, i) => (
-                <CardOf key={`${item.doc.path}${i}`} item={item} shared={shared} />
+                <CardOf key={`${docKey(item.doc)}${i}`} item={item} shared={shared} />
               ))}
             </ul>
           </section>

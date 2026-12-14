@@ -6,7 +6,8 @@ import type { Lot } from "./types";
 export function cutText(t: TFunction, lot: Lot, maxPages: number | null): string {
   const pages = `${lot.pages}${maxPages ? `/${maxPages}` : ""}`;
   const base = t("lots.cut", { n: lot.n, pages, size: formatBytes(lot.estBytes) });
-  return lot.exceeds ? `${base} · ${t("lots.exceeds")}` : base;
+  const advanced = lot.advanced?.length ? ` · ${t("lots.advancedCount", { count: lot.advanced.length })}` : "";
+  return lot.exceeds ? `${base}${advanced} · ${t("lots.exceeds")}` : `${base}${advanced}`;
 }
 
 /** Rango de páginas que ocupa un documento dentro de su lote: «Pág 3» o «Págs 4–9». */

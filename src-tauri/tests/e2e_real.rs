@@ -16,7 +16,7 @@ use vali_pdf_batcher_lib::models::{DocInfo, DocStatus, Plan, PlanConfig};
 use vali_pdf_batcher_lib::order::{sort_docs, OrderKey};
 use vali_pdf_batcher_lib::{plan::plan_lots, scan::expand_paths};
 
-const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
+const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true, split_oversized: false, fill_lookahead: 0 };
 
 /// Carpeta -> documentos analizados con PDFium y ordenados de forma natural.
 fn analyze(e: &Engines, dir: &Path, passwords: &BTreeMap<&str, &str>) -> Vec<DocInfo> {
@@ -47,7 +47,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path, passwords: &BTreeMap<&str
                         pages: docs[*i].pages.unwrap_or(0),
                         // Como la interfaz: lo que vio el análisis, para revalidar antes de unir.
                         size: Some(docs[*i].size),
-                        modified: Some(docs[*i].modified), ranges: Vec::new(), piece: None })
+                        modified: Some(docs[*i].modified), ranges: Vec::new(), piece: None, from_pos: None })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap_or(&l.docs[0])].name.clone(),
@@ -338,7 +338,7 @@ fn timed_batch(count: usize, max_pages: u32) {
     let input = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let total = many_docs(input.path(), count);
-    let cfg = PlanConfig { max_pages: Some(max_pages), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
+    let cfg = PlanConfig { max_pages: Some(max_pages), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true, split_oversized: false, fill_lookahead: 0 };
 
     let t0 = Instant::now();
     let docs = analyze(e, input.path(), &BTreeMap::new());
@@ -450,7 +450,7 @@ fn invoice_request(e: &Engines, files: &[PathBuf], dest: &Path, max_bytes: Optio
                 password: None,
                 pages: e.reader.inspect(p, None).unwrap().pages,
                 size: Some(meta.len()),
-                modified: Some(meta.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64), ranges: Vec::new(), piece: None }
+                modified: Some(meta.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64), ranges: Vec::new(), piece: None, from_pos: None }
         })
         .collect();
     let mut extras = vali_pdf_batcher_lib::report::Extras { index_sheet: true, metadata: true, ..Default::default() };
@@ -574,4 +574,116 @@ fn recut_real_that_cannot_fit_is_sealed_with_the_still_over_warning() {
         let (code, _) = run_qpdf(&e.qpdf, &["--check", r.output.as_deref().unwrap()]);
         assert!(code == 0 || code == 3);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Modo dividir (spec B) y optimizar relleno (spec A) con qpdf y PDFium reales.
+
+fn split_request(docs: &[DocInfo], plan: &Plan, dest: &Path) -> MergeRequest {
+    use vali_pdf_batcher_lib::engine::PageRange;
+    let mut req = request(docs, plan, dest, &BTreeMap::new());
+    for (job, lot) in req.lots.iter_mut().zip(&plan.lots) {
+        for (input, i) in job.inputs.iter_mut().zip(&lot.docs) {
+            let d = &docs[*i];
+            if let Some(p) = d.piece {
+                // Como la interfaz: páginas y peso del ARCHIVO original, y el rango de la pieza.
+                input.pages = p.original_pages;
+                input.size = Some(p.original_size);
+                input.ranges = vec![PageRange { from: p.from, to: p.to }];
+                input.piece = Some(p);
+            }
+        }
+        job.first = docs[lot.docs[0]].name.clone();
+        job.last = docs[*lot.docs.last().unwrap()].name.clone();
+    }
+    for (k, lot) in plan.lots.iter().enumerate() {
+        for (input, from) in req.lots[k].inputs.iter_mut().zip(&lot.docs) {
+            input.from_pos = lot.advanced.iter().find(|a| a.doc == *from).map(|a| a.from);
+        }
+    }
+    req
+}
+
+fn texts(e: &Engines, pdf: &Path) -> Vec<String> {
+    let q = qdf(&e.qpdf, pdf, None);
+    q.split("BT /F1 12 Tf 20 100 Td (").skip(1).map(|s| s.split(')').next().unwrap().to_string()).collect()
+}
+
+#[test]
+fn split_real_a_120_page_document_becomes_exact_ranges_and_the_original_moves_only_when_every_piece_is_sealed() {
+    let e = require_engines!();
+    for fail_a_piece_lot in [false, true] {
+        let input = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let big = doc(input.path(), "grande", 120);
+        doc(input.path(), "peq1", 5);
+        doc(input.path(), "peq2", 10);
+        let hash = sha(&big);
+        let docs = analyze(e, input.path(), &BTreeMap::new());
+        let cfg = PlanConfig { split_oversized: true, ..CFG };
+        let pieces = vali_pdf_batcher_lib::plan::expand_splits(&docs, &cfg);
+        assert_eq!(pieces.iter().filter(|d| d.piece.is_some()).count(), 3, "120 págs con límite 50: 3 piezas de 40");
+        let plan = plan_lots(&pieces, &cfg).unwrap();
+        assert!(plan.lots.iter().all(|l| !l.exceeds), "ninguna pieza excede: {plan:?}");
+        let mut req = split_request(&pieces, &plan, output.path());
+        req.originals = vali_pdf_batcher_lib::merge::OriginalsMode::Move;
+        if fail_a_piece_lot {
+            // El archivo desaparece de otro lote: aquí se rompe el lote de la ÚLTIMA pieza con un PDF que ya no existe.
+            let last = req.lots.iter_mut().find(|j| j.inputs.iter().any(|i| i.piece.is_some_and(|p| p.n == 3))).unwrap();
+            last.inputs.retain(|i| i.piece.is_some());
+            last.inputs[0].ranges = vec![vali_pdf_batcher_lib::engine::PageRange { from: 81, to: 200 }];
+        }
+        let mut results = run(e, &req);
+        if !fail_a_piece_lot {
+            assert!(results.iter().all(|r| r.status == LotStatus::Sealed), "{results:?}");
+            // Cada pieza trae EXACTAMENTE su rango del original (texto de la primera y última página incluidos).
+            let mut seen: Vec<(u32, u32)> = Vec::new();
+            for r in &results {
+                let t = texts(e, Path::new(r.output.as_deref().unwrap()));
+                let grande: Vec<u32> = t.iter().filter_map(|s| s.strip_prefix("grande p")?.parse().ok()).collect();
+                if let (Some(a), Some(b)) = (grande.first(), grande.last()) {
+                    assert_eq!(grande, (*a..=*b).collect::<Vec<_>>(), "rango contiguo en {}", r.file.as_deref().unwrap());
+                    seen.push((*a, *b));
+                }
+            }
+            seen.sort();
+            assert_eq!(seen, vec![(1, 40), (41, 80), (81, 120)]);
+            assert_eq!(results.iter().map(|r| r.pages).sum::<u32>(), 135, "120 + 5 + 10 páginas, sin repetir ninguna");
+        }
+        let dir = vali_pdf_batcher_lib::originals::apply_originals(&req, &mut results);
+        if fail_a_piece_lot {
+            assert!(big.exists() && sha(&big) == hash, "con un lote de piezas fallido el original no se mueve");
+            let outcomes: Vec<_> = results.iter().flat_map(|r| r.docs.iter()).filter(|d| d.path.ends_with("grande.pdf")).collect();
+            assert!(outcomes.iter().any(|d| d.original.as_ref().is_some_and(|o| o.error.as_deref().is_some_and(|m| m.contains("faltan piezas")))), "{outcomes:?}");
+        } else {
+            let dir = dir.expect("se actuó sobre los originales");
+            assert!(!big.exists(), "con todas las piezas selladas el original se movió");
+            assert_eq!(sha(&dir.join("grande.pdf")), hash, "movido byte a byte, una sola vez");
+        }
+    }
+}
+
+#[test]
+fn fill_real_advanced_document_lands_in_the_lot_with_its_bookmark_at_the_right_page() {
+    let e = require_engines!();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    for (n, p) in [("d1", 30), ("d2", 30), ("d3", 15), ("d4", 20)] {
+        write_spec(input.path(), &format!("{n}.pdf"), &Spec::new(n, p).with_outline());
+    }
+    let docs = analyze(e, input.path(), &BTreeMap::new());
+    let cfg = PlanConfig { fill_lookahead: 5, ..CFG };
+    let plan = plan_lots(&docs, &cfg).unwrap();
+    assert_eq!(plan.lots.iter().map(|l| l.pages).collect::<Vec<_>>(), vec![45, 50], "el de 15 se adelanta al primer lote");
+    assert_eq!(plan.stats.advanced, 1);
+    let mut req = split_request(&docs, &plan, output.path());
+    req.bookmarks = true;
+    let results = run(e, &req);
+    assert!(results.iter().all(|r| r.status == LotStatus::Sealed), "{results:?}");
+    let first = Path::new(results[0].output.as_deref().unwrap());
+    let t = texts(e, first);
+    assert_eq!((t.len(), t[0].as_str(), t[30].as_str()), (45, "d1 p1", "d3 p1"), "d3 empieza en la página 31 del lote");
+    let q = qdf(&e.qpdf, first, None);
+    assert!(q.contains("/Title (d3"), "marcador del documento adelantado");
+    assert_eq!(results[0].docs.iter().map(|d| d.from_pos).collect::<Vec<_>>(), vec![None, Some(3)]);
 }

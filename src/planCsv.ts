@@ -20,7 +20,13 @@ export function buildPlanRows(docs: DocInfo[], plan: Plan): string[][] {
       const d = docs[i];
       if (!d) return;
       const pages = d.pages ?? 0;
-      const notes = [lot.exceeds ? i18next.t("data.planNote.exceeds") : null, d.readOnly ? i18next.t("data.planNote.readOnly") : null].filter((x): x is string => !!x);
+      const from = lot.advanced?.find((a) => a.doc === i)?.from;
+      const notes = [
+        d.piece ? i18next.t("engine.report.piece", { n: d.piece.n, total: d.piece.total, from: d.piece.from, to: d.piece.to }) : null,
+        from !== undefined ? i18next.t("engine.report.advanced", { from }) : null,
+        lot.exceeds ? i18next.t("data.planNote.exceeds") : null,
+        d.readOnly ? i18next.t("data.planNote.readOnly") : null,
+      ].filter((x): x is string => !!x);
       rows.push([String(lot.n), String(k + 1), d.name, d.path, String(pages), String(page), String(Math.max(page, page + pages - 1)), String(d.size), i18next.t("data.planStatus.ready"), notes.join(" · ")]);
       page += pages;
     });

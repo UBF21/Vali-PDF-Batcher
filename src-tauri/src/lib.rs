@@ -212,8 +212,21 @@ async fn thumb_stats(cache: State<'_, Arc<thumbs::ThumbCache>>) -> Result<thumbs
 }
 
 #[tauri::command]
-fn plan_lots(mut docs: Vec<DocInfo>, config: PlanConfig, order: OrderKey, descending: bool) -> Result<OrderedPlan, String> {
+fn plan_lots(docs: Vec<DocInfo>, config: PlanConfig, order: OrderKey, descending: bool) -> Result<OrderedPlan, String> {
+    plan_ordered(docs, config, order, descending)
+}
+
+/// Ordena, divide (modo dividir: las piezas heredan la posición del original) y arma los lotes. Con el orden manual la persona ya
+/// decidió el orden: «optimizar relleno» no actúa (spec A §2.1).
+fn plan_ordered(mut docs: Vec<DocInfo>, mut config: PlanConfig, order: OrderKey, descending: bool) -> Result<OrderedPlan, String> {
+    config.validate()?;
     order::sort_docs(&mut docs, order, descending);
+    if order == OrderKey::Manual {
+        config.fill_lookahead = 0;
+    }
+    if config.split_oversized {
+        docs = plan::expand_splits(&docs, &config);
+    }
     let plan = plan::plan_lots(&docs, &config)?;
     Ok(OrderedPlan { docs, plan })
 }
@@ -668,7 +681,7 @@ mod tests {
     }
 
     fn request(dest: &Path) -> MergeRequest {
-        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None };
+        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None };
         MergeRequest {
             lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }],
             dest: dest.to_path_buf(),
@@ -682,6 +695,36 @@ mod tests {
             post: Default::default(),
             extras: Default::default(),
         }
+    }
+
+    fn plan_doc(name: &str, pages: u32) -> DocInfo {
+        DocInfo { path: format!("C:/x/{name}"), name: name.into(), size: u64::from(pages) * 10, pages: Some(pages), status: models::DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None }
+    }
+
+    fn plan_config(split: bool, k: u32) -> PlanConfig {
+        PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true, split_oversized: split, fill_lookahead: k }
+    }
+
+    #[test]
+    fn manual_order_disables_lookahead() {
+        let docs: Vec<_> = [("a.pdf", 30), ("b.pdf", 30), ("c.pdf", 15), ("d.pdf", 20)].iter().map(|(n, p)| plan_doc(n, *p)).collect();
+        let sorted = plan_ordered(docs.clone(), plan_config(false, 5), OrderKey::Name, false).unwrap();
+        assert_eq!(sorted.plan.lots.len(), 2, "con un orden automático sí optimiza");
+        let manual = plan_ordered(docs.clone(), plan_config(false, 5), OrderKey::Manual, false).unwrap();
+        let off = plan_ordered(docs, plan_config(false, 0), OrderKey::Manual, false).unwrap();
+        assert_eq!(manual.plan, off.plan);
+        assert_eq!(manual.plan.lots.len(), 3);
+    }
+
+    #[test]
+    fn splitting_happens_after_sorting_and_before_planning() {
+        let docs = vec![plan_doc("z.pdf", 10), plan_doc("a.pdf", 120)];
+        let o = plan_ordered(docs, plan_config(true, 0), OrderKey::Name, false).unwrap();
+        let names: Vec<_> = o.docs.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, vec!["a_parte1.pdf", "a_parte2.pdf", "a_parte3.pdf", "z.pdf"]);
+        assert_eq!(o.plan.stats.exceeds, 0);
+        let off = plan_ordered(vec![plan_doc("a.pdf", 120)], plan_config(false, 0), OrderKey::Name, false).unwrap();
+        assert!(off.docs[0].piece.is_none() && off.plan.stats.exceeds == 1, "apagado: como siempre");
     }
 
     #[test]
@@ -858,7 +901,7 @@ mod tests {
         let mut r = request(t.path());
         r.lots.push(LotJob {
             n: 2,
-            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None }],
+            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }],
             first: "b".into(),
             last: "b".into(),
             folder: String::new(),
@@ -926,7 +969,7 @@ mod tests {
         let mut r = request(&t.join("salida"));
         let job = |n: u32, p: &Path| LotJob {
             n,
-            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None }],
+            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }],
             first: "x".into(),
             last: "x".into(),
             folder: String::new(),

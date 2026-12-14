@@ -8,7 +8,7 @@ use vali_pdf_batcher_lib::models::{DocInfo, DocStatus, Plan, PlanConfig};
 use vali_pdf_batcher_lib::order::{sort_docs, OrderKey};
 use vali_pdf_batcher_lib::{plan::plan_lots, scan::expand_paths};
 
-const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true };
+const CFG: PlanConfig = PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true, split_oversized: false, fill_lookahead: 0 };
 
 /// Crea `doc1.pdf`.. con las páginas dadas, escanea la carpeta y devuelve los docs ordenados.
 fn scan_docs(dir: &Path, pages: &[u32]) -> Vec<DocInfo> {
@@ -22,7 +22,7 @@ fn scan_docs(dir: &Path, pages: &[u32]) -> Vec<DocInfo> {
         .map(|p| {
             let name = p.rsplit(['/', '\\']).next().unwrap().to_string();
             let idx: usize = name.trim_start_matches("doc").trim_end_matches(".pdf").parse().unwrap();
-            DocInfo { path: p.clone(), name, size: 8, pages: Some(pages[idx - 1]), status: DocStatus::Ok, modified: 0, created: 0, read_only: false }
+            DocInfo { path: p.clone(), name, size: 8, pages: Some(pages[idx - 1]), status: DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None }
         })
         .collect();
     sort_docs(&mut docs, OrderKey::Natural, false);
@@ -39,7 +39,7 @@ fn request(docs: &[DocInfo], plan: &Plan, dest: &Path) -> MergeRequest {
                 inputs: l
                     .docs
                     .iter()
-                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap(), size: None, modified: None, ranges: Vec::new(), piece: None })
+                    .map(|i| MergeInput { path: docs[*i].path.clone().into(), password: None, pages: docs[*i].pages.unwrap(), size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap()].name.clone(),

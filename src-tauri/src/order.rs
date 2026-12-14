@@ -84,6 +84,7 @@ mod tests {
             modified,
             created: 0,
             read_only: false,
+            piece: None,
         }
     }
 

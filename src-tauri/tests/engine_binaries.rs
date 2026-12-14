@@ -96,8 +96,8 @@ fn real_binaries_read_and_merge_tiny_pdfs() {
     for (name, _, qpdf) in &available {
         let out = tmp.path().join(format!("out-{}.pdf", name.len()));
         let inputs = [
-            MergeInput { path: a.clone(), password: None, pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None },
-            MergeInput { path: b.clone(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None },
+            MergeInput { path: a.clone(), password: None, pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None },
+            MergeInput { path: b.clone(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None },
         ];
         let written = QpdfMerger::new(qpdf.clone()).merge(&inputs, &out).unwrap_or_else(|e| panic!("[{name}] {e}"));
         assert_eq!(written, 3, "[{name}]");

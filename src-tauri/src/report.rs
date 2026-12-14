@@ -79,6 +79,12 @@ pub struct Rules {
     /// Sin `max_bytes` no hace nada. Una petición sin el campo lo trae activo.
     #[serde(default = "default_true")]
     pub recut_by_weight: bool,
+    /// Optimizar relleno (spec A): documentos que se miran hacia adelante; 0 = apagado. Solo se reporta.
+    #[serde(default)]
+    pub fill_lookahead: u32,
+    /// Modo dividir (spec B): los documentos que exceden se partieron en piezas. Solo se reporta.
+    #[serde(default)]
+    pub split_oversized: bool,
 }
 
 fn default_true() -> bool {
@@ -87,7 +93,7 @@ fn default_true() -> bool {
 
 impl Default for Rules {
     fn default() -> Self {
-        Self { max_pages: None, max_bytes: None, slack_percent: 0, order: String::new(), descending: false, recut_by_weight: true }
+        Self { max_pages: None, max_bytes: None, slack_percent: 0, order: String::new(), descending: false, recut_by_weight: true, fill_lookahead: 0, split_oversized: false }
     }
 }
 
@@ -226,11 +232,56 @@ fn recut_note(l: Locale, results: &[LotResult], r: &LotResult) -> Option<String>
 /// Nota de una fila: «excede el límite», si lleva hoja índice, el re-corte por peso, el motivo del lote, su aviso y lo que pasó
 /// con el original, separados por « · ».
 fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> String {
-    let original = d.original.as_ref().and_then(|o| o.error.as_ref()).map(|e| tr(l, "engine.report.originalNotMoved", &[("error", e.clone())]));
+    // «Faltan piezas» no es un fallo de este documento: va en la columna `destino_original`, no como nota.
+    let original = d
+        .original
+        .as_ref()
+        .filter(|o| !is_missing_pieces(o))
+        .and_then(|o| o.error.as_ref())
+        .map(|e| tr(l, "engine.report.originalNotMoved", &[("error", e.clone())]));
+    let piece = d.piece.map(|p| {
+        tr(l, "engine.report.piece", &[("n", p.n.to_string()), ("total", p.total.to_string()), ("from", p.from.to_string()), ("to", p.to.to_string())])
+    });
+    let advanced = d.from_pos.map(|from| tr(l, "engine.report.advanced", &[("from", from.to_string())]));
     let index = (r.index_pages > 0).then(|| tr(l, "engine.report.indexNote", &[("pages", r.index_pages.to_string())]));
     let exceeds = r.exceeds.then(|| tr(l, "engine.report.exceeds", &[]));
-    let parts = [exceeds, index, recut_note(l, results, r), r.error.clone(), r.warning.clone(), original];
+    let parts = [piece, advanced, exceeds, index, recut_note(l, results, r), r.error.clone(), r.warning.clone(), original];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+fn is_missing_pieces(o: &crate::merge::OriginalOutcome) -> bool {
+    o.error_msg.as_ref().is_some_and(|m| m.code == "engine.originals.missingPieces")
+}
+
+/// Posición original (desde 1) de cada documento de los resultados, en el orden en que aparecen. Sin documentos adelantados es el
+/// propio orden; un adelantado (`from_pos`) ocupa su posición original y los demás conservan su orden relativo (spec A criterio 6).
+fn original_positions(results: &[LotResult]) -> Vec<u32> {
+    let docs: Vec<&LotDoc> = results.iter().flat_map(|r| r.docs.iter()).collect();
+    let n = docs.len();
+    let mut advanced: Vec<(usize, u32)> = docs.iter().enumerate().filter_map(|(i, d)| d.from_pos.map(|p| (i, p))).collect();
+    if advanced.is_empty() {
+        return (1..=n as u32).collect();
+    }
+    advanced.sort_by_key(|&(i, p)| (p, i));
+    let moved: std::collections::HashSet<usize> = advanced.iter().map(|&(i, _)| i).collect();
+    let mut rest = (0..n).filter(|i| !moved.contains(i));
+    let mut pending = advanced.into_iter().peekable();
+    let mut out = vec![0u32; n];
+    for pos in 1..=n as u32 {
+        match pending.next_if(|&(_, p)| p <= pos) {
+            Some((i, _)) => out[i] = pos,
+            None => {
+                if let Some(i) = rest.next() {
+                    out[i] = pos;
+                }
+            }
+        }
+    }
+    // Un `from_pos` fuera de rango (no debería pasar) queda al final en vez de en 0.
+    for (i, _) in pending {
+        out[i] = n as u32;
+    }
+    out
 }
 
 /// Filas del reporte principal (spec §8.2): cabecera, una por documento de cada lote y, al final, una por cada
@@ -238,10 +289,12 @@ fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> Strin
 /// lote re-cortado por peso (`3`, `3b`…).
 pub fn report_rows_l(l: Locale, results: &[LotResult], left_out: &[LeftOut]) -> Vec<Vec<String>> {
     let mut rows = vec![strings(REPORT_HEADER)];
-    let mut order = 0u32;
+    let positions = original_positions(results);
+    let mut seen = 0usize;
     for r in results {
         for (i, d) in r.docs.iter().enumerate() {
-            order += 1;
+            let order = positions[seen];
+            seen += 1;
             rows.push(vec![
                 lot_label(r.n, r.part),
                 r.file.clone().unwrap_or_default(),
@@ -256,7 +309,7 @@ pub fn report_rows_l(l: Locale, results: &[LotResult], left_out: &[LeftOut]) -> 
                 d.sha256.clone().unwrap_or_default(),
                 status_label(l, r.status),
                 note_of(l, results, r, d),
-                d.original.as_ref().and_then(|o| o.target.clone()).unwrap_or_default(),
+                d.original.as_ref().and_then(|o| o.target.clone().or_else(|| is_missing_pieces(o).then(|| o.error.clone()).flatten())).unwrap_or_default(),
             ]);
         }
     }
@@ -354,6 +407,11 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         kv("recorte_por_peso", yes_no(l, rules.recut_by_weight)),
         kv("orden", order_label(l, &rules.order)),
         kv("orden_descendente", yes_no(l, rules.descending)),
+        kv(
+            "optimizar_relleno",
+            if rules.fill_lookahead > 0 { tr(l, "engine.report.summary.fill", &[("k", rules.fill_lookahead.to_string())]) } else { yes_no(l, false) },
+        ),
+        kv("dividir_documentos", yes_no(l, rules.split_oversized)),
         kv("salida", tr(l, if req.layout == Layout::Subfolder { "engine.report.summary.layout.subfolder" } else { "engine.report.summary.layout.flat" }, &[])),
         kv("plantilla", req.template.clone()),
         kv(

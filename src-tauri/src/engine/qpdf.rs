@@ -934,7 +934,7 @@ mod tests {
     }
 
     fn input(p: &str, pw: Option<&str>) -> MergeInput {
-        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None }
+        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }
     }
 
     #[test]

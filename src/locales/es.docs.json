@@ -245,6 +245,10 @@
           "i08": {
             "title": "Lotes con poco relleno",
             "text": "El gráfico del plan resalta los lotes con menos del 60 % de las páginas permitidas."
+          },
+          "i09": {
+            "title": "Dividir los documentos que exceden",
+            "text": "Apagado por defecto. Con el interruptor encendido, un documento que supera el límite no queda solo en su lote: se parte por páginas en piezas «nombre_parte1.pdf», «_parte2»…, equilibradas y de a lo sumo el límite. Cada pieza se ve en la lista con su rango, y se anota en el reporte y en los marcadores. Un documento de una sola página no se puede dividir. Tus originales nunca se modifican; con «Mover originales», el original solo se mueve si todas sus piezas quedaron selladas."
           }
         },
         "example": {
@@ -277,6 +281,10 @@
           "i05": {
             "title": "Manual",
             "text": "Tú decides el orden: cada documento de un lote muestra «Subir» y «Bajar» (también con Alt + ↑ y Alt + ↓ con la fila enfocada). Los pendientes no se ordenan. El perfil guarda solo el criterio «Manual», no la lista."
+          },
+          "i06": {
+            "title": "Optimizar relleno",
+            "text": "Apagado por defecto. Si el siguiente documento no cabe en el lote, se mira entre los próximos k (1 a 20, 5 por defecto) uno que sí quepa y se adelanta para llenar el lote. Un documento que excede por sí solo nunca se adelanta. Cambia el orden de algunos documentos: se marcan con una flecha, el lote indica cuántos son y el reporte guarda su posición original. Con orden manual no actúa."
           }
         }
       },

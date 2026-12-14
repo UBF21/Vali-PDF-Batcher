@@ -7,6 +7,7 @@ import { useVirtualGrid, vrowKey } from "./gridVirtual/useVirtualGrid";
 import { CardOf, SectionHeader, type GridShared } from "./LotGridParts";
 import type { Section } from "./LotGridSections";
 import { useAnchorScroll } from "./anchor";
+import { docKey } from "./lots";
 import { focusWhenPainted } from "./virtualJump";
 
 const SCOPE = "[data-testid=lot-grid][data-virtual]";
@@ -95,7 +96,7 @@ function RowContent({ row, sections, shared, setSize, ordinal, activePath }: { r
   const header = sections[row.section]?.header;
   const lot = header?.kind === "lot" ? header.lot.n : 0;
   return row.items.map((item) => {
-    const path = item.doc.path;
+    const path = docKey(item.doc);
     const label = item.order === null ? t("grid.cardLabelPending", { name: item.doc.name }) : t("grid.cardLabel", { name: item.doc.name, lot, order: item.order });
     return <CardOf key={path} item={item} shared={shared} slot={{ tabIndex: path === activePath ? 0 : -1, posinset: ordinal.get(path) ?? 0, setsize: setSize, label }} />;
   });

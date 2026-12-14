@@ -1,12 +1,12 @@
 import type { KeyboardEvent } from "react";
-import type { Row } from "./lots";
+import { docKey, type Row } from "./lots";
 import type { useVirtualRows } from "./virtualRows";
 
 type Virtualizer = ReturnType<typeof useVirtualRows>["virtualizer"];
 
 /** Primera (Inicio) o última (Fin) fila de documento de la lista, con su posición entre todas las filas. */
 function endRow(rows: Row[], key: "Home" | "End"): { index: number; path: string } | undefined {
-  const docs = rows.flatMap((r, index) => (r.kind === "doc" || r.kind === "pending" ? [{ index, path: r.doc.path }] : []));
+  const docs = rows.flatMap((r, index) => (r.kind === "doc" || r.kind === "pending" ? [{ index, path: docKey(r.doc) }] : []));
   return key === "Home" ? docs[0] : docs.at(-1);
 }
 

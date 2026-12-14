@@ -3,7 +3,7 @@ import { useCallback, useRef, type KeyboardEvent } from "react";
 import { DocRow, slotAttrs, slotBorder, type Slot } from "./DocRow";
 import { useTranslation } from "react-i18next";
 import { cutText } from "./lotText";
-import { buildRows, type Row } from "./lots";
+import { buildRows, docKey, type Row } from "./lots";
 import { useAnchorScroll, type Anchor } from "./anchor";
 import { jumpToEnd } from "./virtualJump";
 import { useVirtualRows, VIRTUALIZE_AFTER } from "./virtualRows";
@@ -74,8 +74,9 @@ function ListRow({ row, index, slot, props, onJump }: { row: Row; index: number;
   const d = row.doc;
   return (
     <DocRow
-      key={`${d.path}${index}`}
+      key={`${docKey(d)}${index}`}
       doc={d}
+      advancedFrom={row.kind === "doc" ? row.advancedFrom : undefined}
       pending={row.kind === "pending"}
       duplicate={props.duplicates?.has(d.path) ?? false}
       checked={props.selected?.has(d.path) ?? false}
@@ -94,7 +95,7 @@ function ListRow({ row, index, slot, props, onJump }: { row: Row; index: number;
 }
 
 /** Clave estable de una fila: su tipo y lo que la identifica. */
-const rowKey = (r: Row, i: number): string => (r.kind === "pendingHeader" ? "pendientes" : r.kind === "cut" ? `c${r.lot.n}` : `${r.doc.path}${i}`);
+const rowKey = (r: Row, i: number): string => (r.kind === "pendingHeader" ? "pendientes" : r.kind === "cut" ? `c${r.lot.n}` : `${docKey(r.doc)}${i}`);
 
 type Virtual = ReturnType<typeof useVirtualRows>;
 
@@ -132,7 +133,7 @@ export function LotList(props: LotListProps) {
   rowsRef.current = rows;
   const { virtualizer } = v;
   useAnchorScroll(props.anchor, v.virtual || rows.length <= VIRTUALIZE_AFTER, (path) => {
-    const index = rowsRef.current.findIndex((r) => (r.kind === "doc" || r.kind === "pending") && r.doc.path === path);
+    const index = rowsRef.current.findIndex((r) => (r.kind === "doc" || r.kind === "pending") && docKey(r.doc) === path);
     if (v.virtual && index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
     else v.listRef.current?.querySelector<HTMLElement>(`[data-row][data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "start" });
   });

@@ -1,4 +1,5 @@
 // Geometría y filas virtuales de la rejilla de miniaturas (funciones puras, sin DOM).
+import { docKey } from "../lots";
 import type { Header, Item, Section } from "../LotGridSections";
 
 /** Desde cuántas tarjetas la rejilla se virtualiza; por debajo se pinta el DOM de siempre. */
@@ -54,14 +55,14 @@ export interface FlatCard {
 
 /** Todas las tarjetas en el orden en que se ven. */
 export function flatCards(sections: Section[]): FlatCard[] {
-  return sections.flatMap((s, section) => s.items.map((it, index) => ({ path: it.doc.path, section, index })));
+  return sections.flatMap((s, section) => s.items.map((it, index) => ({ path: docKey(it.doc), section, index })));
 }
 
 /** Índice de la fila virtual que contiene a cada tarjeta. */
 export function rowOfPath(rows: VRow[]): Map<string, number> {
   const m = new Map<string, number>();
   rows.forEach((r, i) => {
-    if (r.kind === "cards") for (const it of r.items) m.set(it.doc.path, i);
+    if (r.kind === "cards") for (const it of r.items) m.set(docKey(it.doc), i);
   });
   return m;
 }
@@ -72,7 +73,7 @@ export function ordinalOfPath(sections: Section[]): Map<string, number> {
   let n = 0;
   for (const s of sections) {
     n++;
-    for (const it of s.items) m.set(it.doc.path, ++n);
+    for (const it of s.items) m.set(docKey(it.doc), ++n);
   }
   return m;
 }

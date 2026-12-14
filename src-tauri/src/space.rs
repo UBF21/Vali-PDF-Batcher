@@ -20,7 +20,7 @@ fn with_headroom(bytes: u64) -> u64 {
 
 /// Peso de los originales de un lote: el del análisis o, si falta, el del disco.
 pub fn lot_bytes(job: &LotJob) -> u64 {
-    job.inputs.iter().map(|i| i.size.or_else(|| std::fs::metadata(&i.path).ok().map(|m| m.len())).unwrap_or(0)).sum()
+    job.inputs.iter().map(crate::engine::MergeInput::est_bytes).fold(0, u64::saturating_add)
 }
 
 /// Espacio libre que se exige antes de empezar un lote (comprobación durante la corrida).
@@ -69,8 +69,10 @@ pub fn required_bytes(req: &MergeRequest, step_pages: u32, step_bytes: u64) -> N
     if req.originals != OriginalsMode::Keep {
         let target = crate::originals::originals_dir(req);
         let target_vol = volume_key(&target);
-        for i in req.lots.iter().flat_map(|l| l.inputs.iter()) {
-            let size = i.size.or_else(|| std::fs::metadata(&i.path).ok().map(|m| m.len())).unwrap_or(0);
+        // Un original dividido en piezas se copia (o mueve) una sola vez, entero.
+        let mut seen = std::collections::HashSet::new();
+        for i in req.lots.iter().flat_map(|l| l.inputs.iter()).filter(|i| seen.insert(i.path.as_path())) {
+            let size = i.file_bytes();
             let moves_within = req.originals == OriginalsMode::Move && volume_key(i.path.parent().unwrap_or(&i.path)) == target_vol;
             if !moves_within {
                 needs.add(&target, size);

@@ -12,6 +12,18 @@ export const ORIGINALS_MODES: readonly OriginalsMode[] = ["keep", "copy", "move"
 export type ViewMode = "list" | "thumbs";
 export const VIEW_MODES: readonly ViewMode[] = ["list", "thumbs"];
 
+/** De qué pieza de un documento dividido viene una fila (modo dividir): el rango de páginas del original que cubre. */
+export interface PieceInfo {
+  /** Posición de la pieza (desde 1) y cuántas piezas tiene el documento. */
+  n: number;
+  total: number;
+  from: number;
+  to: number;
+  originalPages: number;
+  /** Peso del archivo original (el que vio el análisis); el `size` de la pieza es una estimación. */
+  originalSize?: number;
+}
+
 export interface DocInfo {
   path: string;
   name: string;
@@ -23,12 +35,23 @@ export interface DocInfo {
   created?: number;
   /** true = cifrado de permisos: abre con restricciones y se une igualmente. */
   readOnly?: boolean;
+  /** Pieza generada por el modo dividir: mismo `path` que el original, `pages` y `size` son los de la pieza (estimados). */
+  piece?: PieceInfo | null;
 }
 export interface PlanConfig {
   maxPages: number | null;
   maxBytes: number | null;
   slackPercent: number;
   exceedsIgnoresSlack: boolean;
+  /** Modo dividir: los documentos que exceden se parten por páginas en piezas. */
+  splitOversized?: boolean;
+  /** Optimizar relleno: 0 = apagado; 1–20 = documentos que se miran hacia adelante. */
+  fillLookahead?: number;
+}
+/** Un documento que «optimizar relleno» adelantó: su índice en la lista y su posición original (desde 1, sin contar pendientes). */
+export interface Advanced {
+  doc: number;
+  from: number;
 }
 export interface Lot {
   n: number;
@@ -36,6 +59,7 @@ export interface Lot {
   pages: number;
   estBytes: number;
   exceeds: boolean;
+  advanced?: Advanced[];
 }
 export interface PlanStats {
   lots: number;
@@ -44,6 +68,9 @@ export interface PlanStats {
   estBytes: number;
   low: number;
   exceeds: number;
+  /** Aprovechamiento del plan sin optimizar relleno (solo con el modo encendido y límite de páginas). */
+  fillBefore?: number | null;
+  advanced?: number;
 }
 export interface Plan {
   lots: Lot[];
@@ -60,6 +87,11 @@ export interface MergeInput {
   pages: number;
   size: number;
   modified: number;
+  /** Páginas que aporta (vacío = todas): una pieza del modo dividir. */
+  ranges?: PageRange[];
+  piece?: PieceInfo | null;
+  /** Posición original si «optimizar relleno» adelantó este documento. */
+  fromPos?: number | null;
 }
 export interface LotJob {
   n: number;
@@ -124,7 +156,16 @@ export interface RunExtras {
   leftOut: LeftOutRef[];
   /** Lotes cuyo único documento excede el límite. */
   exceeds: number[];
-  rules: { maxPages: number | null; maxBytes: number | null; slackPercent: number; order: OrderKey; descending: boolean; recutByWeight: boolean };
+  rules: {
+    maxPages: number | null;
+    maxBytes: number | null;
+    slackPercent: number;
+    order: OrderKey;
+    descending: boolean;
+    recutByWeight: boolean;
+    fillLookahead?: number;
+    splitOversized?: boolean;
+  };
 }
 export interface AnalyzeProgress {
   done: number;
@@ -198,6 +239,10 @@ export interface LotDoc {
   /** Primera y última página que ocupa en el lote (desde 1). */
   startPage: number;
   endPage: number;
+  /** Pieza de un documento dividido (ausente si entró entero). */
+  piece?: PieceInfo | null;
+  /** Posición original si «optimizar relleno» adelantó el documento. */
+  fromPos?: number | null;
   size: number | null;
   /** Huella SHA-256 (hex) del contenido; solo si «Verificar duplicados» estaba activo. */
   sha256?: string | null;
@@ -288,6 +333,14 @@ export interface Settings {
   lotMetadata: boolean;
   /** Hoja índice al inicio de cada lote. */
   indexSheet: boolean;
+  /** Modo dividir (regla de perfil): los documentos que exceden se parten en piezas. Apagado por defecto. */
+  splitOversized: boolean;
+  /** El usuario ya confirmó el aviso de «Dividir documentos» (preferencia de la interfaz: no entra en los perfiles). */
+  splitAck: boolean;
+  /** Optimizar relleno (regla de perfil): si un documento no cabe, se busca entre los siguientes uno que sí. Apagado por defecto. */
+  fillOptimize: boolean;
+  /** Cuántos documentos se miran hacia adelante (1–20). */
+  fillLookahead: number;
   /** Vista de la lista de documentos: filas o miniaturas. */
   view: ViewMode;
   /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
@@ -327,6 +380,10 @@ export const DEFAULT_SETTINGS: Settings = {
   summary: false,
   lotMetadata: false,
   indexSheet: false,
+  splitOversized: false,
+  splitAck: false,
+  fillOptimize: false,
+  fillLookahead: 5,
   view: "list",
   onboarded: false,
   theme: "system",

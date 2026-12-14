@@ -30,7 +30,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { buildRows, canStart } from "./lots";
+import { buildRows, canStart, unsplittableCount } from "./lots";
 import { sanitizePanelSize } from "./settings";
 import { lotsLabel, pendingLabel, selectedLabel, startLabel } from "./labels";
 import { useTemplateCheck, type Batch } from "./hooks";
@@ -161,10 +161,17 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
       if (!n.delete(path)) n.add(path);
       return n;
     });
-  const allSelected = docs.length > 0 && selected.size === docs.length;
+  // Con el modo dividir varias filas comparten la ruta del original: se cuentan los documentos, no las filas.
+  const documentCount = useMemo(() => new Set(docs.map((d) => d.path)).size, [docs]);
+  const allSelected = documentCount > 0 && selected.size === documentCount;
+  const unsplittable = unsplittableCount(docs, plan, settings.splitOversized);
   // Miniatura ampliada y panel de detalle (spec §5.15): se recorren los documentos en el orden en que se ven.
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
-  const previewDocs = useMemo(() => (plan ? buildRows(docs, plan).flatMap((r) => (r.kind === "doc" || r.kind === "pending" ? [r.doc] : [])) : []), [docs, plan]);
+  // El visor recorre documentos (no piezas): una ruta aparece una sola vez.
+  const previewDocs = useMemo(() => {
+    const seen = new Set<string>();
+    return plan ? buildRows(docs, plan).flatMap((r) => (r.kind !== "doc" && r.kind !== "pending") || seen.has(r.doc.path) ? [] : (seen.add(r.doc.path), [r.doc])) : [];
+  }, [docs, plan]);
   const openPreview = useCallback((path: string, details: boolean) => setPreview({ path, details }), []);
   const passwordFor = useCallback((path: string) => batch.passwords[path], [batch.passwords]);
   // Dónde queda cada documento en el plan (pestaña «Lote» del visor): lote, orden y páginas que ocupa dentro de él.
@@ -176,6 +183,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
         const d = docs[i];
         if (!d) return;
         const n = d.pages ?? 0;
+        if (m.has(d.path)) return; // una pieza más de un documento ya ubicado: vale su primera aparición
         m.set(d.path, { lot: lot.n, order: k + 1, inLot: lot.docs.length, startPage: page, endPage: Math.max(page, page + n - 1), opensLot: k === 0, closesLot: k === lot.docs.length - 1 });
         page += n;
       });
@@ -368,6 +376,12 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                           {t("batch.readOnly", { count: readOnlyCount })}
                         </p>
                       )}
+                      {unsplittable > 0 && (
+                        <p role="status" data-testid="split-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
+                          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                          {t("row.cannotSplit")}
+                        </p>
+                      )}
                       {cloudCount > 0 && (
                         <p role="status" data-testid="cloud-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -513,7 +527,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
               >
                 {/* El panel redimensionable fija overflow:auto en línea; el recorte va en este contenedor. */}
                 <div className="h-full min-w-0 overflow-clip">
-                  <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} />
+                  <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} stats={plan?.stats ?? null} />
                 </div>
               </ResizablePanel>
             </>
@@ -527,7 +541,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
               <SheetTitle>{t("batch.rulesTitle")}</SheetTitle>
               <SheetDescription>{t("batch.rulesDesc")}</SheetDescription>
             </SheetHeader>
-            <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} />
+            <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} stats={plan?.stats ?? null} />
           </SheetContent>
         </Sheet>
         {phase === "idle" && plan && (

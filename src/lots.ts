@@ -1,10 +1,19 @@
 import { effectiveLocale } from "./i18n/detect";
+import { effectiveLookahead } from "./settings";
 import type { DocInfo, Lot, MergeRequest, Plan, Settings } from "./types";
+
+/**
+ * Identidad de una fila de documento. Con el modo dividir varias filas comparten la ruta del original, así que una pieza se
+ * distingue por su rango. Sin pieza es la ruta: todo lo que se indexa por ruta (miniaturas, contraseñas, duplicados, selección)
+ * sigue siendo del ORIGINAL; esta clave es solo para la identidad de la fila (foco, desplazamiento, claves de React).
+ */
+export const docKey = (d: Pick<DocInfo, "path" | "piece">): string => (d.piece ? `${d.path}#${d.piece.from}-${d.piece.to}` : d.path);
 
 export type Row =
   | { kind: "pendingHeader"; count: number }
   | { kind: "cut"; lot: Lot }
-  | { kind: "doc"; doc: DocInfo; lot: number }
+  /** `advancedFrom`: posición original (desde 1) si «optimizar relleno» adelantó este documento. */
+  | { kind: "doc"; doc: DocInfo; lot: number; advancedFrom?: number }
   | { kind: "pending"; doc: DocInfo };
 
 export function buildRows(docs: DocInfo[], plan: Plan): Row[] {
@@ -16,7 +25,8 @@ export function buildRows(docs: DocInfo[], plan: Plan): Row[] {
   }
   for (const lot of plan.lots) {
     rows.push({ kind: "cut", lot });
-    for (const i of lot.docs) rows.push({ kind: "doc", doc: docs[i], lot: lot.n });
+    const advanced = new Map((lot.advanced ?? []).map((a) => [a.doc, a.from]));
+    for (const i of lot.docs) rows.push({ kind: "doc", doc: docs[i], lot: lot.n, ...(advanced.has(i) ? { advancedFrom: advanced.get(i) } : {}) });
   }
   return rows;
 }
@@ -34,13 +44,20 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, pass
   return {
     lots: plan.lots.map((lot) => ({
       n: lot.n,
-      inputs: lot.docs.map((i) => ({
-        path: docs[i].path,
-        password: passwords[docs[i].path] ?? null,
-        pages: docs[i].pages ?? 0,
-        size: docs[i].size,
-        modified: docs[i].modified,
-      })),
+      inputs: lot.docs.map((i) => {
+        const d = docs[i];
+        const from = lot.advanced?.find((a) => a.doc === i)?.from;
+        // Una pieza se une como un rango del original: `pages` y `size` son los del ARCHIVO (lo que el análisis vio y la unión comprueba).
+        return {
+          path: d.path,
+          password: passwords[d.path] ?? null,
+          pages: d.piece?.originalPages ?? d.pages ?? 0,
+          size: d.piece?.originalSize || d.size,
+          modified: d.modified,
+          ...(d.piece ? { ranges: [{ from: d.piece.from, to: d.piece.to }], piece: d.piece } : {}),
+          ...(from !== undefined ? { fromPos: from } : {}),
+        };
+      }),
       first: stem(docs[lot.docs[0]].name),
       last: stem(docs[lot.docs[lot.docs.length - 1]].name),
       folder: folderOf(docs[lot.docs[0]].path),
@@ -60,7 +77,17 @@ export function buildMergeRequest(docs: DocInfo[], plan: Plan, s: Settings, pass
       indexSheet: s.indexSheet,
       leftOut: plan.pending.map((i) => ({ path: docs[i].path, name: docs[i].name, status: docs[i].status })),
       exceeds: plan.lots.filter((lot) => lot.exceeds).map((lot) => lot.n),
-      rules: { maxPages: s.maxPages, maxBytes: s.maxBytes, slackPercent: s.slackPercent, order: s.order, descending: s.descending, recutByWeight: s.recutByWeight },
+      rules: {
+        maxPages: s.maxPages,
+        maxBytes: s.maxBytes,
+        slackPercent: s.slackPercent,
+        order: s.order,
+        descending: s.descending,
+        recutByWeight: s.recutByWeight,
+        // Solo se declaran cuando están encendidas: con ambas apagadas la petición es idéntica a la de siempre.
+        ...(effectiveLookahead(s) > 0 ? { fillLookahead: effectiveLookahead(s) } : {}),
+        ...(s.splitOversized ? { splitOversized: true } : {}),
+      },
     },
   };
 }
@@ -72,4 +99,13 @@ export function canStart(s: {
   lotsCount: number;
 }): boolean {
   return s.phase === "idle" && !s.previewing && !s.planPending && s.lotsCount > 0;
+}
+
+/**
+ * Documentos de una sola página que exceden por peso con el modo dividir encendido: no se pueden partir y siguen como «excede»
+ * (spec B §4). Cuenta los lotes «excede» con una única página sin pieza.
+ */
+export function unsplittableCount(docs: DocInfo[], plan: Plan | null, splitOn: boolean): number {
+  if (!splitOn || !plan) return 0;
+  return plan.lots.filter((l) => l.exceeds && l.docs.length === 1 && docs[l.docs[0]]?.pages === 1 && !docs[l.docs[0]]?.piece).length;
 }

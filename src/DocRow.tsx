@@ -5,6 +5,7 @@ import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, Previ
 import { DocThumb } from "./DocThumb";
 import { formatBytes, formatPages } from "./format";
 import { PasswordField } from "./PendingPasswords";
+import { docKey } from "./lots";
 import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus } from "./types";
 
@@ -35,6 +36,8 @@ export const slotBorder = (s: Slot | undefined): string => (s && !s.last ? "bord
 
 export interface DocRowProps {
   doc: DocInfo;
+  /** Posición original (desde 1) si «optimizar relleno» adelantó este documento. */
+  advancedFrom?: number;
   pending: boolean;
   duplicate: boolean;
   checked: boolean;
@@ -53,11 +56,11 @@ export interface DocRowProps {
 }
 
 /** Páginas y peso de un documento que sí se une, o el motivo por el que no. */
-function RowInfo({ doc, pending, duplicate, onShowDuplicates }: { doc: DocInfo; pending: boolean; duplicate: boolean; onShowDuplicates?: (path: string) => void }) {
+function RowInfo({ doc, pending, duplicate, onShowDuplicates, advancedFrom }: { doc: DocInfo; pending: boolean; duplicate: boolean; onShowDuplicates?: (path: string) => void; advancedFrom?: number }) {
   if (pending) return <PendingStatus doc={doc} />;
   return (
     <>
-      <DocFlags doc={doc} duplicate={duplicate} onShowDuplicates={onShowDuplicates} />
+      <DocFlags doc={doc} duplicate={duplicate} onShowDuplicates={onShowDuplicates} advancedFrom={advancedFrom} />
       <span className="text-xs text-muted-foreground tabular-nums">
         {formatPages(doc.pages ?? 0)} · {formatBytes(doc.size)}
       </span>
@@ -102,11 +105,12 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
     <li
       {...slotAttrs(slot)}
       data-row
-      data-path={d.path}
+      data-path={docKey(d)}
       tabIndex={0}
       aria-haspopup="menu"
       aria-keyshortcuts="Delete ArrowUp ArrowDown ContextMenu Shift+F10"
-      className={`flex flex-wrap items-center gap-3 px-4 py-1 text-sm short:py-0.5 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset ${slotBorder(slot)}`}
+      data-piece-row={d.piece ? "" : undefined}
+      className={`flex flex-wrap items-center gap-3 py-1 text-sm short:py-0.5 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset ${d.piece ? "pr-4 pl-9" : "px-4"} ${slotBorder(slot)}`}
       // Solo con la fila enfocada: dentro del campo de contraseña las teclas editan el texto.
       onKeyDown={rowKeyHandler(props)}
     >
@@ -117,7 +121,7 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       <span className="min-w-0 flex-1 truncate" title={d.path}>
         {d.name}
       </span>
-      <RowInfo doc={d} pending={pending} duplicate={duplicate} onShowDuplicates={props.onShowDuplicates} />
+      <RowInfo doc={d} pending={pending} duplicate={duplicate} onShowDuplicates={props.onShowDuplicates} advancedFrom={props.advancedFrom} />
       <RowActions doc={d} pending={pending} onMove={props.onMove} onPreview={onPreview} onReveal={props.onReveal} onRemove={props.onRemove} />
       {pending && isProtected(d) && onTryPassword && <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />}
     </li>

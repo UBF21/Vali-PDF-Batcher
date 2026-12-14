@@ -249,6 +249,9 @@ pub struct MergeInput {
     /// Trazabilidad de una pieza generada por el plan («informe_parte2.pdf»); solo informativa.
     #[serde(default)]
     pub piece: Option<PieceInfo>,
+    /// Posición original (desde 1) de un documento que «optimizar relleno» adelantó; solo para el reporte, nunca se usa como ruta.
+    #[serde(default)]
+    pub from_pos: Option<u32>,
 }
 
 /// Un rango de páginas de un documento: 1-based, inclusivo, `from <= to`.
@@ -268,12 +271,15 @@ pub struct PieceInfo {
     pub from: u32,
     pub to: u32,
     pub original_pages: u32,
+    /// Peso del archivo original (el que el análisis vio y la unión comprueba); el `size` de la pieza es solo una estimación.
+    #[serde(default)]
+    pub original_size: u64,
 }
 
 impl MergeInput {
     /// Entrada con todas las páginas y sin metadatos (lo habitual en pruebas y herramientas).
     pub fn plain(path: impl Into<PathBuf>, password: Option<Secret>, pages: u32) -> Self {
-        Self { path: path.into(), password, pages, size: None, modified: None, ranges: Vec::new(), piece: None }
+        Self { path: path.into(), password, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None }
     }
 
     /// Páginas que esta entrada aporta a la unión: la suma de sus rangos, o todas si no hay rangos.
@@ -283,6 +289,41 @@ impl MergeInput {
         } else {
             self.ranges.iter().map(|r| r.to.saturating_sub(r.from) + 1).sum()
         }
+    }
+
+    /// Peso del archivo de origen (el del análisis o, si falta, el del disco).
+    pub fn file_bytes(&self) -> u64 {
+        self.size.or_else(|| std::fs::metadata(&self.path).ok().map(|m| m.len())).unwrap_or(0)
+    }
+
+    /// Lo que esta entrada aporta al PDF unido: el peso del origen repartido por páginas si solo se usan algunas (una pieza del
+    /// modo dividir o páginas omitidas); el peso entero si se usan todas.
+    pub fn est_bytes(&self) -> u64 {
+        let all = self.file_bytes();
+        if self.ranges.is_empty() || self.pages == 0 {
+            return all;
+        }
+        u64::try_from(u128::from(all) * u128::from(self.selected_pages().min(self.pages)) / u128::from(self.pages)).unwrap_or(all)
+    }
+
+    /// Nombre del documento tal como se muestra y se reporta: el del archivo o, si es una pieza, `{nombre}_parte{n}.pdf`.
+    pub fn display_name(&self) -> String {
+        match self.piece {
+            Some(p) => format!("{}_parte{}.pdf", self.display_stem_of_file(), p.n),
+            None => self.path.file_name().map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned()),
+        }
+    }
+
+    /// Como `display_name` pero sin la extensión (el título del marcador y de la hoja índice).
+    pub fn display_stem(&self) -> String {
+        match self.piece {
+            Some(p) => format!("{}_parte{}", self.display_stem_of_file(), p.n),
+            None => self.display_stem_of_file(),
+        }
+    }
+
+    fn display_stem_of_file(&self) -> String {
+        self.path.file_stem().map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
     }
 
     /// Los rangos deben estar ordenados, no solaparse y caber en `1..=pages`. Un documento sin páginas no admite rangos.
@@ -480,8 +521,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("o.pdf.part");
         let inputs = vec![
-            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None },
-            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None },
+            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None },
+            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None },
         ];
         assert_eq!(FakeMerger.merge(&inputs, &out).unwrap(), 7);
         assert!(crate::scan::is_pdf(&out));
@@ -562,7 +603,7 @@ mod tests {
 
     #[test]
     fn merge_input_debug_redacts_password() {
-        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None };
+        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None };
         let d = format!("{:?}", input);
         assert!(!d.contains("s3cr3t"));
         assert!(d.contains("<redacted>"));

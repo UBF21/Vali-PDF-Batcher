@@ -245,6 +245,10 @@
           "i08": {
             "title": "Batches with little filling",
             "text": "The plan chart highlights batches with less than 60% of the allowed pages."
+          },
+          "i09": {
+            "title": "Split documents that exceed the limit",
+            "text": "Off by default. With the switch on, a document over the limit is not left alone in its lot: it is cut by pages into pieces \"name_part1.pdf\", \"_part2\"…, balanced and of at most the limit. Each piece shows its range in the list and is noted in the report and in the bookmarks. A one-page document cannot be split. Your originals are never modified; with \"Move originals\", the original is only moved if all its pieces were sealed."
           }
         },
         "example": {
@@ -277,6 +281,10 @@
           "i05": {
             "title": "Manual",
             "text": "You decide the order: each document in a batch shows “Move up” and “Move down” (also with Alt + ↑ and Alt + ↓ with the row focused). Pending items are not sorted. The profile only saves the “Manual” criterion, not the list."
+          },
+          "i06": {
+            "title": "Optimize fill",
+            "text": "Off by default. If the next document does not fit in the lot, the next k documents (1 to 20, 5 by default) are searched for one that does, and it is moved ahead to fill the lot. A document that exceeds on its own is never moved ahead. This changes the order of some documents: they are marked with an arrow, the lot says how many there are and the report keeps their original position. It does not act with manual order."
           }
         }
       },
