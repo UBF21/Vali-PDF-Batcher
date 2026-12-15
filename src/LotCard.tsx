@@ -2,6 +2,7 @@ import { memo, useCallback, type FocusEvent, type KeyboardEvent } from "react";
 import { Check, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TextTip } from "@/components/Hint";
 import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
 import { DocThumb } from "./DocThumb";
 import { formatBytes, formatPages } from "./format";
@@ -129,9 +130,9 @@ function CardCaption({ item, selected, duplicate, caps, api }: { item: Item; sel
     <>
       <div className="flex min-w-0 items-center gap-2">
         {caps.toggle && <Checkbox aria-label={t("grid.select", { name: doc.name })} checked={selected} onCheckedChange={() => api.toggle(doc.path)} />}
-        <span data-slot="card-name" className="min-w-0 flex-1 truncate font-medium" title={doc.path}>
+        <TextTip data-slot="card-name" className="min-w-0 flex-1 truncate font-medium" tip={doc.path}>
           {doc.name}
-        </span>
+        </TextTip>
       </div>
       <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {pending ? <PendingStatus doc={doc} /> : <span className="tabular-nums">{range ? rangeText(t, range) : ""}</span>}

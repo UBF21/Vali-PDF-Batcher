@@ -2,12 +2,14 @@ import { memo, type CSSProperties } from "react";
 import { useLocale } from "./i18n/useLocale";
 import { formatPages } from "./format";
 import { cn } from "@/lib/utils";
+import { Hint } from "@/components/Hint";
 import type { RunLotView } from "./runModel";
 
 const Bar = memo(function Bar({ lot, h }: { lot: RunLotView; h: number }) {
   const { t } = useLocale();
   return (
-    <i data-lot={lot.n} data-status={lot.status} title={t("run.rail.bar", { n: lot.n, pages: formatPages(lot.pages) })} className="run-bar relative block min-w-[2px] max-w-[var(--bar-max)] flex-1 rounded-t-[4px] bg-muted">
+    <Hint label={t("run.rail.bar", { n: lot.n, pages: formatPages(lot.pages) })}>
+    <i data-lot={lot.n} data-status={lot.status} className="run-bar relative block min-w-[2px] max-w-[var(--bar-max)] flex-1 rounded-t-[4px] bg-muted">
       <b
         className={cn(
           "absolute inset-x-0 bottom-0 block origin-bottom overflow-hidden rounded-t-[4px] transition-[transform,background-color] duration-300 ease-out motion-reduce:transition-none",
@@ -16,6 +18,7 @@ const Bar = memo(function Bar({ lot, h }: { lot: RunLotView; h: number }) {
         style={{ height: `${h}%` }}
       />
     </i>
+    </Hint>
   );
 });
 

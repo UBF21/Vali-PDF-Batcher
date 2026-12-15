@@ -28,6 +28,8 @@ import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -351,19 +353,11 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                     <p id="analyze-line" role="status" className="text-sm text-muted-foreground tabular-nums">
                       {t("batch.analyzingOf", { done: batch.analyzeProgress.done, total: batch.analyzeProgress.total })}
                     </p>
-                    <div
-                      className="h-2 overflow-hidden rounded-full bg-muted"
-                      role="progressbar"
+                    <Progress
+                      className="h-2"
                       aria-labelledby="analyze-line"
-                      aria-valuenow={Math.round((batch.analyzeProgress.done / batch.analyzeProgress.total) * 100)}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                    >
-                      <div
-                        className="h-full origin-left bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none"
-                        style={{ transform: `scaleX(${Math.min(1, batch.analyzeProgress.done / batch.analyzeProgress.total)})` }}
-                      />
-                    </div>
+                      value={Math.min(100, Math.round((batch.analyzeProgress.done / batch.analyzeProgress.total) * 100))}
+                    />
                   </div>
                 ) : (
                   analyzing && (
@@ -430,7 +424,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                       {hasLockedPending && <CommonPassword onApply={batch.applyPasswordToAll} />}
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-sm">
-                      <label className="flex items-center gap-2">
+                      <Label className="gap-2 text-sm leading-normal font-normal">
                         <Checkbox
                           aria-label={t("batch.selectAll")}
                           checked={allSelected}
@@ -439,7 +433,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                         <span className="text-muted-foreground tabular-nums" aria-live="polite">
                           {selected.size > 0 ? selectedLabel(selected.size) : t("batch.selectAll")}
                         </span>
-                      </label>
+                      </Label>
                       <div className="ml-auto flex flex-wrap items-center gap-2">
                         <ViewToggle value={settings.view} onChange={changeView} />
                         {selected.size > 0 && (

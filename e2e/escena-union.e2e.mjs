@@ -225,7 +225,7 @@ describe("gráfica de distribución de lotes", { skip }, () => {
 });
 
 describe("texto largo en los Select", { skip }, () => {
-  it("el valor se trunca con puntos suspensivos y title completo; la opción larga se ve entera en el desplegable", async () => {
+  it("el valor se trunca con puntos suspensivos y su texto completo sale en un tooltip; la opción larga se ve entera en el desplegable", async () => {
     await viewport(1200, 780);
     await resetApp({ rulesOpen: ["order"] });
     await loadReal(2);
@@ -233,10 +233,14 @@ describe("texto largo en los Select", { skip }, () => {
     await trigger.evaluate((el) => (el.style.width = "150px"));
     const m = await trigger.locator("[data-slot=select-value]").evaluate((v) => {
       const cs = getComputedStyle(v);
-      return { overflow: cs.overflow, textOverflow: cs.textOverflow, cut: v.scrollWidth > v.clientWidth, title: v.title };
+      return { overflow: cs.overflow, textOverflow: cs.textOverflow, cut: v.scrollWidth > v.clientWidth, title: v.getAttribute("title") };
     });
     assert.deepEqual({ overflow: m.overflow, textOverflow: m.textOverflow, cut: m.cut }, { overflow: "hidden", textOverflow: "ellipsis", cut: true });
-    assert.equal(m.title, "Natural (doc2 antes que doc10)", "el texto completo queda en el title");
+    assert.equal(m.title, null, "sin tooltip nativo (title)");
+    await trigger.hover();
+    await page.getByRole("tooltip").first().waitFor();
+    assert.equal((await page.getByRole("tooltip").first().innerText()).trim(), "Natural (doc2 antes que doc10)", "el texto completo sale en el tooltip de shadcn");
+    await page.mouse.move(0, 0);
     await trigger.click();
     const opt = page.getByRole("option", { name: "Natural (doc2 antes que doc10)", exact: true });
     await opt.waitFor();

@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FileText, FileX, Lock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Hint } from "@/components/Hint";
 import { cn } from "@/lib/utils";
 import { THUMB_WIDTH, useInView, useThumb, type ThumbState, type ThumbVariant } from "./thumbs";
 import type { DocInfo } from "./types";
@@ -59,14 +60,15 @@ export function DocThumb({ doc, variant, password, alt = "" }: { doc: DocInfo; v
   }, []);
   const state = useThumb(doc, THUMB_WIDTH[variant], password, visible, priority);
   return (
-    <div
-      ref={box}
-      data-testid={`thumb-${doc.name}`}
-      data-state={state.kind}
-      title={state.kind === "error" ? t("thumbui.failed", { message: state.message }) : undefined}
-      className={cn("relative flex items-center justify-center overflow-hidden border border-border bg-white text-muted-foreground", BOX[variant])}
-    >
-      <ThumbContent state={state} variant={variant} alt={alt} />
-    </div>
+    <Hint label={state.kind === "error" ? t("thumbui.failed", { message: state.message }) : undefined}>
+      <div
+        ref={box}
+        data-testid={`thumb-${doc.name}`}
+        data-state={state.kind}
+        className={cn("relative flex items-center justify-center overflow-hidden border border-border bg-white text-muted-foreground", BOX[variant])}
+      >
+        <ThumbContent state={state} variant={variant} alt={alt} />
+      </div>
+    </Hint>
   );
 }

@@ -2,6 +2,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Select as SelectPrimitive } from "radix-ui"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 function Select({
   ...props
@@ -25,21 +26,31 @@ function SelectGroup({
 function SelectValue({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Value>) {
-  // El valor se recorta con puntos suspensivos; su texto completo queda en el tooltip nativo (title) aunque cambie la selección.
-  const ref = React.useRef<HTMLSpanElement>(null)
-  React.useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const sync = () => {
-      if (el.textContent) el.title = el.textContent
-      else el.removeAttribute("title")
+  return <SelectPrimitive.Value data-slot="select-value" {...props} />
+}
+
+/**
+ * Texto completo del valor cuando el control lo recorta con puntos suspensivos (null si cabe). Sigue la selección y el ancho
+ * del control, para el tooltip de shadcn que sustituye al `title` nativo.
+ */
+function useClippedValue(trigger: React.RefObject<HTMLButtonElement | null>): string | null {
+  const [text, setText] = React.useState<string | null>(null)
+  React.useLayoutEffect(() => {
+    const el = trigger.current
+    const value = el?.querySelector<HTMLElement>("[data-slot=select-value]")
+    if (!el || !value) return
+    const measure = () => setText(value.scrollWidth > value.clientWidth + 1 ? value.textContent : null)
+    measure()
+    const mo = new MutationObserver(measure)
+    mo.observe(value, { childList: true, characterData: true, subtree: true })
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
+    ro?.observe(value)
+    return () => {
+      mo.disconnect()
+      ro?.disconnect()
     }
-    sync()
-    const mo = new MutationObserver(sync)
-    mo.observe(el, { childList: true, characterData: true, subtree: true })
-    return () => mo.disconnect()
-  }, [])
-  return <SelectPrimitive.Value ref={ref} data-slot="select-value" {...props} />
+  }, [trigger])
+  return text
 }
 
 function SelectTrigger({
@@ -50,8 +61,11 @@ function SelectTrigger({
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: "sm" | "default"
 }) {
-  return (
+  const ref = React.useRef<HTMLButtonElement>(null)
+  const clipped = useClippedValue(ref)
+  const trigger = (
     <SelectPrimitive.Trigger
+      ref={ref}
       data-slot="select-trigger"
       data-size={size}
       className={cn(
@@ -65,6 +79,20 @@ function SelectTrigger({
         <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
+  )
+  // La estructura es siempre la misma (solo el contenido del tooltip es condicional): si cambiara al recortarse el valor, React
+  // remontaría el control y este perdería el foco.
+  return (
+    <TooltipProvider delayDuration={300}>
+      <Tooltip>
+        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+        {clipped && (
+          <TooltipContent side="bottom" className="break-all">
+            {clipped}
+          </TooltipContent>
+        )}
+      </Tooltip>
+    </TooltipProvider>
   )
 }
 
@@ -123,7 +151,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm leading-snug whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm leading-snug whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[state=checked]:font-medium not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className
       )}
       {...props}

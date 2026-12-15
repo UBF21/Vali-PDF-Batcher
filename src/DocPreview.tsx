@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, FolderSearch, Info, Lock, Maximize, Minus, Plus, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/Hint";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -174,27 +175,37 @@ function ViewerBar({ index, total, zoom, onZoom, onGo }: { index: number; total:
   return (
     <div className="flex items-center justify-between gap-2 rounded-lg border bg-card p-1">
       <div className="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.prev")} title={t("viewer.prevTip")} disabled={index <= 0} onClick={() => onGo(index - 1)}>
-          <ChevronLeft aria-hidden />
-        </Button>
+        <Hint label={t("viewer.prevTip")}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.prev")} disabled={index <= 0} onClick={() => onGo(index - 1)}>
+            <ChevronLeft aria-hidden />
+          </Button>
+        </Hint>
         <span aria-live="polite" className="min-w-14 text-center text-xs text-muted-foreground tabular-nums">
           {t("viewer.position", { index: index + 1, total })}
         </span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.next")} title={t("viewer.nextTip")} disabled={index >= total - 1} onClick={() => onGo(index + 1)}>
-          <ChevronRight aria-hidden />
-        </Button>
+        <Hint label={t("viewer.nextTip")}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.next")} disabled={index >= total - 1} onClick={() => onGo(index + 1)}>
+            <ChevronRight aria-hidden />
+          </Button>
+        </Hint>
       </div>
       <div className="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.zoomOut")} title={t("viewer.zoomOutTip")} disabled={zoom <= ZOOMS[0]} onClick={() => step(-1)}>
-          <Minus aria-hidden />
-        </Button>
+        <Hint label={t("viewer.zoomOutTip")}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.zoomOut")} disabled={zoom <= ZOOMS[0]} onClick={() => step(-1)}>
+            <Minus aria-hidden />
+          </Button>
+        </Hint>
         <span className="min-w-10 text-center text-xs text-muted-foreground tabular-nums">{t("viewer.zoomPct", { pct: Math.round(zoom * 100) })}</span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.zoomIn")} title={t("viewer.zoomInTip")} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>
-          <Plus aria-hidden />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.fit")} title={t("viewer.fitTip")} disabled={zoom === 1} onClick={() => onZoom(1)}>
-          <Maximize aria-hidden />
-        </Button>
+        <Hint label={t("viewer.zoomInTip")}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.zoomIn")} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>
+            <Plus aria-hidden />
+          </Button>
+        </Hint>
+        <Hint label={t("viewer.fitTip")}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.fit")} disabled={zoom === 1} onClick={() => onZoom(1)}>
+            <Maximize aria-hidden />
+          </Button>
+        </Hint>
       </div>
     </div>
   );
@@ -260,6 +271,8 @@ export function DocPreview({ docs, target, onTarget, onClose, passwordFor, onUnl
               onRemove={onRemove ? () => onRemove(doc.path) : undefined}
               onClose={onClose}
             />
+            {/* Scroll nativo justificado (este contenedor y el visor de abajo): el visor es una región de paneo en dos ejes sobre contenido con CSS zoom
+                y este contenedor solo desborda en ventana angosta (overflow-visible desde 900px); ScrollArea no encaja con ninguno de los dos. */}
             <div className={`grid min-h-0 flex-1 content-start gap-3 overflow-y-auto min-[900px]:overflow-visible ${showDetails ? "min-[900px]:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
               <div className="flex min-h-0 min-w-0 shrink-0 flex-col gap-2 max-[899px]:h-[19rem] min-[900px]:shrink">
                 <div className="flex min-h-48 flex-1 flex-col items-center gap-3 overflow-auto rounded-lg bg-muted p-4 [scrollbar-width:thin]">

@@ -172,12 +172,17 @@ describe("miniatura ampliada y detalle", { skip }, () => {
     assert.match(text, new RegExp(`Peso ${kb >= 1024 ? (kb / 1024).toFixed(1).replace(".", ",") + " MB" : kb.toFixed(1).replace(".", ",") + " KB"}`), text);
     assert.match(text, new RegExp(String(new Date().getFullYear())), "fecha de modificación (la copia es de hoy)");
     assert.ok(text.includes(file.slice(-22)), "ubicación: el último tramo siempre se ve");
-    assert.equal(await panel.locator("dd [title]").first().getAttribute("title"), file, "la ruta completa está en el title (el texto se parte en dos tramos)");
+    // La ruta completa va en un tooltip de shadcn (no en title): se parte en dos tramos y el primero se recorta.
+    const pathEl = panel.locator("dd [data-full-path]").first();
+    assert.equal(await pathEl.getAttribute("data-full-path"), file, "el tramo de la ruta lleva la ruta completa");
+    assert.equal(await pathEl.getAttribute("title"), null, "sin tooltip nativo (title)");
+    await pathEl.hover();
+    assert.equal((await page.getByRole("tooltip").first().innerText()).trim(), file, "el tooltip muestra la ruta completa al pasar el ratón");
+    await page.mouse.move(0, 0);
     await shot("107-detalle-de-factura");
 
     // Abierto desde la ampliada: el botón «Detalles» alterna el panel.
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await closeWithEscape();
     await page.getByRole("button", { name: `Ampliar miniatura de ${name}` }).click();
     const toggle = page.getByRole("button", { name: "Detalles", exact: true });
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");

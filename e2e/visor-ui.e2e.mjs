@@ -95,13 +95,19 @@ describe("visor ampliado", { skip }, () => {
     await shot("253-visor-pestana-lote");
     await region.getByRole("tab", { name: "General" }).click();
     await region.getByText("Versión de PDF").waitFor();
-    // La ruta completa va en el atributo title (el texto se parte en dos spans).
-    const titled = await region.locator(`dd [title$="${a}"]`).count();
-    assert.ok(titled >= 1, "la ruta completa está en el title de la fila");
+    // La ruta completa va en un tooltip de shadcn (el texto se parte en dos spans): el tramo es enfocable y muestra la ruta al enfocarlo.
+    const pathEl = region.locator(`dd [data-full-path$="${a}"]`).first();
+    assert.ok((await pathEl.count()) >= 1, "la ruta completa está en el tramo de la fila");
+    assert.equal(await pathEl.getAttribute("title"), null, "sin tooltip nativo (title)");
+    await pathEl.focus();
+    assert.ok((await page.getByRole("tooltip").first().innerText()).trim().endsWith(a), "el tooltip muestra la ruta completa al enfocar con el teclado");
+    await pathEl.evaluate((e) => e.blur());
 
-    // Badge Duplicado en el documento repetido.
-    await page.keyboard.press("Escape");
-    await dialog().waitFor({ state: "detached" });
+    // Badge Duplicado en el documento repetido. (El primer Esc puede ser para un tooltip abierto: se repite hasta cerrar el visor.)
+    await waitFor(async () => {
+      await page.keyboard.press("Escape");
+      return (await dialog().count()) === 0;
+    }, "el visor se cierra con Esc", 8000);
     await page.getByRole("button", { name: `Ampliar miniatura de ${d}` }).click();
     await dialog().getByText("Duplicado", { exact: true }).waitFor();
     await shot("254-visor-duplicado");

@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { FileMinus } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { TextTip } from "@/components/Hint";
 import type { DocInfo } from "./types";
 
 /** Páginas en blanco detectadas y que NO se omiten, por ruta del documento (las omitidas viajan en el propio `DocInfo.omitPages`). */
@@ -17,9 +18,9 @@ export function BlankBadge({ doc }: { doc: DocInfo }) {
   if (omitted === 0 && (detected === 0 || doc.piece)) return null;
   const text = omitted > 0 ? t("blank.badgeOmitted", { count: omitted }) : t("blank.badge", { count: detected });
   return (
-    <span data-blank-badge={omitted > 0 ? "omitted" : "detected"} className="flex items-center gap-1 text-xs text-muted-foreground" title={t("rules.blank.label")}>
+    <TextTip data-blank-badge={omitted > 0 ? "omitted" : "detected"} tip={t("rules.blank.label")} className="flex items-center gap-1 text-xs text-muted-foreground">
       <FileMinus className="size-3.5" aria-hidden />
       {text}
-    </span>
+    </TextTip>
   );
 }

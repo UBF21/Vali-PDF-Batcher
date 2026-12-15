@@ -1,6 +1,7 @@
 import { memo, type ComponentProps, type KeyboardEvent, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TextTip } from "@/components/Hint";
 import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
 import { DocThumb } from "./DocThumb";
 import { formatBytes, formatPages } from "./format";
@@ -118,9 +119,9 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       <PreviewTrigger doc={d} onPreview={onPreview}>
         <DocThumb doc={d} variant="row" password={password} />
       </PreviewTrigger>
-      <span className="min-w-0 flex-1 truncate" title={d.path}>
+      <TextTip className="min-w-0 flex-1 truncate" tip={d.path}>
         {d.name}
-      </span>
+      </TextTip>
       <RowInfo doc={d} pending={pending} duplicate={duplicate} onShowDuplicates={props.onShowDuplicates} advancedFrom={props.advancedFrom} />
       <RowActions doc={d} pending={pending} onMove={props.onMove} onPreview={onPreview} onReveal={props.onReveal} onRemove={props.onRemove} />
       {pending && isProtected(d) && onTryPassword && <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />}

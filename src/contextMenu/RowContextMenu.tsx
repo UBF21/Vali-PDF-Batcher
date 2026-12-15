@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Hint } from "@/components/Hint";
 import { useTranslation } from "react-i18next";
 import {
   ContextMenu,
@@ -76,16 +77,17 @@ function SubEntry({ item, perform, label }: { item: MenuItemModel; perform: Perf
 function LeafEntry({ item, perform, label }: { item: MenuItemModel; perform: Perform; label: Label }) {
   const shortcutText = useShortcutText();
   return (
-    <ContextMenuItem
-      data-menu-id={item.id}
-      variant={item.destructive ? "destructive" : "default"}
-      disabled={item.disabled}
-      title={item.hint ? label(item.hint) : undefined}
-      onSelect={() => item.action && perform(item.action)}
-    >
-      {label(item.label)}
-      {item.shortcut && <ContextMenuShortcut>{shortcutText(item.shortcut)}</ContextMenuShortcut>}
-    </ContextMenuItem>
+    <Hint label={item.hint ? label(item.hint) : undefined} side="right">
+      <ContextMenuItem
+        data-menu-id={item.id}
+        variant={item.destructive ? "destructive" : "default"}
+        disabled={item.disabled}
+        onSelect={() => item.action && perform(item.action)}
+      >
+        {label(item.label)}
+        {item.shortcut && <ContextMenuShortcut>{shortcutText(item.shortcut)}</ContextMenuShortcut>}
+      </ContextMenuItem>
+    </Hint>
   );
 }
 

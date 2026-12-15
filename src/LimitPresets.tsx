@@ -136,6 +136,7 @@ export function LimitPresets({ pages, mb, disabled, onPick }: { pages: string; m
           <ChevronLeft aria-hidden />
         </Button>
       )}
+      {/* Scroll nativo justificado: carrusel horizontal de chips sin barra (flechas propias + máscara de borde), no una región de contenido. */}
       <div ref={ref} role="group" aria-label={t("limits.quick")} data-carousel style={{ scrollbarWidth: "none", ...mask }} className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden" {...handlers}>
         <ChipGroup label={t("limits.quickPages")} values={PAGES} unit="pages" current={pages.trim()} disabled={disabled} onPick={(v) => onPick(v, mb)} />
         <ChipGroup label={t("limits.quickWeight")} values={MB} unit="mb" current={mb.trim()} disabled={disabled} onPick={(v) => onPick(pages, v)} />

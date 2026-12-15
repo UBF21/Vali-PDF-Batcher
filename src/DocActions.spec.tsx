@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DetailsButton, DocFlags, isProtected, PendingStatus, PreviewTrigger } from "./DocActions";
+import { tooltipOf } from "./testUi";
 import type { DocInfo } from "./types";
 
 const doc = (status: DocInfo["status"] = "ok"): DocInfo => ({ path: "C:/in/a.pdf", name: "a.pdf", size: 1, pages: 1, status, modified: 0 });
@@ -54,18 +55,35 @@ describe("DocActions (piezas comunes de Lista y Miniaturas)", () => {
   });
 });
 
+describe("DocFlags: insignia «Duplicado» clicable", () => {
+  it("es el Button de shadcn (no un button a mano), conserva data-dupe-badge y aria-label, y su consejo es un tooltip", async () => {
+    const onShow = vi.fn();
+    render(<DocFlags doc={doc()} duplicate onShowDuplicates={onShow} />);
+    const badge = screen.getByRole("button", { name: /a\.pdf/ });
+    expect(badge.getAttribute("data-slot")).toBe("button");
+    expect(badge.hasAttribute("data-dupe-badge")).toBe(true);
+    expect(badge.hasAttribute("title")).toBe(false);
+    expect(await tooltipOf(userEvent, badge)).toMatch(/.+/);
+    await userEvent.click(badge);
+    expect(onShow).toHaveBeenCalledWith("C:/in/a.pdf");
+  });
+});
+
 describe("PendingStatus: solo en la nube", () => {
-  it("dice «Solo en la nube», que no se unirá y cómo resolverlo", () => {
+  it("dice «Solo en la nube», que no se unirá y cómo resolverlo", async () => {
     render(<PendingStatus doc={{ path: "C:/in/n.pdf", name: "n.pdf", size: 1, pages: null, status: "cloudOnly", modified: 0 }} />);
     const el = screen.getByText(/Solo en la nube · no se unirá/);
-    expect(el.closest("span")?.getAttribute("title")).toMatch(/Mantener siempre en este dispositivo/);
+    expect(el.hasAttribute("title")).toBe(false);
+    expect(el.tabIndex).toBe(0); // enfocable: el consejo también se lee con el teclado
+    expect(await tooltipOf(userEvent, el)).toMatch(/Mantener siempre en este dispositivo/);
   });
 });
 
 describe("PendingStatus: en uso por otro programa", () => {
-  it("dice «En uso · no se unirá» y cómo resolverlo", () => {
+  it("dice «En uso · no se unirá» y cómo resolverlo", async () => {
     render(<PendingStatus doc={{ path: "C:/in/u.pdf", name: "u.pdf", size: 1, pages: null, status: "inUse", modified: 0 }} />);
     const el = screen.getByText(/En uso · no se unirá/);
-    expect(el.closest("span")?.getAttribute("title")).toMatch(/Otro programa tiene este archivo abierto/);
+    expect(el.hasAttribute("title")).toBe(false);
+    expect(await tooltipOf(userEvent, el)).toMatch(/Otro programa tiene este archivo abierto/);
   });
 });

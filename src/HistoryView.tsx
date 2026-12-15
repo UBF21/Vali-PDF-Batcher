@@ -10,7 +10,7 @@ import { StoreNotice } from "./StoreNotice";
 import type { StoreIssue } from "./versioned";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/OptionSelect";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -75,19 +75,14 @@ function Filters({ query, outcome, onQuery, onOutcome }: { query: string; outcom
         <Label htmlFor="historial-resultado" className="text-xs font-normal text-muted-foreground">
           {t("history.result")}
         </Label>
-        <Select value={outcome} onValueChange={(v) => onOutcome(v as Outcome | "all")}>
-          <SelectTrigger id="historial-resultado" aria-label={t("history.result")} className="h-10 min-w-0 flex-1">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("history.all")}</SelectItem>
-            {OUTCOMES.map((o) => (
-              <SelectItem key={o} value={o}>
-                {outcomeLabel(o)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OptionSelect
+          id="historial-resultado"
+          ariaLabel={t("history.result")}
+          className="min-w-0 flex-1"
+          value={outcome}
+          onChange={onOutcome}
+          options={[{ value: "all" as const, label: t("history.all") }, ...OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(o) }))]}
+        />
       </div>
     </div>
   );

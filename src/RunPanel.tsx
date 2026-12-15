@@ -75,6 +75,8 @@ interface BodyProps {
  */
 function RunBody({ model, paused, docsDone, pagesDone, elapsed, pct01 }: BodyProps) {
   const { t } = useLocale();
+  // Scroll nativo justificado: la escena y el carril de lotes se dimensionan contra la altura de esta zona (grid de filas que se estiran);
+  // el contenedor de ScrollArea (display:block, alto automático) rompería ese cálculo. Solo desborda en ventanas muy bajas.
   return (
     <div
       data-slot="run-body"

@@ -4,6 +4,8 @@ import { useLocale } from "./i18n/useLocale";
 import { partsList, recutGroups } from "./recut";
 import { formatBytes } from "./format";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { TextTip } from "@/components/Hint";
 import { cn } from "@/lib/utils";
 import { leftOutReason } from "./labels";
 import { PathRow } from "./ResultPaths";
@@ -118,18 +120,18 @@ function Pending({ leftOut }: { leftOut: LeftOut[] }) {
           {leftOut.length}
         </Badge>
       </h3>
-      <ul aria-label={t("result.pending.title")} className="flex max-h-48 flex-col gap-1.5 overflow-y-auto text-sm">
-        {leftOut.map((l) => (
-          <li key={l.path} className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate" title={l.name}>
-              {l.name}
-            </span>
-            <span className={cn("shrink-0 text-xs", l.status === "needsPassword" || l.status === "wrongPassword" ? "text-warning" : "text-muted-foreground")}>
-              {leftOutReason(l.status)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <ScrollArea className="*:data-[slot=scroll-area-viewport]:max-h-48">
+        <ul aria-label={t("result.pending.title")} className="flex flex-col gap-1.5 pr-3 text-sm">
+          {leftOut.map((l) => (
+            <li key={l.path} className="flex min-w-0 items-baseline gap-2">
+              <TextTip className="min-w-0 truncate">{l.name}</TextTip>
+              <span className={cn("shrink-0 text-xs", l.status === "needsPassword" || l.status === "wrongPassword" ? "text-warning" : "text-muted-foreground")}>
+                {leftOutReason(l.status)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </ScrollArea>
     </div>
   );
 }

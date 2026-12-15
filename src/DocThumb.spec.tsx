@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockIO } from "./ioMock";
+import { tooltipOf } from "./testUi";
 import type { DocInfo } from "./types";
 
 const mocked = vi.hoisted(() => ({ thumbnail: vi.fn() }));
@@ -107,8 +109,10 @@ describe("DocThumb: estados", () => {
     MockIO.show(cell("a.pdf"));
     await waitFor(() => expect(cell("a.pdf").getAttribute("data-state")).toBe("error"));
     expect(cell("a.pdf").querySelector("img")).toBeNull();
-    expect(cell("a.pdf").getAttribute("title")).toContain("No se pudo generar la miniatura");
-    expect(cell("a.pdf").getAttribute("title")).toContain("dañado");
+    expect(cell("a.pdf").hasAttribute("title")).toBe(false);
+    const tip = await tooltipOf(userEvent, cell("a.pdf"));
+    expect(tip).toContain("No se pudo generar la miniatura");
+    expect(tip).toContain("dañado");
   });
 
   it("un protegido muestra el candado, sin pedir nada, y avisa que no hay miniatura hasta desbloquear", () => {

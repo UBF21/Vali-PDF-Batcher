@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LotList } from "./LotList";
 import { resetThumbService } from "./thumbs";
+import { tooltipOf } from "./testUi";
 
 const mocked = vi.hoisted(() => ({ thumbnail: vi.fn() }));
 vi.mock("./api", () => ({ api: { thumbnail: mocked.thumbnail } }));
@@ -75,7 +76,8 @@ describe("LotList: selección y ubicación", () => {
     const onReveal = vi.fn();
     sel({ onReveal });
     const btn = screen.getByRole("button", { name: "Abrir ubicación de roto.pdf" });
-    expect(btn.getAttribute("title")).toBe("Abrir ubicación de roto.pdf");
+    expect(btn.hasAttribute("title")).toBe(false);
+    expect(await tooltipOf(userEvent, btn)).toBe("Abrir ubicación de roto.pdf");
     expect(btn.className).toContain("size-10");
     await userEvent.click(btn);
     expect(onReveal).toHaveBeenCalledWith("C:/in/roto.pdf");
@@ -106,7 +108,7 @@ describe("LotList", () => {
   });
   it("el icono de un documento dañado tampoco es ámbar", () => {
     show();
-    const row = screen.getByTitle("C:/in/roto.pdf").closest("li")!;
+    const row = screen.getByText("roto.pdf").closest("li")!;
     expect(row.querySelector("svg")!.getAttribute("class")).not.toContain("text-warn");
   });
   it("Quitar llama a onRemove con la ruta", async () => {
@@ -115,13 +117,14 @@ describe("LotList", () => {
     await userEvent.click(screen.getByRole("button", { name: "Quitar a.pdf" }));
     expect(onRemove).toHaveBeenCalledWith("C:/in/a.pdf");
   });
-  it("Quitar es un icono de papelera: sin texto visible, con nombre accesible y tooltip", () => {
+  it("Quitar es un icono de papelera: sin texto visible, con nombre accesible y tooltip", async () => {
     show();
     const btn = screen.getByRole("button", { name: "Quitar a.pdf" });
     expect(btn.textContent).toBe("");
     expect(btn.querySelector("svg")).toBeTruthy();
     expect(btn.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
-    expect(btn.getAttribute("title")).toBe("Quitar a.pdf");
+    expect(btn.hasAttribute("title")).toBe(false);
+    expect(await tooltipOf(userEvent, btn)).toBe("Quitar a.pdf");
   });
   it("el botón Quitar tiene objetivo de al menos 40 px y foco visible", () => {
     show();
@@ -132,7 +135,7 @@ describe("LotList", () => {
   it("con el foco en una fila, Supr la quita", async () => {
     const onRemove = vi.fn();
     show(onRemove);
-    const row = screen.getByTitle("C:/in/roto.pdf").closest("li")!;
+    const row = screen.getByText("roto.pdf").closest("li")!;
     row.focus();
     expect(document.activeElement).toBe(row);
     await userEvent.keyboard("{Delete}");
@@ -177,7 +180,7 @@ describe("LotList", () => {
   it("otras teclas no quitan nada y los cortes de lote no son enfocables", async () => {
     const onRemove = vi.fn();
     show(onRemove);
-    screen.getByTitle("C:/in/a.pdf").closest("li")!.focus();
+    screen.getByText("a.pdf").closest("li")!.focus();
     await userEvent.keyboard("a{Enter}");
     expect(onRemove).not.toHaveBeenCalled();
     expect(screen.getByText(/Lote 1 ·/).closest("li")!.hasAttribute("tabindex")).toBe(false);
@@ -201,10 +204,11 @@ describe("LotList · solo lectura y duplicados", () => {
     pending: [],
     stats: { lots: 1, pages: 20, fill: 1, estBytes: 4096, low: 0, exceeds: 0 },
   };
-  it("un documento de solo lectura lleva la insignia con su explicación y sigue en el lote", () => {
+  it("un documento de solo lectura lleva la insignia con su explicación y sigue en el lote", async () => {
     render(<LotList docs={d} plan={p} maxPages={50} onRemove={() => undefined} />);
     const badge = screen.getByText("Solo lectura").closest("span")!;
-    expect(badge.getAttribute("title")).toBe("Tiene restricciones de permisos; se unirá igualmente");
+    expect(badge.hasAttribute("title")).toBe(false);
+    expect(await tooltipOf(userEvent, badge)).toBe("Tiene restricciones de permisos; se unirá igualmente");
     expect(badge.className).not.toMatch(/warn/);
     expect(screen.getAllByText("Solo lectura")).toHaveLength(1);
     expect(screen.queryByText(/no se unirá/)).toBeNull();
@@ -310,7 +314,8 @@ describe("LotList: miniatura y detalle por fila (spec §5.15)", () => {
     const onPreview = vi.fn();
     withPreview({ onPreview });
     const btn = screen.getByRole("button", { name: "Detalles de a.pdf" });
-    expect(btn.getAttribute("title")).toBe("Detalles de a.pdf");
+    expect(btn.hasAttribute("title")).toBe(false);
+    expect(await tooltipOf(userEvent, btn)).toBe("Detalles de a.pdf");
     expect(btn.className).toContain("size-10");
     await userEvent.click(btn);
     expect(onPreview).toHaveBeenCalledWith("C:/in/a.pdf", true);

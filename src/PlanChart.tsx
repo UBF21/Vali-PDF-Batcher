@@ -1,4 +1,5 @@
 import { useLocale } from "./i18n/useLocale";
+import { Hint } from "@/components/Hint";
 import { cn } from "@/lib/utils";
 import type { Plan } from "./types";
 
@@ -43,13 +44,15 @@ export function PlanChart({ plan, maxPages, compact = false }: Props) {
           const h = Math.max(4, Math.min(100, Math.round((l.pages / limit) * 100)));
           const low = !l.exceeds && maxPages !== null && l.pages * 100 < 60 * maxPages;
           return (
-            <div key={l.n} className={cn("relative h-full min-w-[2px] flex-1", compact && "max-w-7")} title={t(l.exceeds ? "plan.bar.exceeds" : low ? "plan.bar.low" : "plan.bar.ok", { n: l.n, pages: t("units.pages", { count: l.pages, num: fmt.int(l.pages) }) })}>
+            <Hint key={l.n} label={t(l.exceeds ? "plan.bar.exceeds" : low ? "plan.bar.low" : "plan.bar.ok", { n: l.n, pages: t("units.pages", { count: l.pages, num: fmt.int(l.pages) }) })}>
+            {/* data-state va en el disparador del tooltip: el del hijo prevalece sobre el «open/closed» de Radix y conserva ok/low/exceeds. */}
+            <div data-state={l.exceeds ? "exceeds" : low ? "low" : "ok"} className={cn("relative h-full min-w-[2px] flex-1", compact && "max-w-7")}>
               <div
-                data-state={l.exceeds ? "exceeds" : low ? "low" : "ok"}
                 className={cn("absolute inset-x-0 bottom-0 rounded-t-sm", l.exceeds ? "bg-foreground/70" : low ? "bg-warn" : "bg-bar")}
                 style={{ height: `${h}%` }}
               />
             </div>
+            </Hint>
           );
         })}
       </div>

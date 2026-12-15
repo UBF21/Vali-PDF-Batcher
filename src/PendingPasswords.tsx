@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { DocStatus } from "./types";
 
 /**
@@ -96,9 +97,9 @@ export function CommonPassword({ onApply }: { onApply: (password: string) => Pro
 
   return (
     <form className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-xs short:rounded-lg short:p-1.5 short:pl-3" onSubmit={submit}>
-      <label htmlFor="common-password" className="text-sm font-medium">
+      <Label htmlFor="common-password" className="leading-normal">
         {t("pw.common.label")}
-      </label>
+      </Label>
       <Input
         id="common-password"
         type="password"

@@ -54,6 +54,7 @@ export function RulesPanel({ s, onChange, disabled, profiles, stats }: RulesPane
           <h2 className="text-sm font-semibold">{t("rules.title")}</h2>
           {profiles && <ProfilePicker profiles={profiles} disabled={disabled} />}
         </div>
+        {/* Scroll nativo justificado: máscara de desvanecimiento en los bordes + overflowAnchor/overscroll propios; ScrollArea no admite ese comportamiento. */}
         <div
           id="reglas-cuerpo"
           ref={scroller.ref}

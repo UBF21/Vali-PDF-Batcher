@@ -5,7 +5,7 @@ import { HistoryControls } from "./HistoryControls";
 import { PageHeader } from "./PageHeader";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/OptionSelect";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -41,18 +41,14 @@ function LanguageRow({ value, onChange }: { value: LanguagePref; onChange: (v: L
       help={value === "system" ? `${t("settings.language.help")} ${t("settings.language.now", { language: nameOf(locale) })}` : t("settings.language.help")}
       htmlFor={id}
     >
-      <Select value={value} onValueChange={(v) => onChange(v as LanguagePref)}>
-        <SelectTrigger id={id} aria-label={t("settings.language.label")} className="h-10 w-44">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {LANGUAGE_PREFS.map((p) => (
-            <SelectItem key={p} value={p}>
-              {p === "system" ? t("settings.language.system") : nameOf(p)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <OptionSelect
+        id={id}
+        ariaLabel={t("settings.language.label")}
+        className="w-44"
+        value={value}
+        onChange={onChange}
+        options={LANGUAGE_PREFS.map((p) => ({ value: p, label: p === "system" ? t("settings.language.system") : nameOf(p) }))}
+      />
     </Row>
   );
 }

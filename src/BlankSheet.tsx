@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { TextTip } from "@/components/Hint";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PageThumb } from "./PageThumb";
 import type { BlankKind, BlankPage, DocInfo } from "./types";
@@ -53,10 +56,10 @@ function PageRow({ doc, page, checked, zoomed, password, onToggle, onZoom }: Pag
         <span className="text-sm font-medium">{t("blank.page", { page: page.page })}</span>
         <span className="text-xs text-muted-foreground">{t(REASON[page.kind])}</span>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex min-h-10 items-center gap-2 text-sm">
+          <Label className="min-h-10 text-sm leading-normal font-normal">
             <Checkbox aria-label={t("blank.omit", { page: page.page })} checked={checked} onCheckedChange={onToggle} />
             <span aria-hidden>{t("blank.omit", { page: page.page })}</span>
-          </label>
+          </Label>
           <Button type="button" variant="outline" size="sm" className="hit-40 relative" aria-pressed={zoomed} onClick={onZoom}>
             {zoomed ? t("blank.viewClose") : t("blank.view")}
           </Button>
@@ -101,9 +104,9 @@ function DocSection({ doc, pages, chosen, zoomed, password, onToggle, onZoom }: 
   const { t } = useTranslation();
   return (
     <section data-blank-doc={doc.name} aria-label={doc.name} className="border-b py-3 last:border-b-0">
-      <h3 className="truncate text-sm font-semibold" title={doc.path}>
+      <TextTip as="h3" className="truncate text-sm font-semibold" tip={doc.path}>
         {doc.name}
-      </h3>
+      </TextTip>
       <p className="text-xs text-muted-foreground">
         {t("blank.docCount", { count: pages.length })}
         {pages.length >= (doc.pages ?? Infinity) && ` · ${t("blank.allBlank")}`}
@@ -146,12 +149,14 @@ export function BlankSheet({ open, onOpenChange, docs, detected, confirmed, pass
             </Button>
           </div>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
-          {shown.length === 0 && <p className="py-6 text-sm text-muted-foreground">{t("blank.emptySheet")}</p>}
-          {shown.map((doc) => (
-            <DocSection key={doc.path} doc={doc} pages={detected[doc.path]!} chosen={choices[doc.path]} zoomed={zoomed} password={passwordFor(doc.path)} onToggle={(n) => toggle(doc.path, n)} onZoom={(k) => setZoomed((z) => (z === k ? null : k))} />
-          ))}
-        </div>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="px-4 py-2">
+            {shown.length === 0 && <p className="py-6 text-sm text-muted-foreground">{t("blank.emptySheet")}</p>}
+            {shown.map((doc) => (
+              <DocSection key={doc.path} doc={doc} pages={detected[doc.path]!} chosen={choices[doc.path]} zoomed={zoomed} password={passwordFor(doc.path)} onToggle={(n) => toggle(doc.path, n)} onZoom={(k) => setZoomed((z) => (z === k ? null : k))} />
+            ))}
+          </div>
+        </ScrollArea>
         <SheetFooter className="border-t">
           <Button type="button" onClick={finish}>
             {t("blank.done")}

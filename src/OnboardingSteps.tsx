@@ -2,6 +2,7 @@ import { ArrowRight, FileText, FolderOpen, FolderSearch, Layers, Merge, ShieldCh
 import { useLocale } from "./i18n/useLocale";
 import { stagger } from "./motion";
 import { Button } from "@/components/ui/button";
+import { TextTip } from "@/components/Hint";
 
 export interface StepProps {
   destination: string;
@@ -128,9 +129,9 @@ export function StartStep({ destination, onPickDestination, onFinish }: StepProp
           <Button variant="outline" onClick={onPickDestination}>
             <FolderOpen /> {destination ? t("onboarding.changeFolder") : t("onboarding.pickFolder")}
           </Button>
-          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={destination}>
+          <TextTip className="min-w-0 flex-1 truncate text-sm text-muted-foreground" tip={destination || undefined}>
             {destination || t("onboarding.notChosen")}
-          </span>
+          </TextTip>
         </div>
       </div>
       <SampleCard onFinish={onFinish} />

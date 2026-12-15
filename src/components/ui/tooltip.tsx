@@ -24,7 +24,8 @@ function Tooltip({
 function TooltipTrigger({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  // Con asChild el disparador ES el hijo (un Button, un Badge...): no se le pisa su propio data-slot.
+  return <TooltipPrimitive.Trigger {...(props.asChild ? {} : { "data-slot": "tooltip-trigger" })} {...props} />
 }
 
 function TooltipContent({

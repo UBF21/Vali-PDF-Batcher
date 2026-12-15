@@ -27,7 +27,7 @@ describe("RunLots", () => {
   });
   it("la lista tiene scroll propio", () => {
     render(<RunLots lots={lots} pagesInLot={0} />);
-    expect(screen.getByRole("list", { name: "Lotes de la unión" }).className).toMatch(/overflow-y-auto/);
+    expect(screen.getByRole("list", { name: "Lotes de la unión" }).closest("[data-slot=scroll-area-viewport]")).not.toBeNull();
   });
   it("las partes de un re-corte van como «Lote 2b», con su aviso de continuación y sin repetir llaves", () => {
     const rows: RunLotView[] = [

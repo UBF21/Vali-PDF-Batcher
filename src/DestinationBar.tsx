@@ -4,6 +4,7 @@ import { api, pickFolder } from "./api";
 import { describeError } from "./errors";
 import type { Settings } from "./types";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/Hint";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -28,12 +29,12 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
     if (dir) onSettings({ ...settings, destination: dir });
   };
   return (
+    <Hint label={settings.destination || undefined}>
     <Button
       type="button"
       variant="outline"
       disabled={disabled}
       onClick={choose}
-      title={settings.destination || undefined}
       className={cn("h-12 min-w-64 flex-1 justify-start gap-3 rounded-xl bg-card px-3 text-left font-normal", empty && "border-dashed")}
     >
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
@@ -45,6 +46,7 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
       </span>
       {!empty && <span className="text-xs font-medium text-[var(--brand-text)]">{t("dest.change")}</span>}
     </Button>
+    </Hint>
   );
 }
 

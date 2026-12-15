@@ -2,6 +2,7 @@ import { CircleCheck, CircleX, Clock, Loader, Pause, SkipForward } from "lucide-
 import i18next from "i18next";
 import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { useLocale } from "./i18n/useLocale";
 import { formatBytes, formatPages } from "./format";
@@ -93,15 +94,17 @@ export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: 
   useEffect(() => {
     // Solo desplaza la propia lista (scrollIntoView arrastraría también el cuerpo de la unión).
     const el = activeRef.current;
-    const ul = el?.parentElement;
-    if (!el || !ul) return;
-    const bottom = el.offsetTop + el.offsetHeight;
-    if (el.offsetTop < ul.scrollTop) ul.scrollTop = el.offsetTop;
-    else if (bottom > ul.scrollTop + ul.clientHeight) ul.scrollTop = bottom - ul.clientHeight;
+    const vp = el?.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
+    if (!el || !vp) return;
+    const e = el.getBoundingClientRect();
+    const v = vp.getBoundingClientRect();
+    if (e.top < v.top) vp.scrollTop += e.top - v.top;
+    else if (e.bottom > v.bottom) vp.scrollTop += e.bottom - v.bottom;
   }, [activeN]);
   if (lots.length === 0) return null;
   return (
-    <ul data-slot="run-lots" aria-label={t("run.lotsAria")} className="relative flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
+    <ScrollArea className="min-h-0">
+    <ul data-slot="run-lots" aria-label={t("run.lotsAria")} className="relative flex flex-col gap-2 pr-3">
       {lots.map((l) => (
         <LotCard
           key={`${l.n}-${l.part ?? 1}`}
@@ -111,5 +114,6 @@ export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: 
         />
       ))}
     </ul>
+    </ScrollArea>
   );
 }

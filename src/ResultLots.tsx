@@ -4,6 +4,8 @@ import { useLocale } from "./i18n/useLocale";
 import { errorReason, fileLabel, lotLabel, partsList, recutGroups, techDetail, verifiedKey, warningText, type RecutGroup } from "./recut";
 import { TechDetail } from "./TechDetail";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Hint, TextTip } from "@/components/Hint";
 import { formatBytes, formatPages } from "./format";
 import { IconAction } from "./ResultPaths";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -67,7 +69,8 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
   if (results.length === 0) return null;
   const groups = recutGroups(results);
   return (
-    <ul aria-label={t("result.generated")} className="flex max-h-72 min-h-0 flex-col gap-2 overflow-y-auto pr-1 max-[900px]:max-h-64">
+    <ScrollArea className="min-h-0 *:data-[slot=scroll-area-viewport]:max-h-72 max-[900px]:*:data-[slot=scroll-area-viewport]:max-h-64">
+    <ul aria-label={t("result.generated")} className="flex flex-col gap-2 pr-3">
       {results.map((r) => {
         const sealed = r.status === "sealed";
         const name = r.file ?? t("result.lotName", { label: lotLabel(r.n, r.part) });
@@ -79,16 +82,16 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
               <FileText className="size-4" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium" title={name}>
+              <TextTip as="p" className="truncate text-sm font-medium">
                 {name}
-              </p>
+              </TextTip>
               <p className="truncate text-xs text-muted-foreground tabular-nums">
                 {sealed ? `${formatPages(r.pages)} · ${formatBytes(r.bytes)}` : (errorReason(r) ?? t("result.noSeal"))}
               </p>
               {!sealed && fileLabel(r.errorMsg) && (
-                <p data-testid="lot-error-file" className="truncate text-xs font-medium text-destructive" title={fileLabel(r.errorMsg) ?? undefined}>
+                <TextTip as="p" data-testid="lot-error-file" className="truncate text-xs font-medium text-destructive">
                   {fileLabel(r.errorMsg)}
-                </p>
+                </TextTip>
               )}
               {!sealed && techDetail(r.errorMsg) && <TechDetail raw={techDetail(r.errorMsg) ?? ""} className="mt-0.5" />}
               {group && r.recut && <RecutNote r={r} group={group} />}
@@ -98,22 +101,28 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
                 {sealed ? (warning ? t("result.badge.warn") : t("result.badge.sealed")) : t("result.badge.failed")}
               </Badge>
               {sealed && r.encrypted && (
-                <Badge variant="outline" data-testid="encrypted-badge" className="gap-1" title={t("result.encrypted")}>
-                  <Lock className="size-3" aria-hidden />
-                  {t("result.encrypted")}
-                </Badge>
+                <Hint label={t("result.encrypted")}>
+                  <Badge variant="outline" data-testid="encrypted-badge" className="gap-1">
+                    <Lock className="size-3" aria-hidden />
+                    {t("result.encrypted")}
+                  </Badge>
+                </Hint>
               )}
               {verifiedKey(r.verified) && (
-                <Badge variant="outline" data-testid="verified-badge" data-verified={r.verified} className="gap-1" title={r.verified === "failed" ? t("result.verified.failed") : t(`result.verifiedTip.${r.verified === "full" ? "full" : r.verified === "partial" ? "partial" : "standard"}`)}>
-                  <ShieldCheck className="size-3" aria-hidden />
-                  {t(`result.verified.${verifiedKey(r.verified) ?? "standard"}`)}
-                </Badge>
+                <Hint label={r.verified === "failed" ? t("result.verified.failed") : t(`result.verifiedTip.${r.verified === "full" ? "full" : r.verified === "partial" ? "partial" : "standard"}`)}>
+                  <Badge variant="outline" data-testid="verified-badge" data-verified={r.verified} className="gap-1">
+                    <ShieldCheck className="size-3" aria-hidden />
+                    {t(`result.verified.${verifiedKey(r.verified) ?? "standard"}`)}
+                  </Badge>
+                </Hint>
               )}
               {r.recut && (
-                <Badge variant="outline" className="gap-1 border-primary/40 text-primary" title={t("result.recut.title", { real: fmt.bytes(r.recut.firstBytes), max: fmt.bytes(r.recut.limitBytes) })}>
-                  <Scissors className="size-3" aria-hidden />
-                  {t("result.recut.badge")}
-                </Badge>
+                <Hint label={t("result.recut.title", { real: fmt.bytes(r.recut.firstBytes), max: fmt.bytes(r.recut.limitBytes) })}>
+                  <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
+                    <Scissors className="size-3" aria-hidden />
+                    {t("result.recut.badge")}
+                  </Badge>
+                </Hint>
               )}
             </div>
             {sealed && r.output && (
@@ -132,5 +141,6 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
         );
       })}
     </ul>
+    </ScrollArea>
   );
 }

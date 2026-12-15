@@ -5,7 +5,7 @@ import { LIMIT_CHOICES } from "./history";
 import { useLocale } from "./i18n/useLocale";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/OptionSelect";
 
 interface Props {
   limit: number;
@@ -27,18 +27,7 @@ export function HistoryControls({ limit, count, onClear, onSetLimit }: Props) {
         <Label htmlFor="historial-limite" className="font-normal text-muted-foreground">
           {t("history.controls.keepLabel")}
         </Label>
-        <Select value={String(limit)} onValueChange={(v) => change(Number(v))}>
-          <SelectTrigger id="historial-limite" className="h-10 w-24">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {choices.map((n) => (
-              <SelectItem key={n} value={String(n)}>
-                {n}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OptionSelect id="historial-limite" className="w-24" value={String(limit)} onChange={(v) => change(Number(v))} options={choices.map((n) => ({ value: String(n), label: n }))} />
       </div>
       {count > 0 && (
         <Button type="button" variant="outline" size="lg" onClick={() => setClearing(true)}>

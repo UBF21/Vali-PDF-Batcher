@@ -1,6 +1,7 @@
 import { useLocale } from "./i18n/useLocale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Hint } from "@/components/Hint";
 import { pickFolder } from "./api";
 import { conflictOptions, layoutOptions, originalsOptions, verifyOptions } from "./labels";
 import { FIELD, Field, SelectRule, SwitchRule } from "./rulesUi";
@@ -15,14 +16,16 @@ function OriginalsFolder({ s, onChange, disabled }: SectionProps) {
     <div className="grid gap-1">
       <Field label={t("rules.out.originalsDir")} plain help={{ topic: t("rules.out.originalsTopic"), text: safe }}>
         {() => (
-          <Button type="button" variant="outline" disabled={disabled} aria-label={t("rules.out.originalsDirAria", { dir: dir || t("rules.out.defaultDirAria") })} title={dir || undefined} className={`${FIELD} w-full justify-start truncate text-left font-normal`}
-            onClick={async () => {
-              const f = await pickFolder();
-              if (f) onChange({ ...s, originalsDir: f });
-            }}
-          >
-            {dir || t("rules.out.defaultDir")}
-          </Button>
+          <Hint label={dir || undefined}>
+            <Button type="button" variant="outline" disabled={disabled} aria-label={t("rules.out.originalsDirAria", { dir: dir || t("rules.out.defaultDirAria") })} className={`${FIELD} w-full justify-start truncate text-left font-normal`}
+              onClick={async () => {
+                const f = await pickFolder();
+                if (f) onChange({ ...s, originalsDir: f });
+              }}
+            >
+              {dir || t("rules.out.defaultDir")}
+            </Button>
+          </Hint>
         )}
       </Field>
       {dir && (

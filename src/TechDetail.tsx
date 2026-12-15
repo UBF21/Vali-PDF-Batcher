@@ -3,6 +3,8 @@ import { Check, ChevronRight, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/Hint";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { copyText } from "./contextMenu/copy";
 import { cn } from "@/lib/utils";
@@ -38,18 +40,22 @@ export function TechDetail({ raw, className }: Props) {
       <CollapsibleContent>
         <div className="mt-1.5 flex min-w-0 items-start gap-1 rounded-md border bg-muted/40 p-2">
           {/* El texto de la herramienta viene en inglés: se declara para que un lector de pantalla no lo lea con la voz del idioma de la interfaz. */}
-          <pre
-            tabIndex={0}
-            lang="en"
-            aria-label={t("errors.techDetail.label")}
-            data-testid="tech-detail-text"
-            className="max-h-40 min-w-0 flex-1 overflow-auto font-mono text-xs break-words whitespace-pre-wrap text-foreground outline-none select-text focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {raw}
-          </pre>
-          <Button type="button" variant="ghost" size="icon-xs" aria-label={t("errors.techDetail.copy")} title={t("errors.techDetail.copy")} onClick={copy}>
-            {copied ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
-          </Button>
+          <ScrollArea className="min-w-0 flex-1 *:data-[slot=scroll-area-viewport]:max-h-40">
+            <pre
+              tabIndex={0}
+              lang="en"
+              aria-label={t("errors.techDetail.label")}
+              data-testid="tech-detail-text"
+              className="font-mono text-xs break-words whitespace-pre-wrap text-foreground outline-none select-text focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {raw}
+            </pre>
+          </ScrollArea>
+          <Hint label={t("errors.techDetail.copy")}>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={t("errors.techDetail.copy")} onClick={copy}>
+              {copied ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
+            </Button>
+          </Hint>
         </div>
       </CollapsibleContent>
     </Collapsible>

@@ -1,4 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { TextTip } from "@/components/Hint";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,14 +39,16 @@ export function OverwriteDialog({ files, onCancel, onConfirm }: Props) {
           <AlertDialogTitle>{t("overwrite.title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("overwrite.body", { count: list.length })}</AlertDialogDescription>
         </AlertDialogHeader>
-        <ul aria-label={t("overwrite.listAria")} className="max-h-48 space-y-1 overflow-y-auto rounded-lg border bg-muted/40 p-3 text-sm">
-          {shown.map((f) => (
-            <li key={f.path} className="truncate font-medium" title={f.path}>
-              {f.name}
-            </li>
-          ))}
-          {rest > 0 && <li className="text-muted-foreground">{t("overwrite.more", { count: rest })}</li>}
-        </ul>
+        <ScrollArea className="rounded-lg border bg-muted/40 *:data-[slot=scroll-area-viewport]:max-h-48">
+          <ul aria-label={t("overwrite.listAria")} className="space-y-1 p-3 text-sm">
+            {shown.map((f) => (
+              <TextTip as="li" key={f.path} className="truncate font-medium" tip={f.path}>
+                {f.name}
+              </TextTip>
+            ))}
+            {rest > 0 && <li className="text-muted-foreground">{t("overwrite.more", { count: rest })}</li>}
+          </ul>
+        </ScrollArea>
         <AlertDialogFooter>
           <AlertDialogCancel autoFocus>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onConfirm}>

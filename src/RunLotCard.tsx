@@ -58,7 +58,7 @@ function PageRing({ done, total, sealing, working }: { done: number; total: numb
   const { t } = useLocale();
   const frac = total > 0 ? Math.min(1, done / total) : 0;
   return (
-    <div className="relative size-[88px] shrink-0" data-testid="run-ring" data-done={done} data-total={total}>
+    <div className="relative size-[104px] shrink-0" data-testid="run-ring" data-done={done} data-total={total}>
       <svg viewBox="0 0 104 104" className="size-full -rotate-90">
         <circle cx="52" cy="52" r="40" fill="none" strokeWidth="8" className="stroke-muted" />
         {working && (

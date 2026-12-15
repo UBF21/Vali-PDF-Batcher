@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/OptionSelect";
 import { Switch } from "@/components/ui/switch";
 import { useLocale } from "./i18n/useLocale";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -68,18 +68,7 @@ export function SelectRule<V extends string>({ label, value, options, disabled, 
   return (
     <Field label={label}>
       {(id) => (
-        <Select value={value} disabled={disabled} onValueChange={(v) => onChange(v as V)}>
-          <SelectTrigger id={id} size="sm" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {options.map(([v, l]) => (
-              <SelectItem key={v} value={v}>
-                {l}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OptionSelect id={id} value={value} disabled={disabled} onChange={onChange} options={options.map(([v, l]) => ({ value: v, label: l }))} />
       )}
     </Field>
   );

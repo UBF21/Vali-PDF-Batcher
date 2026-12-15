@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LotGrid } from "./LotGrid";
 import { resetThumbService } from "./thumbs";
+import { tooltipOf } from "./testUi";
 import type { DocInfo, Plan } from "./types";
 
 const mocked = vi.hoisted(() => ({ thumbnail: vi.fn() }));
@@ -138,7 +139,8 @@ describe("LotGrid: las mismas acciones que la lista", () => {
     const onReveal = vi.fn();
     show({ onRemove, onReveal });
     const trash = screen.getByRole("button", { name: "Quitar c.pdf" });
-    expect(trash.getAttribute("title")).toBe("Quitar c.pdf");
+    expect(trash.hasAttribute("title")).toBe(false);
+    expect(await tooltipOf(userEvent, trash)).toBe("Quitar c.pdf");
     expect(trash.className).toContain("size-10");
     await userEvent.click(trash);
     expect(onRemove).toHaveBeenCalledWith("C:/in/c.pdf");

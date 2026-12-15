@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/OptionSelect";
 import { ConfirmDialog } from "../ConfirmDialog";
 import type { DocInfo } from "../types";
 import { DuplicateGroupCard } from "./DuplicateGroupCard";
@@ -40,37 +40,15 @@ function Controls({ review, onApplyAll }: { review: Review; onApplyAll: () => vo
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="dupe-criterion">{t("dupes.keepLabel")}</Label>
-        <Select value={review.kind} onValueChange={(v) => review.chooseKind(v as CriterionKind)}>
-          <SelectTrigger id="dupe-criterion" className="h-9 w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {KINDS.map((k) => (
-              <SelectItem key={k} value={k}>
-                {t(KIND_KEY[k])}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OptionSelect id="dupe-criterion" className="w-56" value={review.kind} onChange={review.chooseKind} options={KINDS.map((k) => ({ value: k, label: t(KIND_KEY[k]) }))} />
       </div>
       {review.kind === "folder" && (
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor="dupe-folder">{t("dupes.folder")}</Label>
-          <Select value={review.folder} onValueChange={review.setFolder}>
-            <SelectTrigger id="dupe-folder" className="h-9 w-64 max-w-full" title={review.folder}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {summary.folders.map((f) => (
-                <SelectItem key={f} value={f} title={f}>
-                  {f}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <OptionSelect id="dupe-folder" className="w-64 max-w-full" value={review.folder} onChange={review.setFolder} options={summary.folders.map((f) => ({ value: f, label: f }))} />
         </div>
       )}
-      <Button type="button" variant="outline" className="h-9" aria-keyshortcuts="Alt+A" onClick={onApplyAll}>
+      <Button type="button" variant="outline" className="h-10" aria-keyshortcuts="Alt+A" onClick={onApplyAll}>
         {t("dupes.applyAll")}
       </Button>
       <p role="status" aria-live="polite" data-testid="dupes-summary" className="ml-auto text-sm text-muted-foreground tabular-nums">

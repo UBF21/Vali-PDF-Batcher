@@ -11,6 +11,7 @@ import { durationLabel, entryLine, lotStatusLabel, outcomeLabel, profileLabel, w
 import { leftOutReason } from "./labels";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { TextTip } from "@/components/Hint";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 const baseName = (p: string): string => p.split(/[/\\]/).pop() ?? p;
@@ -34,9 +35,9 @@ function LotRow({ lot, onReveal }: { lot: HistoryLot; onReveal: (path: string) =
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium" title={lot.file ?? undefined}>
+        <TextTip as="div" className="truncate text-sm font-medium" tip={lot.file ?? undefined}>
           {name}
-        </div>
+        </TextTip>
         <div className="text-xs text-muted-foreground tabular-nums">
           {lotStatusLabel(lot.status)}
           {lot.file && ` · ${formatPages(lot.pages)} · ${formatBytes(lot.bytes)}`}
@@ -117,9 +118,7 @@ function Lists({ entry, onReveal }: { entry: HistoryEntry; onReveal: (path: stri
         <ul aria-label={t("history.detail.pending")} className="divide-y overflow-hidden rounded-xl border bg-card">
           {entry.pending.map((p, i) => (
             <li key={`${p.name}-${i}`} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-sm">
-              <span className="min-w-0 truncate" title={p.name}>
-                {p.name}
-              </span>
+              <TextTip className="min-w-0 truncate">{p.name}</TextTip>
               <span className="shrink-0 text-xs text-muted-foreground">{leftOutReason(p.status)}</span>
             </li>
           ))}

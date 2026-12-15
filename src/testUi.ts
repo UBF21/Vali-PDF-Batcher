@@ -9,3 +9,11 @@ export async function pickOption(user: UserEvent, combobox: string | RegExp, opt
 
 /** ¿Está activado un interruptor, casilla o chip de Radix? */
 export const isOn = (el: HTMLElement) => el.getAttribute("aria-checked") === "true" || el.getAttribute("data-state") === "on" || el.getAttribute("data-state") === "checked";
+
+/** Texto del tooltip (shadcn) de un elemento: lo abre pasando el ratón y lo cierra al salir. Sustituye a leer el atributo `title`. */
+export async function tooltipOf(user: Pick<UserEvent, "hover" | "unhover">, el: Element): Promise<string> {
+  await user.hover(el);
+  const text = (await screen.findByRole("tooltip")).textContent ?? "";
+  await user.unhover(el);
+  return text;
+}

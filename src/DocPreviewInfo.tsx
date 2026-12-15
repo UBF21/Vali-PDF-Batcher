@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { Copy, FileText, FolderSearch, Info, KeyRound, Layers, RotateCw, ShieldCheck, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Hint, TextTip } from "@/components/Hint";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "./api";
@@ -62,13 +63,14 @@ function Group({ icon: Icon, title, children }: { icon: typeof Info; title: stri
 
 /** Ruta con puntos suspensivos en medio: se conserva el principio y el final (el nombre), que es lo que identifica. */
 function MiddlePath({ path }: { path: string }) {
-  if (path.length <= 32) return <span title={path}>{path}</span>;
+  if (path.length <= 32) return <TextTip tip={path}>{path}</TextTip>;
   const cut = path.length - 22;
+  // El texto se parte en dos tramos (el primero se recorta): el consejo lleva la ruta completa y el tramo es enfocable para leerla con el teclado.
   return (
-    <span title={path} className="flex min-w-0 max-w-full">
+    <TextTip tip={path} focusable data-full-path={path} className="flex min-w-0 max-w-full">
       <span className="truncate">{path.slice(0, cut)}</span>
       <span className="shrink-0">{path.slice(cut)}</span>
-    </span>
+    </TextTip>
   );
 }
 
@@ -81,12 +83,16 @@ function PathRow({ path, onReveal }: { path: string; onReveal: () => void }) {
         <div className="min-w-0 flex-1">
           <MiddlePath path={path} />
         </div>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.info.copyPath")} title={t("viewer.info.copyPath")} onClick={() => void navigator.clipboard?.writeText(path)}>
-          <Copy aria-hidden />
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.reveal")} title={t("viewer.reveal")} onClick={onReveal}>
-          <FolderSearch aria-hidden />
-        </Button>
+        <Hint label={t("viewer.info.copyPath")}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.info.copyPath")} onClick={() => void navigator.clipboard?.writeText(path)}>
+            <Copy aria-hidden />
+          </Button>
+        </Hint>
+        <Hint label={t("viewer.reveal")}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t("viewer.reveal")} onClick={onReveal}>
+            <FolderSearch aria-hidden />
+          </Button>
+        </Hint>
       </dd>
     </div>
   );

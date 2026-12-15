@@ -3,6 +3,7 @@ import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { TextTip } from "@/components/Hint";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { DocThumb } from "../DocThumb";
 import { formatBytes, formatDate } from "../format";
@@ -53,18 +54,18 @@ function Member({ doc, keeps, lot, password, tag }: { doc: DocInfo; keeps: boole
       <RadioGroupItem id={`dupe-${doc.path}`} value={doc.path} aria-label={`${doc.name} (${folder})`} />
       <DocThumb doc={doc} variant="row" password={password} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium" title={doc.path}>
+        <TextTip className="block truncate text-sm font-medium" tip={doc.path}>
           {doc.name}
-        </span>
-        <span className="block truncate text-xs text-muted-foreground" title={t("dupes.folderTitle", { path: folder })}>
+        </TextTip>
+        <TextTip className="block truncate text-xs text-muted-foreground" tip={t("dupes.folderTitle", { path: folder })}>
           {lot !== null && `${t("dupes.member.lot", { n: lot })} · `}
           {shortFolder(folder)}
-        </span>
+        </TextTip>
       </span>
-      <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums" title={doc.created ? t("dupes.member.created", { date: formatDate(doc.created) }) : undefined}>
+      <TextTip className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums" tip={doc.created ? t("dupes.member.created", { date: formatDate(doc.created) }) : undefined}>
         {formatDate(doc.modified)}
         {tag && <span className="font-medium text-foreground">{t(tag === "oldest" ? "dupes.member.oldest" : "dupes.member.newest")}</span>}
-      </span>
+      </TextTip>
       <MemberStatus keeps={keeps} />
     </Label>
   );
