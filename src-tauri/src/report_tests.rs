@@ -39,6 +39,7 @@ fn lot(n: u32, status: LotStatus, docs: Vec<LotDoc>) -> LotResult {
         warning_msgs: Vec::new(),
         encrypted: false,
         verified: None,
+        normalized: 0,
         docs,
     }
 }
@@ -523,4 +524,44 @@ fn the_summary_says_the_output_was_encrypted_and_how_it_was_verified_without_any
     let all = format!("{rows:?} {:?}", report_rows_l(Locale::Es, &res, &[]));
     assert!(!all.contains("clave-e2e") && !all.contains("otra-e2e"));
     assert_eq!(get(&summary_rows_l(Locale::En, &r, &res, Duration::from_secs(1), &now()), "cifrado_salida").as_deref(), Some("yes (AES-256)"));
+}
+
+#[test]
+fn the_report_notes_how_many_pages_were_normalized_only_when_there_were_some() {
+    let off = report_rows(&sealed_one(), &[]);
+    assert!(off.iter().skip(1).all(|r| !r[12].contains("normalizado")), "sin la función, la nota es la de siempre");
+    let mut res = sealed_one();
+    res[0].normalized = 3;
+    let note = Msg::new("engine.report.normalized").with("count", 3).render(Locale::Es);
+    assert!(note.contains('3'), "{note}");
+    let rows = report_rows_l(Locale::Es, &res, &[]);
+    assert!(rows.iter().skip(1).all(|r| r[12].contains(&note)), "{rows:?}");
+    let en = Msg::new("engine.report.normalized").with("count", 3).render(Locale::En);
+    assert!(report_rows_l(Locale::En, &res, &[])[1][12].contains(&en));
+    assert_ne!(en, note, "cada idioma lleva su texto");
+    // Va junto a la nota de la hoja índice y antes del aviso, separados por « · ».
+    res[0].index_pages = 1;
+    res[0].warning = Some("aviso".into());
+    let joined = &report_rows_l(Locale::Es, &res, &[])[1][12];
+    assert!(joined.find(&note) < joined.find("aviso") && joined.contains(" · "), "{joined}");
+}
+
+#[test]
+fn the_summary_says_which_size_was_asked_for_in_each_language_and_only_when_asked() {
+    use crate::engine::{FitMode, NormalizeSpec, PageTarget};
+    let get = |rows: &Vec<Vec<String>>, k: &str| rows.iter().find(|x| x[0] == k).map(|x| x[1].clone());
+    let t = tempfile::tempdir().unwrap();
+    let mut r = request(t.path());
+    let plain = summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now());
+    assert!(get(&plain, "tamano_pagina").is_none(), "apagado: el resumen es el de siempre");
+    r.post.normalize = Some(NormalizeSpec { target: PageTarget::A4, mode: FitMode::Fit, keep_orientation: true });
+    let rows = summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now());
+    assert_eq!(get(&rows, "tamano_pagina").as_deref(), Some("A4 (ajustar)"));
+    r.post.normalize = Some(NormalizeSpec { target: PageTarget::Letter, mode: FitMode::Fill, keep_orientation: false });
+    assert_eq!(get(&summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now()), "tamano_pagina").as_deref(), Some("Carta (rellenar, forzar vertical)"));
+    assert_eq!(get(&summary_rows_l(Locale::En, &r, &sealed_one(), Duration::from_secs(1), &now()), "tamano_pagina").as_deref(), Some("Letter (fill, force portrait)"));
+    r.post.normalize = Some(NormalizeSpec { target: PageTarget::First, mode: FitMode::Fit, keep_orientation: true });
+    assert_eq!(get(&summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now()), "tamano_pagina").as_deref(), Some("la de la primera página del lote (ajustar)"));
+    r.post.normalize = Some(NormalizeSpec { target: PageTarget::Custom { w: 300.0, h: 400.5 }, mode: FitMode::Fit, keep_orientation: true });
+    assert_eq!(get(&summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now()), "tamano_pagina").as_deref(), Some("300 × 400.5 pt (ajustar)"));
 }

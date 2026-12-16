@@ -28,6 +28,14 @@ export function outputSummary(s: Settings): string {
   return `${t(`profiles.brief.layout_${s.layout}`)} · ${s.template.trim() || t("profiles.brief.noName")} · ${t(`profiles.brief.originals_${s.originals}`)}`;
 }
 
+/** «A4 (ajustar)» o «A4 (ajustar, vertical)»: el tamaño de página con su modo y, si se fuerza, la orientación. */
+export function sizeValue(r: Pick<Settings, "normalizeTarget" | "normalizeMode" | "normalizeKeepOrientation">): string {
+  const t = i18next.t.bind(i18next);
+  const mode = t(`profiles.summary.sizeMode_${r.normalizeMode}`);
+  const detail = r.normalizeKeepOrientation ? mode : `${mode}, ${t("profiles.summary.sizeOrientation_portrait")}`;
+  return `${t(`profiles.summary.size_${r.normalizeTarget}`)} (${detail})`;
+}
+
 export function extrasSummary(s: Settings): string {
   const t = i18next.t.bind(i18next);
   const on = [
@@ -36,6 +44,7 @@ export function extrasSummary(s: Settings): string {
     s.lotMetadata && t("profiles.brief.metadata"),
     s.summary && t("profiles.brief.runSummary"),
     s.blankAction !== "none" && t(`profiles.brief.blank_${s.blankAction}`),
+    s.normalizeSize && t("profiles.brief.size", { value: sizeValue(s) }),
     s.encryptOutput && t("profiles.brief.encrypt"),
     s.verifyLevel !== "fast" && t(`profiles.brief.verify_${s.verifyLevel}`),
   ].filter(Boolean);

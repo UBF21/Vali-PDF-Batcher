@@ -66,12 +66,15 @@ export async function waitFor(fn, what, ms = 20000) {
  * `opts` (spec C, páginas en blanco; números de página desde 1): `blank` = sin ningún objeto, `link` = en blanco pero con una anotación
  * de enlace, `faint` = solo una marca diminuta de tinta, `solid` = páginas con un bloque de tinta
  * grande (una factura de verdad no es una etiqueta de 24 pt: con solo eso saldría «casi en blanco»).
+ * Spec F (tamaño de página): `size` = [ancho, alto] en pt de la MediaBox (595×842 por defecto) y `rotate` = /Rotate de cada página.
  */
 export function buildPdf(label, pages, opts = {}) {
   const blank = new Set(opts.blank ?? []);
   const withLink = new Set(opts.link ?? []);
   const faint = new Set(opts.faint ?? []);
   const solid = opts.solid ?? false;
+  const [width, height] = opts.size ?? [595, 842];
+  const rotate = opts.rotate ? ` /Rotate ${opts.rotate}` : "";
   const pageId = (i) => 4 + i;
   const contentId = (i) => 4 + pages + i;
   const linkId = (i) => 4 + 2 * pages + i;
@@ -82,10 +85,10 @@ export function buildPdf(label, pages, opts = {}) {
   ];
   for (let i = 0; i < pages; i++) {
     const annots = withLink.has(i + 1) ? ` /Annots [${linkId(i)} 0 R]` : "";
-    objs.push([pageId(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId(i)} 0 R${annots} >>`]);
+    objs.push([pageId(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}]${rotate} /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId(i)} 0 R${annots} >>`]);
   }
   for (let i = 0; i < pages; i++) {
-    const text = blank.has(i + 1) || withLink.has(i + 1) ? "" : faint.has(i + 1) ? "BT /F1 6 Tf 60 400 Td (fin) Tj ET" : `BT /F1 24 Tf 60 760 Td (${label} p${i + 1}) Tj ET${solid ? " 0.3 g 60 300 475 300 re f" : ""}`;
+    const text = blank.has(i + 1) || withLink.has(i + 1) ? "" : faint.has(i + 1) ? "BT /F1 6 Tf 60 400 Td (fin) Tj ET" : `BT /F1 24 Tf 60 ${height - 82} Td (${label} p${i + 1}) Tj ET${solid ? " 0.3 g 60 300 475 300 re f" : ""}`;
     objs.push([contentId(i), `<< /Length ${text.length} >>\nstream\n${text}\nendstream`]);
   }
   for (let i = 0; i < pages; i++) {
@@ -118,8 +121,8 @@ function writeEncrypted(dir, name, bytes, password) {
   return target;
 }
 
-function writeSpec(dir, { name, pages, encrypt, damage, blank, link, faint, solid }) {
-  const bytes = buildPdf(name.replace(/.pdf$/i, ""), pages, { blank, link, faint, solid: solid ?? !!(blank || link || faint) });
+function writeSpec(dir, { name, pages, encrypt, damage, blank, link, faint, solid, size, rotate }) {
+  const bytes = buildPdf(name.replace(/.pdf$/i, ""), pages, { blank, link, faint, size, rotate, solid: solid ?? !!(blank || link || faint) });
   if (encrypt) return writeEncrypted(dir, name, bytes, encrypt);
   const target = path.join(dir, name);
   fs.writeFileSync(target, damage ? bytes.subarray(0, Math.floor(bytes.length / 2)) : bytes);

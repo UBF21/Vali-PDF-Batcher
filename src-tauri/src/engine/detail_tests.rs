@@ -10,13 +10,17 @@ fn no_params() -> BTreeMap<String, String> {
 /// Todos los `Detail::new("x")` y `Detail::new(&format!("jsonBad_{what}"))` escritos en el código del motor.
 fn detail_names() -> Vec<String> {
     let mut names = Vec::new();
-    for file in ["engine/qpdf.rs", "engine/qpdf_post.rs", "engine/pdfium.rs", "engine/mod.rs", "thumbs.rs"] {
+    for file in ["engine/qpdf.rs", "engine/qpdf_post.rs", "engine/qpdf_normalize.rs", "engine/pdfium.rs", "engine/mod.rs", "thumbs.rs"] {
         let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(file)).unwrap();
         // Solo el código de producción: las pruebas de este archivo y de los demás no cuentan.
         let prod = src.split("#[cfg(test)]").next().unwrap();
         for part in prod.split("Detail::new(\"").skip(1) {
             names.push(part.split('"').next().unwrap().to_owned());
         }
+    }
+    // Los de `GeomError::detail` (normalizar el tamaño) se escriben como nombres, no como literales: se listan a mano.
+    for name in ["normalizeBadBox", "normalizeBadSize", "normalizeBadRotate", "normalizeBadUnit", "normalizeBadTarget", "normalizeUnreadable", "normalizeVerify", "normalizePageCount", "normalizeFirstSize"] {
+        names.push(name.to_owned());
     }
     for what in ["pages", "catalog", "bookmarks", "trailer", "info"] {
         names.push(format!("jsonBad_{what}"));

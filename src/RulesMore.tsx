@@ -7,6 +7,7 @@ import { Field, SwitchRule, SelectRule } from "./rulesUi";
 import type { SectionProps } from "./RulesLimits";
 import { parseLookahead } from "./settings";
 import { BlankRule } from "./RulesBlank";
+import { SizeRule } from "./RulesSize";
 
 /**
  * «Optimizar relleno»: si un documento no cabe, se busca entre los siguientes uno que sí. Con el orden manual no actúa (la persona ya
@@ -116,8 +117,8 @@ function EncryptRule({ s, onChange, disabled }: SectionProps) {
   );
 }
 
-/** «Extras»: marcadores, hoja índice, metadatos y resumen. */
-export function ExtrasSection({ s, onChange, disabled, stats }: SectionProps) {
+/** «Extras»: marcadores, hoja índice, metadatos, resumen, páginas en blanco, tamaño de página y cifrado. */
+export function ExtrasSection({ s, onChange, disabled, stats, docs, passwords }: SectionProps) {
   const { t } = useLocale();
   return (
     <>
@@ -125,6 +126,7 @@ export function ExtrasSection({ s, onChange, disabled, stats }: SectionProps) {
         <SwitchRule key={key} label={t(`rules.extras.${key}.label`)} checked={s[key]} disabled={disabled} onChange={(v) => onChange({ ...s, [key]: v })} help={{ topic: t(`rules.extras.${key}.topic`), text: t(`rules.extras.${key}.help`) }} />
       ))}
       <BlankRule s={s} onChange={onChange} disabled={disabled} stats={stats} />
+      <SizeRule s={s} onChange={onChange} disabled={disabled} docs={docs} passwords={passwords} />
       <EncryptRule s={s} onChange={onChange} disabled={disabled} stats={stats} />
     </>
   );

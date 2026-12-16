@@ -10,7 +10,7 @@ import type { ProfileRules } from "./profiles";
 import { LimitPresets } from "./LimitPresets";
 import { FIELD, Field, SelectRule, SwitchRule } from "./rulesUi";
 import { ConfirmDialog } from "./ConfirmDialog";
-import type { PlanStats } from "./types";
+import type { DocInfo, PlanStats } from "./types";
 
 /** Selector rápido de perfil (spec §7.5): lo que ofrece, cuál está activo y si las reglas ya no coinciden con él. */
 export interface PanelProfiles {
@@ -29,6 +29,9 @@ export interface SectionProps {
   disabled: boolean;
   /** Estadísticas del plan vigente: «optimizar relleno» las usa para decir que el orden ya era el más compacto. */
   stats?: PlanStats | null;
+  /** Documentos cargados y sus contraseñas de sesión: «Tamaño de página» cuenta con ellos cuántas páginas cambiarían. */
+  docs?: DocInfo[];
+  passwords?: Record<string, string>;
 }
 
 /**

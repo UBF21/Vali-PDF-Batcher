@@ -28,3 +28,17 @@ describe("abrir y mostrar", () => {
     await expect(api.openDocument("C:/a/x.exe")).rejects.toBe("Solo se pueden abrir PDF locales");
   });
 });
+
+describe("tamaños de página", () => {
+  beforeEach(() => invoke.mockClear());
+
+  it("pageSizes llama a page_sizes con la contraseña (o null) y devuelve los tamaños tal cual", async () => {
+    invoke.mockResolvedValueOnce([[595.28, 841.89]]);
+    expect(await api.pageSizes("C:/a/b.pdf", "clave")).toEqual([[595.28, 841.89]]);
+    await api.pageSizes("C:/a/c.pdf");
+    expect(invoke.mock.calls).toEqual([
+      ["page_sizes", { path: "C:/a/b.pdf", password: "clave" }],
+      ["page_sizes", { path: "C:/a/c.pdf", password: null }],
+    ]);
+  });
+});

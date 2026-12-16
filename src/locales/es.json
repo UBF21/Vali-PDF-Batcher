@@ -160,6 +160,39 @@
       "gain": "Relleno optimizado: {{before}} → {{after}}",
       "noChange": "El orden ya era el más compacto: no se adelantó ningún documento."
     },
+    "size": {
+      "label": "Tamaño de página",
+      "topic": "tamaño de página",
+      "help": "Escala y centra todas las páginas de cada lote a un tamaño común. Tus originales no se tocan.",
+      "targetLabel": "Tamaño",
+      "target": {
+        "a4": "A4",
+        "letter": "Carta",
+        "first": "El de la primera página del lote"
+      },
+      "modeLabel": "Modo",
+      "mode": {
+        "fit": "Ajustar (sin recortar)",
+        "fill": "Rellenar (puede recortar)"
+      },
+      "orientationLabel": "Orientación",
+      "orientation": {
+        "keep": "Respetar la orientación de cada página",
+        "portrait": "Forzar vertical"
+      },
+      "preview": "Se ajustarán {{count}} de {{total}} páginas.",
+      "noChange": "Todas las páginas ya tienen ese tamaño.",
+      "calculating": "Calculando…",
+      "before": "Antes",
+      "after": "Después",
+      "fillAck": {
+        "title": "Rellenar puede recortar",
+        "body": "Las páginas que no tengan la misma proporción perderán parte de los bordes en la salida.",
+        "keep": "Ahora no",
+        "confirm": "Rellenar"
+      },
+      "indexNote": "La hoja índice usará el mismo tamaño."
+    },
     "blank": {
       "label": "Páginas en blanco",
       "actionLabel": "Qué hacer",
@@ -420,7 +453,8 @@
       "stepFailed": "Falló el tramo {{n}} de {{total}} de la unión: {{detail}}",
       "outlineClipped": "Los marcadores originales se recortaron al rango de cada pieza.",
       "encryptFailed": "No se pudo cifrar el lote: {{detail}}",
-      "encryptVerifyFailed": "El lote cifrado no pasó la verificación: {{detail}}"
+      "encryptVerifyFailed": "El lote cifrado no pasó la verificación: {{detail}}",
+      "normalizeFailed": "No se pudo normalizar el tamaño: {{detail}}"
     },
     "blank": {
       "changed": "El archivo cambió mientras se buscaban páginas en blanco: se volverá a intentar."
@@ -522,7 +556,18 @@
         "verifyLevel": {
           "standard": "estándar",
           "full": "completa"
-        }
+        },
+        "pageSize": "{{size}} ({{mode}})",
+        "size": {
+          "a4": "A4",
+          "letter": "Carta",
+          "first": "la de la primera página del lote",
+          "custom": "{{w}} × {{h}} pt"
+        },
+        "modeFit": "ajustar",
+        "modeFill": "rellenar",
+        "modeFitPortrait": "ajustar, forzar vertical",
+        "modeFillPortrait": "rellenar, forzar vertical"
       },
       "writeCreate": "No se pudo crear {{name}}: {{detail}}",
       "writeFail": "No se pudo escribir {{name}}: {{detail}}",
@@ -530,7 +575,8 @@
       "advanced": "adelantado desde #{{from}}",
       "blankOmitted": "páginas en blanco omitidas: {{pages}}",
       "blankMarked": "{{count}} páginas en blanco detectadas, no omitidas",
-      "omittedCol": "paginas_omitidas"
+      "omittedCol": "paginas_omitidas",
+      "normalized": "tamaño normalizado: {{count}} páginas"
     },
     "err": {
       "needsPassword": "El PDF necesita contraseña",
@@ -682,7 +728,16 @@
       "readerNoText": "$t(engine.err.leadIo) este lector no extrae texto",
       "encryptCheck": "$t(engine.err.leadCorrupt) el PDF cifrado no cumple lo pedido ({{detail}})",
       "encryptRun": "$t(engine.err.leadCorrupt) qpdf no pudo cifrar: {{detail}}",
-      "checkFailed": "$t(engine.err.leadCorrupt) qpdf encontró errores en el PDF: {{detail}}"
+      "checkFailed": "$t(engine.err.leadCorrupt) qpdf encontró errores en el PDF: {{detail}}",
+      "normalizeBadBox": "$t(engine.err.leadCorrupt) la página {{page}} tiene una caja (MediaBox/CropBox) no válida: no se puede normalizar su tamaño",
+      "normalizeBadSize": "$t(engine.err.leadCorrupt) la página {{page}} tiene un lado de menos de 1 pt o de más de 14 400 pt: no se puede normalizar",
+      "normalizeBadRotate": "$t(engine.err.leadCorrupt) la página {{page}} tiene una rotación (/Rotate) que no es múltiplo de 90",
+      "normalizeBadUnit": "$t(engine.err.leadCorrupt) la página {{page}} tiene un UserUnit no válido",
+      "normalizeBadTarget": "el tamaño de página elegido no es válido",
+      "normalizeUnreadable": "$t(engine.err.leadCorrupt) no se pudo leer la página {{page}} para normalizar su tamaño",
+      "normalizeVerify": "$t(engine.err.leadCorrupt) tras normalizar, la página {{page}} mide {{size}} pt y no el tamaño pedido",
+      "normalizePageCount": "$t(engine.err.leadCorrupt) tras normalizar, el documento tiene {{found}} páginas en vez de {{expected}}",
+      "normalizeFirstSize": "$t(engine.err.leadIo) no se pudo leer el tamaño de la primera página del lote"
     },
     "tool": {
       "password": "El PDF está protegido: la contraseña falta o no es correcta.",
@@ -1324,7 +1379,14 @@
       "verify": "Verificación",
       "verify_fast": "Rápida",
       "verify_standard": "Estándar",
-      "verify_full": "Completa"
+      "verify_full": "Completa",
+      "size": "Tamaño de página",
+      "size_a4": "A4",
+      "size_letter": "Carta",
+      "size_first": "El de la primera página",
+      "sizeMode_fit": "ajustar",
+      "sizeMode_fill": "rellenar",
+      "sizeOrientation_portrait": "vertical"
     },
     "brief": {
       "pages_one": "{{count}} pág",
@@ -1351,7 +1413,8 @@
       "blank_omit": "páginas en blanco: omitir",
       "encrypt": "cifrado AES-256",
       "verify_standard": "verificación estándar",
-      "verify_full": "verificación completa"
+      "verify_full": "verificación completa",
+      "size": "tamaño de página: {{value}}"
     }
   },
   "onboarding": {

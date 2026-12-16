@@ -639,6 +639,36 @@
           }
         }
       },
+      "tamano": {
+        "title": "Tamaño de página",
+        "lead": "Escala y centra todas las páginas de cada lote a un tamaño común (A4, Carta o el de la primera página), para que al imprimir o revisar en pantalla no haya saltos de tamaño. Viene apagado.",
+        "points": {
+          "i01": {
+            "title": "Dónde se activa",
+            "text": "En «Reglas», sección «Extras», enciende «Tamaño de página». Elige el tamaño, el modo y la orientación. El panel enseña un «Antes» y un «Después» y cuántas páginas cambiarían."
+          },
+          "i02": {
+            "title": "Ajustar o rellenar",
+            "text": "«Ajustar (sin recortar)» hace caber cada página entera y deja márgenes si hace falta. «Rellenar (puede recortar)» cubre toda la hoja y recorta lo que sobre en los bordes. La primera vez que eliges «Rellenar» se te avisa de que puede recortar."
+          },
+          "i03": {
+            "title": "La orientación",
+            "text": "«Respetar la orientación de cada página» deja las verticales en vertical y las apaisadas en horizontal, así no se gira ni se encoge sin necesidad. «Forzar vertical» gira las apaisadas para que todo el lote quede en vertical."
+          },
+          "i04": {
+            "title": "El tamaño de la primera página",
+            "text": "Con «El de la primera página del lote» todas las páginas toman el tamaño de la primera del lote (en vertical; las apaisadas se giran según la orientación elegida)."
+          },
+          "i05": {
+            "title": "Qué se conserva",
+            "text": "Se mueve la página, no se convierte en imagen: el texto sigue siendo seleccionable y los enlaces, anotaciones y marcadores se conservan. Las páginas que ya tienen el tamaño no se tocan. Tus originales no cambian nunca."
+          },
+          "i06": {
+            "title": "Hoja índice, cifrado y perfiles",
+            "text": "La hoja índice usa el mismo tamaño. La normalización va antes del cifrado. Un perfil guarda el tamaño, el modo y la orientación (no el aviso de «Rellenar»). Si no se puede normalizar un lote, ese lote falla: no se entrega sin normalizar en silencio."
+          }
+        }
+      },
       "cancelar": {
         "title": "Cancelar y pausar",
         "lead": "Mientras se une puedes pausar o cancelar sin riesgo para tus originales.",

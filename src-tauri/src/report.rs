@@ -279,8 +279,9 @@ fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> Strin
     });
     let marked = (!d.blank_marked.is_empty()).then(|| tr(l, "engine.report.blankMarked", &[("count", d.blank_marked.len().to_string())]));
     let index = (r.index_pages > 0).then(|| tr(l, "engine.report.indexNote", &[("pages", r.index_pages.to_string())]));
+    let normalized = (r.normalized > 0).then(|| tr(l, "engine.report.normalized", &[("count", r.normalized.to_string())]));
     let exceeds = r.exceeds.then(|| tr(l, "engine.report.exceeds", &[]));
-    let parts = [piece, advanced, omitted, marked, exceeds, index, recut_note(l, results, r), error_note(l, r), r.warning.clone(), original];
+    let parts = [piece, advanced, omitted, marked, exceeds, index, normalized, recut_note(l, results, r), error_note(l, r), r.warning.clone(), original];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
@@ -492,6 +493,10 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         rows.push(kv("paginas_en_blanco", tr(l, key, &[])));
         rows.push(kv("paginas_omitidas", omitted.to_string()));
     }
+    // Solo con la función encendida: «A4 (ajustar)», «Carta (rellenar)»…
+    if let Some(spec) = &req.post.normalize {
+        rows.push(kv("tamano_pagina", page_size_label(l, spec)));
+    }
     // Solo con la función encendida (y sin nada de la clave: solo que se cifró).
     if results.iter().any(|r| r.encrypted) {
         rows.push(kv("cifrado_salida", tr(l, "engine.report.summary.encrypted", &[])));
@@ -507,6 +512,24 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         rows.push(kv("verificacion", tr(l, "engine.report.summary.verify", &[("level", level), ("done", done.to_string()), ("total", total.to_string())])));
     }
     rows
+}
+
+/// «A4 (ajustar)», «Carta (rellenar, forzar vertical)», «la de la primera página del lote (ajustar)»…
+fn page_size_label(l: Locale, spec: &crate::engine::NormalizeSpec) -> String {
+    use crate::engine::{FitMode, PageTarget};
+    let size = match spec.target {
+        PageTarget::A4 => tr(l, "engine.report.summary.size.a4", &[]),
+        PageTarget::Letter => tr(l, "engine.report.summary.size.letter", &[]),
+        PageTarget::First => tr(l, "engine.report.summary.size.first", &[]),
+        PageTarget::Custom { w, h } => tr(l, "engine.report.summary.size.custom", &[("w", crate::engine::normalize::num(w)), ("h", crate::engine::normalize::num(h))]),
+    };
+    let mode = match (spec.mode, spec.keep_orientation) {
+        (FitMode::Fit, true) => "engine.report.summary.modeFit",
+        (FitMode::Fill, true) => "engine.report.summary.modeFill",
+        (FitMode::Fit, false) => "engine.report.summary.modeFitPortrait",
+        (FitMode::Fill, false) => "engine.report.summary.modeFillPortrait",
+    };
+    tr(l, "engine.report.summary.pageSize", &[("size", size), ("mode", tr(l, mode, &[]))])
 }
 
 pub fn summary_rows(req: &MergeRequest, results: &[LotResult], elapsed: Duration, now: &chrono::DateTime<chrono::Local>) -> Vec<Vec<String>> {

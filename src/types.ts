@@ -139,8 +139,22 @@ export interface PostProcess {
   verify?: VerifyLevel;
   verifyExhaustive?: boolean;
   normalizeBestEffort?: boolean;
+  /** Normalización del tamaño de página (spec F): escala y centra cada página al tamaño elegido. Solo se declara si está encendida. */
+  normalize?: NormalizeSpec;
   /** Cifrado de salida AES-256 (spec D). Las claves solo viven en esta petición: nunca se guardan ni vuelven por ningún evento. */
   encrypt?: EncryptSpec;
+}
+/** Tamaño al que se normalizan las páginas: A4, Carta o el de la primera página del lote. */
+export type NormalizeTarget = "a4" | "letter" | "first";
+export const NORMALIZE_TARGETS: readonly NormalizeTarget[] = ["a4", "letter", "first"];
+/** «Ajustar» cabe entera con márgenes (sin recortar); «rellenar» cubre la página y puede recortar los bordes. */
+export type NormalizeMode = "fit" | "fill";
+export const NORMALIZE_MODES: readonly NormalizeMode[] = ["fit", "fill"];
+/** Lo que pide la interfaz al motor; `keepOrientation = false` es «Forzar vertical». */
+export interface NormalizeSpec {
+  target: { kind: NormalizeTarget };
+  mode: NormalizeMode;
+  keepOrientation: boolean;
 }
 /** Qué tan a fondo se revisa cada PDF unido (spec H): rápida (por defecto), estándar o completa. */
 export type VerifyLevel = "fast" | "standard" | "full";
@@ -411,6 +425,16 @@ export interface Settings {
   blankSensitivity: BlankSensitivity;
   /** Omitir las páginas en blanco SIN abrir la hoja de revisión (las «casi en blanco» siguen conservadas). */
   blankAutoOmit: boolean;
+  /** Normalizar el tamaño de página (regla de perfil, spec F). Apagado por defecto: la salida no cambia. */
+  normalizeSize: boolean;
+  /** Tamaño objetivo de la normalización. */
+  normalizeTarget: NormalizeTarget;
+  /** Ajustar (sin recortar) o rellenar (puede recortar). */
+  normalizeMode: NormalizeMode;
+  /** Respetar la orientación de cada página (true) o forzar vertical (false). */
+  normalizeKeepOrientation: boolean;
+  /** El usuario ya confirmó el aviso de «Rellenar» (preferencia de la interfaz: no entra en los perfiles). */
+  fillAck: boolean;
   /** Vista de la lista de documentos: filas o miniaturas. */
   view: ViewMode;
   /** true cuando el usuario ya vio (o saltó) la bienvenida de primera vez. */
@@ -467,6 +491,11 @@ export const DEFAULT_SETTINGS: Settings = {
   blankAction: "none",
   blankSensitivity: "normal",
   blankAutoOmit: false,
+  normalizeSize: false,
+  normalizeTarget: "a4",
+  normalizeMode: "fit",
+  normalizeKeepOrientation: true,
+  fillAck: false,
   view: "list",
   onboarded: false,
   theme: "system",

@@ -300,6 +300,12 @@ export function installDevDemo(): boolean {
         return { ...base, pages: null, encrypted: true, encryption: "AES-256", locked: true, problem: null };
       return { ...base, pages: e.info.pages ?? e.hiddenPages ?? 1, pageWidthPt: 595.3, pageHeightPt: 841.9, pageFormat: "A4", pdfVersion: "1.7", encrypted: e.kind === "encrypted", encryption: e.kind === "encrypted" ? "AES-256" : null, locked: false, problem: null };
     },
+    // Tamaños de ejemplo: casi todo A4, alguna Carta y alguna apaisada, para que la vista previa de «Tamaño de página» tenga algo que contar.
+    page_sizes: (_c, a): [number, number][] => {
+      const e = byPath.get(String(a.path));
+      const n = e?.info.pages ?? e?.hiddenPages ?? 1;
+      return Array.from({ length: n }, (_, i): [number, number] => (i % 7 === 6 ? [841.9, 595.3] : i % 5 === 4 ? [612, 792] : [595.3, 841.9]));
+    },
     load_store: (_c, a) => storageGet(String(a.name)) ?? memory.get(String(a.name)) ?? null,
     save_store: (_c, a) => {
       memory.set(String(a.name), a.data);

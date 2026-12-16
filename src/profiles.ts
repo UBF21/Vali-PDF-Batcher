@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { MAX_MB, MAX_PAGES, applySettingsEdit, hasLimit, sanitizeLookahead } from "./settings";
-import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, VERIFY_LEVELS, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
+import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, NORMALIZE_MODES, NORMALIZE_TARGETS, ORIGINALS_MODES, VERIFY_LEVELS, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
 
 export const PROFILES_SCHEMA = 1;
@@ -49,6 +49,10 @@ export const RULE_KEYS = [
   "blankAction",
   "blankSensitivity",
   "blankAutoOmit",
+  "normalizeSize",
+  "normalizeTarget",
+  "normalizeMode",
+  "normalizeKeepOrientation",
 ] as const;
 export type ProfileRules = Pick<Settings, (typeof RULE_KEYS)[number]>;
 
@@ -138,6 +142,11 @@ export function sanitizeRules(raw: unknown): ProfileRules {
     blankAction: oneOf(r.blankAction, BLANK_ACTIONS, d.blankAction),
     blankSensitivity: oneOf(r.blankSensitivity, BLANK_SENSITIVITIES, d.blankSensitivity),
     blankAutoOmit: r.blankAutoOmit === true,
+    // Tamaño de página: un perfil antiguo (sin los campos) conserva la salida de siempre; `fillAck` NO es una regla (es del usuario).
+    normalizeSize: r.normalizeSize === true,
+    normalizeTarget: oneOf(r.normalizeTarget, NORMALIZE_TARGETS, d.normalizeTarget),
+    normalizeMode: oneOf(r.normalizeMode, NORMALIZE_MODES, d.normalizeMode),
+    normalizeKeepOrientation: r.normalizeKeepOrientation !== false,
   };
   return hasLimit(rules) ? rules : { ...rules, maxPages: d.maxPages, maxBytes: d.maxBytes };
 }

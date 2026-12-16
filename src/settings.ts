@@ -1,5 +1,5 @@
 import { asLanguagePref } from "./i18n/detect";
-import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VERIFY_LEVELS, VIEW_MODES, type RuleSection, type Settings } from "./types";
+import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, NORMALIZE_MODES, NORMALIZE_TARGETS, ORIGINALS_MODES, RULE_SECTIONS, THEME_MODES, VERIFY_LEVELS, VIEW_MODES, type RuleSection, type Settings } from "./types";
 
 /** Secciones abiertas guardadas: solo las conocidas y sin repetir; si no es una lista, las de por defecto. */
 function sanitizeOpenSections(v: unknown): RuleSection[] {
@@ -81,6 +81,12 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     blankAction: BLANK_ACTIONS.includes(merged.blankAction) ? merged.blankAction : DEFAULT_SETTINGS.blankAction,
     blankSensitivity: BLANK_SENSITIVITIES.includes(merged.blankSensitivity) ? merged.blankSensitivity : DEFAULT_SETTINGS.blankSensitivity,
     blankAutoOmit: merged.blankAutoOmit === true,
+    // Tamaño de página: apagado salvo `true`; un tamaño o modo desconocido vuelve al de por defecto; la orientación se respeta salvo `false` guardado.
+    normalizeSize: merged.normalizeSize === true,
+    normalizeTarget: NORMALIZE_TARGETS.includes(merged.normalizeTarget) ? merged.normalizeTarget : DEFAULT_SETTINGS.normalizeTarget,
+    normalizeMode: NORMALIZE_MODES.includes(merged.normalizeMode) ? merged.normalizeMode : DEFAULT_SETTINGS.normalizeMode,
+    normalizeKeepOrientation: merged.normalizeKeepOrientation !== false,
+    fillAck: merged.fillAck === true,
     rulesOpen: sanitizeOpenSections(merged.rulesOpen),
     // Abierto salvo que se haya guardado cerrado a propósito.
     rulesPanelOpen: merged.rulesPanelOpen !== false,

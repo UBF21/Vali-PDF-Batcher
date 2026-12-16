@@ -13,6 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[path = "merge_normalize.rs"]
+mod merge_normalize;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Layout {
@@ -278,6 +281,9 @@ pub struct LotResult {
     /// Qué se verificó de verdad (spec H); `None` con el nivel «rápido» (nada más que las páginas y el peso de siempre).
     #[serde(default)]
     pub verified: Option<LotVerified>,
+    /// Páginas a las que se les cambió el tamaño (spec F); 0 = ninguna (función apagada, o todas ya cumplían, o no se pudo en «mejor esfuerzo»).
+    #[serde(default)]
+    pub normalized: u32,
 }
 
 /// Un documento de origen dentro de un lote (spec §8.2).
@@ -419,7 +425,7 @@ fn index_sheet(job: &LotJob, lot_name: &str, locale: Locale) -> crate::indexshee
             entry
         })
         .collect();
-    crate::indexsheet::IndexSheet { title: lot_name.to_owned(), entries, locale }
+    crate::indexsheet::IndexSheet { title: lot_name.to_owned(), entries, locale, page: None }
 }
 
 /// Mueve los marcadores de un documento a su sitio dentro del lote: `offset` es la página anterior a la suya.
@@ -612,6 +618,9 @@ struct Run<'a> {
     sealed_now: HashSet<PathBuf>,
     /// Uniones de re-corte que aún se permiten en toda la corrida (evita bucles de coste en discos lentos).
     recut_left: u32,
+    /// Tamaño de la primera página del lote ORIGINAL, fijado al empezar a sellarlo (spec F, decisión F3): todas las partes de un
+    /// re-corte por peso se normalizan a él. `None` si la función no pide «primera página».
+    first_page: Option<Result<(f64, f64), EngineError>>,
 }
 
 /// Un intento unido a `.part` que todavía no se selló: se mide, y se sella o se descarta.
@@ -839,6 +848,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
         docs: docs.clone(),
         encrypted: false,
         verified: None,
+        normalized: 0,
     };
     let fail = |msg: Msg| Attempt::Done(Box::new(result(LotStatus::Failed, Some(msg))));
     // Si un original cambió desde el análisis, el lote no se une: el recuento y el nombre serían falsos.
@@ -885,12 +895,26 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
     // `w` son las páginas realmente escritas (qpdf las cuenta del archivo generado).
     match written {
         Ok(w) if w == pages => {
+            // Tamaño de página (spec F): aquí solo se decide el tamaño (la hoja índice lo adopta); el cambio se hace tras marcadores y
+            // metadatos (más abajo) para que los destinos `/XYZ` de los marcadores, ya escritos, se muevan con su página.
+            let (mut normalized, mut plan) = (0u32, None);
+            if let Some(spec) = &req.post.normalize {
+                match merge_normalize::concrete(run, spec) {
+                    Ok(p) => plan = Some(p),
+                    Err(e) => {
+                        if let Err(stop) = normalize_failed(e, run, &mut warnings) {
+                            return stop.map_or(Attempt::Cancelled, fail);
+                        }
+                    }
+                }
+            }
+            let sheet_size = plan.as_ref().map(|(_, size)| *size);
             // Hoja índice (spec §5.7): va primero, porque anteponerla reconstruye el PDF y descartaría los marcadores. Si
             // no se puede generar, el lote se sella sin ella y nada se desplaza.
             if req.extras.index_sheet {
                 step(Ev::Phase("index"));
                 let lot_name = target.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                let sheet = index_sheet(job, &lot_name, locale);
+                let sheet = crate::indexsheet::IndexSheet { page: sheet_size, ..index_sheet(job, &lot_name, locale) };
                 match merger.add_index(&part_path, &sheet) {
                     Ok(added) => index_pages = added,
                     Err(e) => warnings.push(Msg::new("engine.merge.noIndex").with("detail", e.msg().render(locale))),
@@ -914,6 +938,18 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
                 let entries = [("ValiLote".to_owned(), lot_name), ("ValiFecha".to_owned(), now.format("%Y-%m-%d").to_string())];
                 if let Err(e) = merger.set_metadata(&part_path, &entries) {
                     warnings.push(Msg::new("engine.merge.noMetadata").with("detail", e.msg().render(locale)));
+                }
+            }
+            // Normalizar el tamaño (spec F): tras la hoja índice, los marcadores y los metadatos, y antes de cifrar. Si falla, el lote falla
+            // salvo «mejor esfuerzo» (se sella sin normalizar y se avisa).
+            if let Some((spec, _)) = &plan {
+                match merger.normalize_pages(&part_path, spec, run.cancel) {
+                    Ok(n) => normalized = n,
+                    Err(e) => {
+                        if let Err(stop) = normalize_failed(e, run, &mut warnings) {
+                            return stop.map_or(Attempt::Cancelled, fail);
+                        }
+                    }
                 }
             }
             // Cifrado de salida (spec D): el ÚLTIMO paso que reescribe el archivo (marcadores, hoja índice y metadatos usan
@@ -940,6 +976,7 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
             let written_bytes = if req.extras.rules.max_bytes.is_some() { fs::metadata(&part_path).map_or(0, |m| m.len()) } else { 0 };
             let mut base = result(LotStatus::Sealed, None);
             base.encrypted = encrypted;
+            base.normalized = normalized;
             Attempt::Staged(Box::new(Staged { base, target, guard, warnings, index_pages, written_bytes, job: job.clone(), bookmarks: bookmarks_written }))
         }
         Ok(w) => fail(Msg::new("engine.merge.pageMismatch").with("expected", pages).with("written", w)),
@@ -947,6 +984,20 @@ fn attempt(job: &LotJob, part: u32, notes: &[Msg], run: &mut Run, step: &mut dyn
         Err(EngineError::Cancelled) => Attempt::Cancelled,
         Err(e) => fail(e.msg()),
     }
+}
+
+/// Un fallo al normalizar el tamaño: `Ok` si «mejor esfuerzo» lo convirtió en aviso (el lote se sella sin normalizar); `Err(None)` si la
+/// persona canceló; `Err(Some(msg))` si el lote debe fallar (no se entrega sin normalizar en silencio: decisión F2).
+fn normalize_failed(e: EngineError, run: &Run, warnings: &mut Vec<Msg>) -> Result<(), Option<Msg>> {
+    if e == EngineError::Cancelled {
+        return Err(None);
+    }
+    let msg = Msg::new("engine.merge.normalizeFailed").with("detail", e.msg().render(run.locale));
+    if run.req.post.normalize_best_effort {
+        warnings.push(msg);
+        return Ok(());
+    }
+    Err(Some(msg))
 }
 
 impl Run<'_> {
@@ -1139,6 +1190,7 @@ fn seal_lot(job: &LotJob, pre_notes: Vec<Msg>, run: &mut Run, step: &mut dyn FnM
     let limit = run.req.extras.rules.max_bytes;
     let slack = run.req.extras.rules.slack_percent;
     let recut_on = run.req.extras.rules.recut_by_weight;
+    run.first_page = merge_normalize::fix_first_page(run.req.post.normalize.as_ref(), &first_job, run.merger);
     let mut queue: VecDeque<LotJob> = VecDeque::from([first_job]);
     let mut out = LotOutcome { complete: true, first_over: None, cuts: 0 };
     let mut part_no = 0u32;
@@ -1367,6 +1419,7 @@ fn failed_before_start(job: &LotJob, msg: Msg, req: &MergeRequest, locale: Local
         docs: lot_docs(job),
         encrypted: false,
         verified: None,
+        normalized: 0,
     }
 }
 
@@ -1460,6 +1513,7 @@ fn run_phases(
         // Archivos sellados por esta corrida: un lote posterior no los trata como «ya existentes».
         sealed_now: HashSet::new(),
         recut_left: 2 * tally.total,
+        first_page: None,
     };
     for (k, job) in verified.jobs.iter().enumerate() {
         if unwritable.contains(&k) {

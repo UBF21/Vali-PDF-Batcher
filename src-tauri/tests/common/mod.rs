@@ -5,6 +5,8 @@
 #![allow(dead_code)]
 #[cfg(windows)]
 pub mod cloud_provider;
+pub mod norm;
+pub mod sizes;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

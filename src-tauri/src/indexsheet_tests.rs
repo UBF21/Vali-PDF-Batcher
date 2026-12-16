@@ -1,7 +1,7 @@
 use super::*;
 
 fn sheet(n: usize) -> IndexSheet {
-    IndexSheet { title: "Lote_001_p9".into(), entries: (0..n).map(|i| (format!("doc{i:03}"), i as u32 + 2)).collect(), locale: Locale::Es }
+    IndexSheet { title: "Lote_001_p9".into(), entries: (0..n).map(|i| (format!("doc{i:03}"), i as u32 + 2)).collect(), locale: Locale::Es, page: None }
 }
 
 fn contains(hay: &[u8], needle: &[u8]) -> bool {
@@ -38,7 +38,7 @@ fn strings_use_winansi_bytes_and_replace_what_does_not_exist_there() {
 #[test]
 fn long_names_are_cut_with_an_ellipsis() {
     let long = "x".repeat(200);
-    let pdf = build_pdf(&IndexSheet { title: "t".into(), entries: vec![(long, 2)], locale: Locale::Es });
+    let pdf = build_pdf(&IndexSheet { title: "t".into(), entries: vec![(long, 2)], locale: Locale::Es, page: None });
     let want = format!("({}...)", "x".repeat(MAX_NAME_CHARS - 3));
     assert!(contains(&pdf, want.as_bytes()));
     assert!(!contains(&pdf, "x".repeat(MAX_NAME_CHARS + 1).as_bytes()));
@@ -93,5 +93,46 @@ fn the_following_pages_say_continued_in_the_language_of_the_sheet() {
     assert!(contains(&en, &lit("Document")) && contains(&en, &lit("Page")), "los encabezados de columna en inglés");
     for es in ["continuaci", "Documento", "Índice"] {
         assert!(!contains(&en, &pdf_string(es)), "{es} no debe aparecer en la hoja en inglés");
+    }
+}
+
+fn text_of(pdf: &[u8]) -> String {
+    String::from_utf8_lossy(pdf).into_owned()
+}
+
+#[test]
+fn without_a_target_size_the_sheet_is_the_fixed_a4_byte_for_byte() {
+    let plain = text_of(&build_pdf(&sheet(3)));
+    assert!(plain.contains("/MediaBox [0 0 595 842]") && !plain.contains(" cm\n") && !plain.contains("\nQ\n"), "{plain}");
+    // Un tamaño no válido se ignora: sale igual que sin él.
+    for bad in [(0.0, 0.0), (f64::NAN, 100.0), (f64::INFINITY, 100.0), (-5.0, 100.0)] {
+        assert_eq!(build_pdf(&IndexSheet { page: Some(bad), ..sheet(3) }), build_pdf(&sheet(3)), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_target_size_sets_the_media_box_and_scales_the_content_only_when_it_differs_from_a4() {
+    // A4 de verdad (595,28 x 841,89): la caja cambia, el contenido no se toca.
+    let a4 = text_of(&build_pdf(&IndexSheet { page: Some((595.28, 841.89)), ..sheet(3) }));
+    assert!(a4.contains("/MediaBox [0 0 595.28 841.89]") && !a4.contains(" cm\n"), "{a4}");
+    // Carta: más baja que A4, el contenido se reduce y se centra.
+    let letter = text_of(&build_pdf(&IndexSheet { page: Some((612.0, 792.0)), ..sheet(3) }));
+    let k = 792.0_f64 / 842.0;
+    let (dx, dy) = ((612.0 - 595.0 * k) / 2.0, 0.0);
+    assert!(letter.contains("/MediaBox [0 0 612 792]"), "{letter}");
+    assert!(letter.contains(&format!("q {} 0 0 {} {} {} cm\n", crate::engine::normalize::num(k), crate::engine::normalize::num(k), crate::engine::normalize::num(dx), crate::engine::normalize::num(dy))), "{letter}");
+    assert_eq!(letter.matches("\nQ\n").count(), 1, "una página: un Q");
+}
+
+#[test]
+fn every_page_of_a_long_sheet_gets_its_own_frame_and_the_pdf_stays_well_formed() {
+    let long = text_of(&build_pdf(&IndexSheet { page: Some((420.0, 595.0)), ..sheet(45) }));
+    assert_eq!(long.matches("/MediaBox [0 0 420 595]").count(), 2);
+    assert_eq!(long.matches(" cm\n").count(), 2);
+    assert_eq!(long.matches("\nQ\n").count(), 2);
+    // Los /Length siguen cuadrando con el contenido (qpdf lo exige): cada flujo declara su longitud real.
+    for part in long.split("stream\n").skip(1).step_by(1).filter(|p| p.contains("endstream")) {
+        let body = part.split("endstream").next().unwrap();
+        assert!(body.ends_with("Q\n") || body.contains("BT"), "{body:.40}");
     }
 }

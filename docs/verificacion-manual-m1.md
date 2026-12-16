@@ -156,3 +156,12 @@ Automatizado (e2e `cifrado-salida` y `verificacion`, `cargo test --test cifrado_
 - [ ] **Sin rastro de la contraseña**: tras unir, abrir con un editor de texto `%APPDATA%ali.pdf.batchersettings.json`, `history.json` y `profiles.json` y los CSV del destino: ninguna contiene la contraseña. Guardar un perfil con «Cifrar los lotes» encendido, aplicarlo y comprobar que al unir se vuelve a pedir la contraseña.
 - [ ] **Verificación**: elegir «Completa» (Reglas > Salida) y unir un lote con facturas reales (idealmente un escaneado pesado): sale la insignia «Verificado (completo)» y el CSV lleva la columna `verificacion`. Anotar cuánto tarda de más por lote (la estimación de la ayuda es ~2 s en estándar y ~8 s en completa).
 - [ ] **Daño real**: copiar un lote sellado, truncarlo a mano y comprobar con `qpdf --check` que falla (lo que la verificación detectaría); anotar si algún lector abre un PDF que la verificación daría por dañado.
+
+### 7.14 Tamaño de página (lote 3b, spec F): pasos solo humanos
+Automatizado (e2e `normalizar-tamano`, `cargo test --test normalizar_real`): tamaños exactos con qpdf real, enlaces transformados, «Rellenar», «Forzar vertical», hoja índice con el tamaño elegido, cifrado y normalizado a la vez, apagado sin cambios. NO automatizable: cómo lo muestran otros lectores.
+- [ ] **Abrir la salida en Adobe Acrobat/Reader**: unir un lote mixto (A4, Carta, apaisada, una con rotación) con «Tamaño de página» en A4 y abrirlo: todas las páginas encajan, el texto se puede seleccionar, los enlaces se pulsan y llevan a su sitio, los marcadores saltan a la página correcta. En «Propiedades > Descripción» comprobar el tamaño de cada página.
+- [ ] **Abrir en Edge (y Chrome)**: lo mismo; comprobar además que una página apaisada no sale girada ni cortada.
+- [ ] **«Rellenar»**: con una Carta sobre A4, ver que cubre la hoja y que solo se recorta el borde de la otra dimensión (nada de franjas en blanco).
+- [ ] **Formularios y firmas**: unir un PDF con campos de formulario rellenables y comprobar que siguen editables y en su sitio tras normalizar. Una firma digital ya se pierde al unir (R2 del spec madre); confirmar que el aviso sigue igual.
+- [ ] **PDF real pesado**: normalizar un lote con un escaneo grande (>100 MB) y anotar el tiempo de más y el peso final (esperado: unos 190 a 220 bytes por página tratada).
+- [ ] **Con el cifrado de salida**: unir con «Cifrar los lotes» encendido y normalizar; abrir en Adobe con la contraseña de pruebas y comprobar que sigue cifrado (AES de 256 bits) y con el tamaño pedido.

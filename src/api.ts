@@ -48,6 +48,8 @@ export const api = {
   cancelBlank: () => invoke<void>("cancel_blank"),
   /** Metadatos del panel de detalle: páginas, tamaño de página, versión, cifrado, peso y fecha. */
   documentDetails: (path: string, password?: string) => invoke<DocumentDetails>("document_details", { path, password: password ?? null }),
+  /** Tamaño visible (ancho, alto en pt) de cada página, solo lectura: para contar cuántas páginas cambiaría «Tamaño de página». */
+  pageSizes: (path: string, password?: string) => invoke<[number, number][]>("page_sizes", { path, password: password ?? null }),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
   saveStore: (name: string, data: unknown) => invoke<void>("save_store", { name, data }),
 };

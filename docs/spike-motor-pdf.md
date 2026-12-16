@@ -293,6 +293,41 @@ Aun con 1×1 funcionando, un único tamaño por llamada no respetaría la orient
 
 Reproducción (variables de entorno obligatorias; las carpetas están en el directorio temporal de la sesión): `VALI_N0_IN=<originales> VALI_N0_OUT=<normalizados> VALI_N0_MODE=fit|fill cargo test --test spike_normalize n0_render -- --ignored --nocapture`, y `VALI_N0_IN=<originales> VALI_N0_OUT_B=<salida> [VALI_N0_NUP=2x1] cargo test --test spike_normalize n0_route_b -- --ignored --nocapture --test-threads=1`. `cargo clippy --all-targets -- -D warnings` queda limpio con el archivo añadido.
 
+### Verificado en producción (lote 3b)
+
+Implementado con la ruta A (`qpdf --json=2` + `--update-from-json`) dentro de la unión: tras añadir la hoja índice, los marcadores y los metadatos y antes de cifrar. Pruebas: `src-tauri/tests/normalizar_real.rs` (9 pruebas con qpdf y PDFium reales, PDFs generados por `tests/common/sizes.rs`; no se usó ningún PDF del corpus) y las unitarias de `engine/normalize*.rs` con volcados reales de `qpdf --json=2`. Medido en esta máquina (Windows, compilación de depuración):
+
+| Qué | Resultado |
+|---|---|
+| Lote mixto de 8 páginas (A4, Carta, A3, A4 horizontal con `/Rotate`, A5 con `CropBox`, `UserUnit` 2, sin `/Contents`) a A4 «ajustar» | 6 tratadas; todas dentro de ±0,1 pt del objetivo (en horizontal, el objetivo girado); las 2 que ya cumplían quedan con su `MediaBox` intacto |
+| Idempotencia: normalizar otra vez la salida | 0 páginas tratadas |
+| Carta → A4 «rellenar» | la tinta del marco cubre 840 de 842 px de alto y el ancho completo (el sobrante se recorta); con «ajustar» la tinta mide 594 x 768 px |
+| 7 enlaces (URI y `/Dest` con `/XYZ`) frente a una segunda implementación de la matriz (trigonometría y esquinas) | desviación máxima 0,0000 pt (tolerancia pedida: 0,5 pt); la apariencia `/AP` de un campo de formulario no se toca |
+| Peso, 8 páginas con 6 tratadas | 14 707 B -> 16 044 B (+1 337 B), unos 223 B por página tratada |
+| Peso, un documento de 1000 páginas (500 tratadas) | 572 396 B -> 679 999 B (+18,8 %, unos 215 B por página tratada) |
+| Tiempo, 1000 páginas (una de cada dos tratada) | unir sin normalizar 0,60 a 0,67 s; con normalizar 2,0 a 2,5 s; coste añadido 1,4 a 1,8 s (2 corridas observadas) |
+| Texto extraíble (PDFium) | igual, con el orden, en páginas con poco texto; con relleno pesado de líneas superpuestas PDFium coloca distinto los espacios, y ahí se compara el conjunto de caracteres no blancos (igual) |
+| Hoja índice, marcadores, metadatos | la hoja índice sale con el tamaño objetivo (Carta: 612 x 792 ±0,1 pt), los marcadores y `ValiLote` siguen presentes |
+| Salida cifrada (AES-256) + normalizada | cifrada y con todas las páginas en el tamaño objetivo |
+| Entrada protegida con contraseña, unida y normalizada | sí; la salida no hereda la clave |
+| Lote homogéneo | cuenta 0 y el archivo no se reescribe (mismo tamaño en bytes que apagado, igual salvo `/ID`) |
+
+Desviaciones frente a lo que pedía el spec o este documento:
+
+- **Peso**: el criterio «+1 % o 200 B por página» se cumple en archivos de peso normal, pero en el sintético pequeño medimos unos 223 B por página tratada (un flujo nuevo, su entrada en la tabla de referencias y el arreglo `/Contents`). La prueba usa como techo 250 B por página; en el documento de 1000 páginas, al ser mayor la diferencia absoluta, es +18,8 % porque cada página pesa unos 570 B. No se midió el porcentaje en documentos reales (el corpus no se usa).
+- **«Apagado es idéntico»**: dos uniones apagadas de los mismos archivos no son idénticas byte a byte (qpdf escribe un `/ID` distinto), así que se comprueba mismo tamaño y mismo contenido salvo `/ID`.
+- **Tiempo**: el spike midió ≤ 3 s por 100 páginas; aquí 1000 páginas añaden 1,4 a 1,8 s en depuración, muy por debajo.
+- **«Cumple» más estricto**: una página solo se omite si no tiene giro, `UserUnit` 1, sin `CropBox` y su caja difiere ≤ 1 pt del objetivo y escala ≈ 1 (±0,5 %); el spec decía solo «±1 pt».
+- **Marcadores**: los destinos `/XYZ` se mueven con la matriz de su página; `/FitH` y `/FitV` solo se tratan parcialmente.
+- Normalizar se hace tras índice, marcadores y metadatos (no «entre unir e índice») para que los destinos de los marcadores ya escritos se muevan con su página; la hoja índice se genera ya con el tamaño objetivo.
+
+### No verificado (lote 3b)
+
+- Apertura de las salidas en Acrobat, Edge y otros visores; solo se comprobó con qpdf (`--json`, `--check`) y PDFium.
+- Documentos reales del corpus o de otras fuentes (no se usan): firmas digitales (se invalidan al reescribir), formularios XFA, capas opcionales, PDFs con `/Contents` muy raros, anotaciones con `/AP` cuyo `/Matrix` dependa del `/Rect`, y destinos `/FitR`.
+- Tiempos en compilación de lanzamiento y en discos lentos o de red.
+- Cancelación a mitad del paso en un documento enorme: se verifica la comprobación previa y el bucle de `exec`, no se provocó con un qpdf real detenido.
+
 ## Resultado del spike E-V1: clave de desinstalación del instalador NSIS (cierre total, 0-S3)
 
 Fecha: 2026-12-13 · **Sin instalar nada y sin `pnpm tauri build`.** Fuentes: `src-tauri/tauri.conf.json`; la plantilla `installer.nsi` de Tauri **embebida** en el binario del CLI (`node_modules/.pnpm/@tauri-apps+cli-win32-x64-msvc@2.13.0/.../cli.win32-x64-msvc.node`; no hay `tauri-bundler` en `~/.cargo/registry` ni un `installer.nsi` suelto, así que se extrajeron con `grep -a` las líneas de la plantilla); y, como contraste real, el registro de la **otra aplicación Tauri ya instalada en esta máquina** (`Vali-File-Decompressor`, mismo instalador), consultado en solo lectura.

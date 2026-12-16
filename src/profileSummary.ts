@@ -2,6 +2,7 @@ import i18next from "i18next";
 import { currentLocale } from "./i18n";
 import { decimalFor } from "./i18n/format";
 import type { ProfileRules } from "./profiles";
+import { sizeValue } from "./rulesSummary";
 
 const yesNo = (v: boolean): string => i18next.t(v ? "profiles.summary.yes" : "profiles.summary.no");
 const megabytes = (bytes: number): string => String(Math.round((bytes / 1048576) * 10) / 10).replace(".", decimalFor(currentLocale()));
@@ -15,6 +16,7 @@ export function summarizeRules(r: ProfileRules): { label: string; value: string 
     ...(r.splitOversized ? [{ label: t("profiles.summary.splitOversized"), value: t("profiles.summary.yes") }] : []),
     ...(r.blankAction !== "none" ? [{ label: t("profiles.summary.blank"), value: t(`profiles.summary.blank_${r.blankAction}`) }] : []),
     ...(r.fillOptimize ? [{ label: t("profiles.summary.fillOptimize"), value: t("profiles.brief.fill", { count: r.fillLookahead }) }] : []),
+    ...(r.normalizeSize ? [{ label: t("profiles.summary.size"), value: sizeValue(r) }] : []),
     // Solo lo que se cifra (nunca una clave: un perfil no la guarda) y la verificación si no es la rápida.
     ...(r.encryptOutput ? [{ label: t("profiles.summary.encrypt"), value: t("profiles.summary.yes") }] : []),
     ...(r.verifyLevel !== "fast" ? [{ label: t("profiles.summary.verify"), value: t(`profiles.summary.verify_${r.verifyLevel}`) }] : []),

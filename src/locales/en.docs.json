@@ -639,6 +639,36 @@
           }
         }
       },
+      "tamano": {
+        "title": "Page size",
+        "lead": "Scales and centers every page of each lot to a common size (A4, Letter or the size of the first page), so there are no size jumps when printing or reading on screen. Off by default.",
+        "points": {
+          "i01": {
+            "title": "Where to turn it on",
+            "text": "In “Rules”, “Extras” section, turn on “Page size”. Choose the size, the mode and the orientation. The panel shows a “Before” and an “After” and how many pages would change."
+          },
+          "i02": {
+            "title": "Fit or fill",
+            "text": "“Fit (no cropping)” makes every whole page fit and leaves margins if needed. “Fill (may crop)” covers the whole sheet and crops whatever overflows at the edges. The first time you choose “Fill” you are warned that it may crop."
+          },
+          "i03": {
+            "title": "Orientation",
+            "text": "“Keep each page’s orientation” leaves portrait pages portrait and landscape pages landscape, so nothing is rotated or shrunk needlessly. “Force portrait” rotates landscape pages so the whole lot ends up portrait."
+          },
+          "i04": {
+            "title": "The size of the first page",
+            "text": "With “The size of the first page of the lot” every page takes the size of the lot’s first page (in portrait; landscape pages are rotated according to the chosen orientation)."
+          },
+          "i05": {
+            "title": "What is kept",
+            "text": "The page is moved, not turned into an image: text stays selectable and links, annotations and bookmarks are kept. Pages that already have the size are not touched. Your originals never change."
+          },
+          "i06": {
+            "title": "Index sheet, encryption and profiles",
+            "text": "The index sheet uses the same size. Normalizing happens before encryption. A profile stores the size, the mode and the orientation (not the “Fill” warning). If a lot cannot be normalized, that lot fails: it is never delivered un-normalized in silence."
+          }
+        }
+      },
       "cancelar": {
         "title": "Cancel and pause",
         "lead": "While merging you can pause or cancel with no risk to your originals.",

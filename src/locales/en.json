@@ -160,6 +160,39 @@
       "gain": "Optimized fill: {{before}} → {{after}}",
       "noChange": "The order was already as compact as possible: no document was moved ahead."
     },
+    "size": {
+      "label": "Page size",
+      "topic": "page size",
+      "help": "Scales and centers every page of each lot to a common size. Your originals are not touched.",
+      "targetLabel": "Size",
+      "target": {
+        "a4": "A4",
+        "letter": "Letter",
+        "first": "The size of the first page of the lot"
+      },
+      "modeLabel": "Mode",
+      "mode": {
+        "fit": "Fit (no cropping)",
+        "fill": "Fill (may crop)"
+      },
+      "orientationLabel": "Orientation",
+      "orientation": {
+        "keep": "Keep each page’s orientation",
+        "portrait": "Force portrait"
+      },
+      "preview": "{{count}} of {{total}} pages will be adjusted.",
+      "noChange": "Every page already has that size.",
+      "calculating": "Calculating…",
+      "before": "Before",
+      "after": "After",
+      "fillAck": {
+        "title": "Fill may crop",
+        "body": "Pages with a different aspect ratio will lose part of their edges in the output.",
+        "keep": "Not now",
+        "confirm": "Fill"
+      },
+      "indexNote": "The index sheet will use the same size."
+    },
     "blank": {
       "label": "Blank pages",
       "actionLabel": "What to do",
@@ -420,7 +453,8 @@
       "stepFailed": "Step {{n}} of {{total}} of the merge failed: {{detail}}",
       "outlineClipped": "The original bookmarks were clipped to each piece's range.",
       "encryptFailed": "The lot could not be encrypted: {{detail}}",
-      "encryptVerifyFailed": "The encrypted lot failed verification: {{detail}}"
+      "encryptVerifyFailed": "The encrypted lot failed verification: {{detail}}",
+      "normalizeFailed": "The page size could not be normalized: {{detail}}"
     },
     "blank": {
       "changed": "The file changed while blank pages were being looked for: it will be tried again."
@@ -522,7 +556,18 @@
         "verifyLevel": {
           "standard": "standard",
           "full": "full"
-        }
+        },
+        "pageSize": "{{size}} ({{mode}})",
+        "size": {
+          "a4": "A4",
+          "letter": "Letter",
+          "first": "that of the first page of the lot",
+          "custom": "{{w}} × {{h}} pt"
+        },
+        "modeFit": "fit",
+        "modeFill": "fill",
+        "modeFitPortrait": "fit, force portrait",
+        "modeFillPortrait": "fill, force portrait"
       },
       "writeCreate": "Could not create {{name}}: {{detail}}",
       "writeFail": "Could not write {{name}}: {{detail}}",
@@ -530,7 +575,8 @@
       "advanced": "moved ahead from #{{from}}",
       "blankOmitted": "blank pages left out: {{pages}}",
       "blankMarked": "{{count}} blank pages detected, not left out",
-      "omittedCol": "paginas_omitidas"
+      "omittedCol": "paginas_omitidas",
+      "normalized": "page size normalized: {{count}} pages"
     },
     "err": {
       "needsPassword": "The PDF needs a password",
@@ -682,7 +728,16 @@
       "readerNoText": "$t(engine.err.leadIo) this reader does not extract text",
       "encryptCheck": "$t(engine.err.leadCorrupt) the encrypted PDF does not match what was asked ({{detail}})",
       "encryptRun": "$t(engine.err.leadCorrupt) qpdf could not encrypt: {{detail}}",
-      "checkFailed": "$t(engine.err.leadCorrupt) qpdf found errors in the PDF: {{detail}}"
+      "checkFailed": "$t(engine.err.leadCorrupt) qpdf found errors in the PDF: {{detail}}",
+      "normalizeBadBox": "$t(engine.err.leadCorrupt) page {{page}} has an invalid page box (MediaBox/CropBox), so its size cannot be normalized",
+      "normalizeBadSize": "$t(engine.err.leadCorrupt) page {{page}} has a side shorter than 1 pt or longer than 14,400 pt, so it cannot be normalized",
+      "normalizeBadRotate": "$t(engine.err.leadCorrupt) page {{page}} has a /Rotate that is not a multiple of 90",
+      "normalizeBadUnit": "$t(engine.err.leadCorrupt) page {{page}} has an invalid UserUnit",
+      "normalizeBadTarget": "the chosen page size is not valid",
+      "normalizeUnreadable": "$t(engine.err.leadCorrupt) page {{page}} could not be read to normalize its size",
+      "normalizeVerify": "$t(engine.err.leadCorrupt) after normalizing, page {{page}} measures {{size}} pt instead of the requested size",
+      "normalizePageCount": "$t(engine.err.leadCorrupt) after normalizing, the document has {{found}} pages instead of {{expected}}",
+      "normalizeFirstSize": "$t(engine.err.leadIo) the size of the first page of the lot could not be read"
     },
     "tool": {
       "password": "The PDF is protected: the password is missing or incorrect.",
@@ -1324,7 +1379,14 @@
       "verify": "Verification",
       "verify_fast": "Quick",
       "verify_standard": "Standard",
-      "verify_full": "Full"
+      "verify_full": "Full",
+      "size": "Page size",
+      "size_a4": "A4",
+      "size_letter": "Letter",
+      "size_first": "The first page’s",
+      "sizeMode_fit": "fit",
+      "sizeMode_fill": "fill",
+      "sizeOrientation_portrait": "portrait"
     },
     "brief": {
       "pages_one": "{{count}} page",
@@ -1351,7 +1413,8 @@
       "blank_omit": "blank pages: leave out",
       "encrypt": "AES-256 encryption",
       "verify_standard": "standard verification",
-      "verify_full": "full verification"
+      "verify_full": "full verification",
+      "size": "page size: {{value}}"
     }
   },
   "onboarding": {

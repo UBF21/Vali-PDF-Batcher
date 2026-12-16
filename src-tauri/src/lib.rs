@@ -11,6 +11,7 @@ pub mod models;
 pub mod originals;
 pub mod naming;
 pub mod order;
+pub mod pagesizes;
 pub mod pathsafe;
 pub mod plan;
 pub mod retry;
@@ -271,6 +272,21 @@ async fn document_details(engines: State<'_, Engines>, path: String, password: O
     }
     let reader = engines.get()?.reader;
     tauri::async_runtime::spawn_blocking(move || thumbs::document_details(reader.as_ref(), Path::new(&path), password.as_ref().map(Secret::expose)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.msg().ipc())
+}
+
+/// Tamaño `(ancho, alto)` en pt de cada página de un documento (spec F §3.3): para la vista previa «se ajustarán N de M». Solo cajas.
+/// Con contraseña no se usa la caché.
+#[tauri::command]
+async fn page_sizes(engines: State<'_, Engines>, cache: State<'_, Arc<pagesizes::SizeCache>>, path: String, password: Option<Secret>) -> Result<Vec<(f32, f32)>, String> {
+    if cloud::is_cloud_only(Path::new(&path)) {
+        return Err(cloud::hint_ipc());
+    }
+    let reader = engines.get()?.reader;
+    let cache = Arc::clone(&cache);
+    tauri::async_runtime::spawn_blocking(move || pagesizes::page_sizes(reader.as_ref(), &cache, Path::new(&path), password.as_ref().map(Secret::expose)))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.msg().ipc())
@@ -764,11 +780,12 @@ pub fn run() {
             // Caché de miniaturas (spec §12.6): en la carpeta de datos de la app, con tope de 500 MB.
             let thumbs_dir = app.path().app_data_dir().map_or_else(|_| std::env::temp_dir().join("vali-thumbs"), |d| d.join("thumbs"));
             app.manage(Arc::new(thumbs::ThumbCache::new(thumbs_dir, thumbs::DEFAULT_LIMIT)));
+            app.manage(Arc::new(pagesizes::SizeCache::default()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
-            open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, thumb_stats, detect_blank_pages, cancel_blank, render_page,
+            open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, page_sizes, thumb_stats, detect_blank_pages, cancel_blank, render_page,
             set_tray_prefs, tray_status, tray_activate,
         ])
         .run(tauri::generate_context!())

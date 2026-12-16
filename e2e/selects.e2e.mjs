@@ -21,6 +21,8 @@ async function focusedOption(combo) {
   await combo.click();
   const list = page.getByRole("listbox");
   await list.waitFor();
+  // La lista se abre con un zoom de entrada: se mide con la animación terminada, no a medio camino (el ancho cambia durante ella).
+  await page.evaluate(() => Promise.all((document.querySelector("[data-slot=select-content]")?.getAnimations({ subtree: true }) ?? []).map((a) => a.finished.catch(() => {}))));
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   const info = await page.evaluate(() => {
@@ -62,7 +64,7 @@ describe("select genérico", () => {
     assert.ok(noOutline({ style: info.outlineStyle, width: info.outlineWidth, color: info.outlineColor }), `el ítem enfocado no lleva contorno (${info.outlineStyle} ${info.outlineWidth} ${info.outlineColor})`);
     assert.notEqual(info.background, "rgba(0, 0, 0, 0)", "el ítem enfocado se resalta con fondo");
     assert.equal(info.popper, "false", "la lista no se alinea sobre el control");
-    assert.ok(Math.abs(info.contentWidth - info.triggerWidth) <= 6, `la lista tiene el ancho del control (${info.contentWidth} vs ${info.triggerWidth})`);
+    assert.ok(Math.abs(info.contentWidth - info.triggerWidth) <= 2, `la lista tiene el ancho del control (${info.contentWidth} vs ${info.triggerWidth})`);
     assert.ok(info.contentTop >= info.triggerBottom - 1, "la lista se abre pegada debajo del control");
     await shot("274-select-item-enfocado");
     await page.keyboard.press("Escape");

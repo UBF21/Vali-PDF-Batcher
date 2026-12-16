@@ -16,7 +16,7 @@ pub const LINES_PER_PAGE: usize = 40;
 /// Largo máximo de un nombre en la hoja; el resto se recorta con «...» para no invadir la columna de páginas.
 pub const MAX_NAME_CHARS: usize = 78;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct IndexSheet {
     /// Nombre del lote: va bajo el título en cada página (es un dato, no se traduce).
     pub title: String,
@@ -24,6 +24,9 @@ pub struct IndexSheet {
     pub entries: Vec<(String, u32)>,
     /// Idioma del título («Índice» / «Contents»), de los encabezados de columna y de «continuación».
     pub locale: Locale,
+    /// Tamaño `(ancho, alto)` en pt de la hoja cuando el lote normaliza el tamaño de página (spec F); `None` = A4 de siempre. La hoja se
+    /// escala (sin deformar) y se centra si el tamaño difiere de A4.
+    pub page: Option<(f64, f64)>,
 }
 
 /// Páginas que ocupa un índice de `entries` documentos (al menos una).
@@ -97,10 +100,29 @@ fn text_at(out: &mut Vec<u8>, size: u32, x: f64, y: f64, text: &str) {
     out.extend_from_slice(b") Tj ET\n");
 }
 
+/// `(MediaBox, antes, después)` de cada página de la hoja: A4 de siempre, o el tamaño pedido con el contenido (diseñado para 595x842)
+/// escalado a `k` y centrado. Con A4 (diferencia de escala < 0,5 %) el contenido no se toca.
+fn page_frame(size: Option<(f64, f64)>) -> (String, String, String) {
+    let Some((w, h)) = size.filter(|(w, h)| w.is_finite() && h.is_finite() && *w >= 1.0 && *h >= 1.0) else {
+        return ("[0 0 595 842]".to_owned(), String::new(), String::new());
+    };
+    let media = format!("[0 0 {} {}]", crate::engine::normalize::num(w), crate::engine::normalize::num(h));
+    let k = (w / 595.0).min(h / 842.0);
+    if (k - 1.0).abs() < 0.005 {
+        return (media, String::new(), String::new());
+    }
+    let (dx, dy) = ((w - 595.0 * k) / 2.0, (h - 842.0 * k) / 2.0);
+    let n = crate::engine::normalize::num;
+    (media, format!("q {} 0 0 {} {} {} cm
+", n(k), n(k), n(dx), n(dy)), "Q
+".to_owned())
+}
+
 /// El PDF completo del índice: título (con «continuación» desde la segunda página) y una línea por documento con su
 /// página de inicio alineada a la derecha. A4, Helvetica.
 pub fn build_pdf(sheet: &IndexSheet) -> Vec<u8> {
     let pages = page_count(sheet.entries.len()) as usize;
+    let (media_box, before, after) = page_frame(sheet.page);
     let page_id = |i: usize| 4 + i;
     let content_id = |i: usize| 4 + pages + i;
     let kids = (0..pages).map(|i| format!("{} 0 R", page_id(i))).collect::<Vec<_>>().join(" ");
@@ -111,13 +133,13 @@ pub fn build_pdf(sheet: &IndexSheet) -> Vec<u8> {
     ];
     for i in 0..pages {
         let body = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox {media_box} /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",
             content_id(i)
         );
         objs.push((page_id(i), body.into_bytes()));
     }
     for i in 0..pages {
-        let mut stream = Vec::new();
+        let mut stream = before.clone().into_bytes();
         let heading = Msg::new("engine.index.title").render(sheet.locale);
         let title = if i == 0 { heading } else { Msg::new("engine.index.continued").with("title", heading).render(sheet.locale) };
         text_at(&mut stream, 16, 56.0, 800.0, &fit(&title));
@@ -132,6 +154,7 @@ pub fn build_pdf(sheet: &IndexSheet) -> Vec<u8> {
             let digits = page.to_string();
             text_at(&mut stream, 11, 539.0 - 6.2 * digits.len() as f64, y, &digits);
         }
+        stream.extend_from_slice(after.as_bytes());
         let mut body = format!("<< /Length {} >>\nstream\n", stream.len()).into_bytes();
         body.extend_from_slice(&stream);
         body.extend_from_slice(b"endstream");

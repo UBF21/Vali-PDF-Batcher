@@ -263,6 +263,12 @@ fn measure_pages(pdfium: &Pdfium, path: &Path, password: Option<&str>, first: u3
     Ok(out)
 }
 
+/// Tamaño `(ancho, alto)` en puntos de cada página (spec F §3.3): PDFium ya aplica `/Rotate` y `CropBox`; no se dibuja nada.
+fn sizes_of(pdfium: &Pdfium, path: &Path, password: Option<&str>) -> Result<Vec<(f32, f32)>, EngineError> {
+    let doc = pdfium.load_pdf_from_file(path, password).map_err(map_err)?;
+    Ok(doc.pages().iter().map(|p| (p.width().value, p.height().value)).collect())
+}
+
 /// Dibuja cada página de `pages` (desde 1) a `width` px y descarta el dibujo: solo interesa si PDFium puede. La primera que falla se devuelve con su número.
 fn render_check(pdfium: &Pdfium, path: &Path, password: Option<&str>, pages: &[u32], width: u32) -> Result<(), (u32, EngineError)> {
     let doc = pdfium.load_pdf_from_file(path, password).map_err(|e| (0, map_err(e)))?;
@@ -290,6 +296,11 @@ impl PdfReader for PdfiumReader {
     fn render_pages_check(&self, path: &Path, password: Option<&str>, pages: &[u32], width: u32) -> Result<(), (u32, EngineError)> {
         let (path, password, pages) = (path.to_path_buf(), password.map(Secret::from), pages.to_vec());
         self.run(move |pdfium| Ok(render_check(pdfium, &path, password.as_ref().map(Secret::expose), &pages, width))).map_err(|e| (0, e))?
+    }
+
+    fn page_sizes(&self, path: &Path, password: Option<&str>) -> Result<Vec<(f32, f32)>, EngineError> {
+        let (path, password) = (path.to_path_buf(), password.map(Secret::from));
+        self.run(move |pdfium| sizes_of(pdfium, &path, password.as_ref().map(Secret::expose)))
     }
 
     fn page_text(&self, path: &Path, password: Option<&str>, page: u32, max_chars: usize) -> Result<String, EngineError> {

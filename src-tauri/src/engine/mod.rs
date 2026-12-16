@@ -5,6 +5,8 @@ use std::sync::atomic::AtomicBool;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 pub mod classify;
+pub mod normalize;
+pub mod normalize_update;
 pub mod pdfium;
 pub mod qpdf;
 
@@ -192,6 +194,12 @@ pub trait PdfReader: Send + Sync {
         Err(EngineError::Io(Detail::new("readerNoBlank")))
     }
 
+    /// Tamaño `(ancho, alto)` en puntos de TODAS las páginas, tras `/Rotate` y `CropBox` (solo cajas: no dibuja nada). Spec F §3.3.
+    fn page_sizes(&self, path: &Path, password: Option<&str>) -> Result<Vec<(f32, f32)>, EngineError> {
+        let _ = (path, password);
+        Err(EngineError::Io(Detail::new("readerNoDetails")))
+    }
+
     /// Dibuja la página `page` (1-based) con `width` píxeles de ancho (miniaturas de la hoja de páginas en blanco).
     fn render_page(&self, path: &Path, password: Option<&str>, page: u32, width: u32) -> Result<Rendered, EngineError> {
         let _ = (path, password, page, width);
@@ -250,6 +258,10 @@ impl<T: PdfReader + ?Sized> PdfReader for &T {
 
     fn page_blankness(&self, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<PageBlankness>, EngineError> {
         (**self).page_blankness(path, password, first, count)
+    }
+
+    fn page_sizes(&self, path: &Path, password: Option<&str>) -> Result<Vec<(f32, f32)>, EngineError> {
+        (**self).page_sizes(path, password)
     }
 
     fn render_page(&self, path: &Path, password: Option<&str>, page: u32, width: u32) -> Result<Rendered, EngineError> {
@@ -560,6 +572,14 @@ pub trait PdfMerger: Send + Sync {
     fn source_outline(&self, input: &MergeInput) -> Result<Vec<Bookmark>, EngineError> {
         let _ = input;
         Ok(Vec::new())
+    }
+
+    /// Normaliza el tamaño de TODAS las páginas de `pdf` (ya unido y sin cifrar: la unión lo descifró) según `spec`, EN SU SITIO, y devuelve
+    /// cuántas páginas trató. `spec.target` debe ser concreto (`A4`, `Letter` o `Custom`): `First` lo resuelve quien llama. Un lote cuyas
+    /// páginas ya cumplen devuelve 0 sin reescribir nada. El doble de pruebas no hace nada.
+    fn normalize_pages(&self, pdf: &Path, spec: &NormalizeSpec, cancel: &AtomicBool) -> Result<u32, EngineError> {
+        let _ = (pdf, spec, cancel);
+        Ok(0)
     }
 
     /// Escribe en el diccionario Info de `pdf` (ya unido, sin cifrar) las claves propias `entries` (nombre sin «/», valor)

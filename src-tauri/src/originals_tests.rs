@@ -57,6 +57,7 @@ fn sealed(r: &MergeRequest, status: impl Fn(u32) -> LotStatus) -> Vec<LotResult>
                 warning_msgs: Vec::new(),
                 encrypted: false,
                 verified: None,
+                normalized: 0,
                 docs: l
                     .inputs
                     .iter()

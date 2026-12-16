@@ -527,7 +527,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
               >
                 {/* El panel redimensionable fija overflow:auto en línea; el recorte va en este contenedor. */}
                 <div className="h-full min-w-0 overflow-clip">
-                  <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} stats={plan?.stats ?? null} />
+                  <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} stats={plan?.stats ?? null} docs={docs} passwords={batch.passwords} />
                 </div>
               </ResizablePanel>
             </>
@@ -541,7 +541,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
               <SheetTitle>{t("batch.rulesTitle")}</SheetTitle>
               <SheetDescription>{t("batch.rulesDesc")}</SheetDescription>
             </SheetHeader>
-            <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} stats={plan?.stats ?? null} />
+            <RulesPanel s={settings} onChange={onSettings} disabled={false} profiles={profiles} stats={plan?.stats ?? null} docs={docs} passwords={batch.passwords} />
           </SheetContent>
         </Sheet>
         {phase === "idle" && plan && (

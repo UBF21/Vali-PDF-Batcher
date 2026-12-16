@@ -168,6 +168,10 @@ impl<R: PdfReader> PdfReader for WithRestrictions<R> {
         self.inner.page_info(path, password)
     }
 
+    fn page_sizes(&self, path: &Path, password: Option<&str>) -> Result<Vec<(f32, f32)>, EngineError> {
+        self.inner.page_sizes(path, password)
+    }
+
     fn page_blankness(&self, path: &Path, password: Option<&str>, first: u32, count: u32) -> Result<Vec<super::PageBlankness>, EngineError> {
         self.inner.page_blankness(path, password, first, count)
     }
@@ -271,6 +275,9 @@ pub struct QpdfMerger {
 mod post;
 pub use post::{encryption_mismatch, flatten_targets};
 
+#[path = "qpdf_normalize.rs"]
+mod normalize_io;
+
 /// Lee un tubo del proceso en un hilo aparte, para que qpdf nunca se bloquee escribiendo mucho texto.
 fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
@@ -337,6 +344,13 @@ impl PdfMerger for QpdfMerger {
 
     fn add_index(&self, pdf: &Path, sheet: &crate::indexsheet::IndexSheet) -> Result<u32, EngineError> {
         self.with_short_copy(pdf, |p| self.prepend_index(p, sheet))
+    }
+
+    fn normalize_pages(&self, pdf: &Path, spec: &super::NormalizeSpec, cancel: &AtomicBool) -> Result<u32, EngineError> {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(EngineError::Cancelled);
+        }
+        self.with_short_copy(pdf, |p| self.normalize_in_place(p, spec, cancel))
     }
 
     fn set_metadata(&self, pdf: &Path, entries: &[(String, String)]) -> Result<(), EngineError> {

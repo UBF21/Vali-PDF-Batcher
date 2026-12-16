@@ -1,6 +1,6 @@
 import { effectiveLocale } from "./i18n/detect";
 import { effectiveLookahead } from "./settings";
-import type { DocInfo, EncryptSpec, Lot, MergeRequest, PageRange, Plan, PostProcess, Settings } from "./types";
+import type { DocInfo, EncryptSpec, NormalizeSpec, Lot, MergeRequest, PageRange, Plan, PostProcess, Settings } from "./types";
 
 /** Las claves del cifrado de salida: solo existen entre el diálogo y la petición de unir (nunca en estado, ajustes ni historial). */
 export interface EncryptSecret {
@@ -23,6 +23,10 @@ export function postOf(s: Settings, secret?: EncryptSecret): PostProcess | undef
     if (secret.user) encrypt.user = secret.user;
     if (secret.owner) encrypt.owner = secret.owner;
     post.encrypt = encrypt;
+  }
+  if (s.normalizeSize) {
+    const normalize: NormalizeSpec = { target: { kind: s.normalizeTarget }, mode: s.normalizeMode, keepOrientation: s.normalizeKeepOrientation };
+    post.normalize = normalize;
   }
   return Object.keys(post).length > 0 ? post : undefined;
 }
