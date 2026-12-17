@@ -4,6 +4,7 @@ import { buildVRows, cardWidthFor, columnsFor, flatCards, ordinalOfPath, setSize
 import { GRID_NAV_KEYS, nextFocusIndex } from "./gridVirtual/gridKeys";
 import { useGridWidth } from "./gridVirtual/useGridWidth";
 import { useVirtualGrid, vrowKey } from "./gridVirtual/useVirtualGrid";
+import { DropLine } from "./DragOverlay";
 import { CardOf, SectionHeader, type GridShared } from "./LotGridParts";
 import type { Section } from "./LotGridSections";
 import { useAnchorScroll } from "./anchor";
@@ -109,7 +110,7 @@ function RowContent({ row, sections, shared, setSize, ordinal, activePath }: { r
  */
 export function LotGridVirtual({ sections, shared, onNoViewport }: { sections: Section[]; shared: GridShared; onNoViewport: () => void }) {
   const { t } = useTranslation();
-  const box = useRef<HTMLDivElement>(null);
+  const { box } = shared;
   const width = useGridWidth(box);
   const cols = columnsFor(width);
   const rows = useMemo(() => buildVRows(sections, cols), [sections, cols]);
@@ -118,6 +119,9 @@ export function LotGridVirtual({ sections, shared, onNoViewport }: { sections: S
   const { activePath, announce } = useRoving(flat, shared);
   const ordinal = useMemo(() => ordinalOfPath(sections), [sections]);
   useGridNav(shared, sections, flat, cols, viewport, useFocusPath(scrollToPath));
+  useEffect(() => {
+    shared.reveal.current = (key) => scrollToPath(key, "auto");
+  }, [shared, scrollToPath]);
   useEffect(() => {
     if (viewport === null) onNoViewport();
   }, [viewport, onNoViewport]);
@@ -136,6 +140,7 @@ export function LotGridVirtual({ sections, shared, onNoViewport }: { sections: S
         style={{ height: virtualizer.getTotalSize(), position: "relative" }}
         className="overflow-hidden rounded-xl border bg-card shadow-xs"
       >
+        <DropLine line={shared.line} />
         {virtualizer.getVirtualItems().map((v) => {
           const row = rows[v.index];
           if (!row) return null;

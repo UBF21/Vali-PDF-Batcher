@@ -3,6 +3,7 @@ import { Check, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TextTip } from "@/components/Hint";
+import { DragHandle } from "./DragHandle";
 import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
 import { DocThumb } from "./DocThumb";
 import { formatBytes, formatPages } from "./format";
@@ -12,6 +13,7 @@ import { PasswordField } from "./PendingPasswords";
 import { docKey, effectivePages } from "./lots";
 import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus } from "./types";
+import type { RowDragApi } from "./useRowDrag";
 
 /** Lo que la rejilla sabe hacer con una tarjeta. Es estable (no cambia entre pintados): las tarjetas `memo` no se repintan por él. */
 export interface CardApi {
@@ -26,6 +28,8 @@ export interface CardApi {
   navigate: (path: string, key: string) => boolean;
   /** La tarjeta recibió el foco. */
   focused: (path: string) => void;
+  /** Asas de arrastre (orden manual). */
+  drag: RowDragApi;
 }
 
 /** Qué acciones están disponibles (varían según lo que cablee `BatchView`). */
@@ -37,6 +41,8 @@ export interface CardCaps {
   duplicates: boolean;
   move: boolean;
   password: boolean;
+  /** Orden manual: cada tarjeta de un lote lleva su asa de arrastre. */
+  drag: boolean;
 }
 
 /** Cómo se coloca la tarjeta en la rejilla virtual: su lugar entre todos los elementos, su nombre accesible y su parada de Tab. */
@@ -107,12 +113,13 @@ function CardSheet({ doc, order, password, preview }: { doc: DocInfo; order: num
  * Acciones del documento en su propia fila, debajo del pie: nunca tapan la miniatura. La fila ocupa siempre su alto (40 px, el
  * mínimo táctil) y solo se hace visible al pasar el ratón o con el foco del teclado, así la tarjeta no cambia de tamaño.
  */
-function CardActions({ doc, order, caps, api }: { doc: DocInfo; order: number | null; caps: CardCaps; api: CardApi }) {
+function CardActions({ doc, order, caps, api, lifted }: { doc: DocInfo; order: number | null; caps: CardCaps; api: CardApi; lifted: boolean }) {
   return (
     <div
       data-slot="card-actions"
       className="-mt-1 flex h-10 items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
     >
+      {caps.drag && order !== null && <DragHandle path={doc.path} name={doc.name} drag={api.drag} lifted={lifted} />}
       {caps.move && order !== null && <MoveButtons doc={doc} onMove={api.move} />}
       {caps.preview && <DetailsButton doc={doc} onPreview={api.preview} />}
       {caps.reveal && <RevealButton doc={doc} onReveal={api.reveal} />}
@@ -149,6 +156,8 @@ export interface CardProps {
   password: string | undefined;
   caps: CardCaps;
   api: CardApi;
+  /** El documento está levantado (se está arrastrando): se atenúa. */
+  lifted?: boolean;
   /** Solo en la rejilla virtualizada. Sin él, la tarjeta es un `li` suelto dentro de su `ul`. */
   slot?: CardSlot;
 }
@@ -187,7 +196,7 @@ function slotProps(slot: CardSlot | undefined) {
  * Una tarjeta de documento. Es `memo`: al desplazar la rejilla virtualizada solo se pintan las que entran; las demás conservan
  * sus propiedades (todas por valor o estables) y no se vuelven a renderizar.
  */
-export const Card = memo(function Card({ item, selected, duplicate, password, caps, api, slot }: CardProps) {
+export const Card = memo(function Card({ item, selected, duplicate, password, caps, api, slot, lifted = false }: CardProps) {
   useTranslation(); // El idioma entra por aquí: al cambiarlo se repinta incluso una tarjeta `memo`.
   const { doc, order } = item;
   const handlers = useCardHandlers(item, caps, api);
@@ -200,11 +209,12 @@ export const Card = memo(function Card({ item, selected, duplicate, password, ca
       aria-haspopup="menu"
       aria-keyshortcuts="Delete ArrowUp ArrowDown ContextMenu Shift+F10"
       {...handlers}
-      className="group flex min-w-0 flex-col gap-2 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+      data-lifted={lifted ? "" : undefined}
+      className={`group flex min-w-0 flex-col gap-2 rounded-lg ${lifted ? "opacity-50" : ""} focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none`}
     >
       <CardSheet doc={doc} order={order} password={password} preview={caps.preview ? api.preview : undefined} />
       <CardCaption item={item} selected={selected} duplicate={duplicate} caps={caps} api={api} />
-      <CardActions doc={doc} order={order} caps={caps} api={api} />
+      <CardActions doc={doc} order={order} caps={caps} api={api} lifted={lifted} />
       {order === null && isProtected(doc) && caps.password && <PasswordField name={doc.name} path={doc.path} status={doc.status} onTry={api.tryPassword} />}
     </Tag>
   );

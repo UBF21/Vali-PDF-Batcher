@@ -2,6 +2,7 @@ import { memo, type ComponentProps, type KeyboardEvent, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TextTip } from "@/components/Hint";
+import { DragHandle } from "./DragHandle";
 import { DetailsButton, DocFlags, isProtected, MoveButtons, PendingStatus, PreviewTrigger, RemoveButton, RevealButton } from "./DocActions";
 import { DocThumb } from "./DocThumb";
 import { formatBytes, formatPages } from "./format";
@@ -9,6 +10,7 @@ import { PasswordField } from "./PendingPasswords";
 import { docKey, effectivePages } from "./lots";
 import { onRowKeyDown } from "./rowKeys";
 import type { DocInfo, DocStatus } from "./types";
+import type { RowDragApi } from "./useRowDrag";
 
 /** Dónde va una fila en la lista virtualizada: su lugar entre todas, su desplazamiento y el medidor de altura. */
 export interface Slot {
@@ -35,6 +37,10 @@ export function slotAttrs(s: Slot | undefined): LiAttrs {
 /** Cada fila virtualizada lleva su propio filete inferior (`divide-y` no ve a las vecinas no pintadas). */
 export const slotBorder = (s: Slot | undefined): string => (s && !s.last ? "border-b" : "");
 
+/** ¿El mismo lugar? La lista crea un `Slot` nuevo en cada pintado: se compara campo a campo. */
+export const sameSlot = (a: Slot | undefined, b: Slot | undefined): boolean =>
+  a === b || (!!a && !!b && a.index === b.index && a.top === b.top && a.setSize === b.setSize && a.measure === b.measure && a.last === b.last);
+
 export interface DocRowProps {
   doc: DocInfo;
   /** Posición original (desde 1) si «optimizar relleno» adelantó este documento. */
@@ -54,6 +60,10 @@ export interface DocRowProps {
   onShowDuplicates?: (path: string) => void;
   /** Con la lista virtualizada: Inicio y Fin pueden apuntar a una fila no pintada. */
   onJump?: (e: KeyboardEvent<HTMLElement>) => boolean;
+  /** Con el orden manual: las asas de arrastre (stable). Sin él, la fila no muestra asa. */
+  drag?: RowDragApi;
+  /** El documento está levantado (se está arrastrando): se atenúa. */
+  lifted?: boolean;
 }
 
 /** Páginas y peso de un documento que sí se une, o el motivo por el que no. */
@@ -96,8 +106,18 @@ function rowKeyHandler(p: DocRowProps) {
 }
 
 /**
- * Una fila de documento. Es `memo`: al desplazar la lista virtualizada solo se pintan las filas que entran, las demás
- * conservan sus propiedades y no se vuelven a renderizar (lo que mantiene los 60 fps con 500 documentos).
+ * Igualdad de propiedades para el `memo` de la fila: superficial, salvo `slot`, que se compara por sus campos. Sin esto cada
+ * pintado de la lista (cada fotograma al desplazarla o al arrastrar) volvía a renderizar todas las filas visibles.
+ */
+export function sameRowProps(a: DocRowProps, b: DocRowProps): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof DocRowProps)[]);
+  for (const k of keys) if (k === "slot" ? !sameSlot(a.slot, b.slot) : !Object.is(a[k], b[k])) return false;
+  return true;
+}
+
+/**
+ * Una fila de documento. Es `memo` (con `sameRowProps`): al desplazar la lista virtualizada solo se pintan las filas que entran,
+ * las demás conservan sus propiedades y no se vuelven a renderizar (lo que mantiene los 60 fps con 500 documentos).
  */
 export const DocRow = memo(function DocRow(props: DocRowProps) {
   const { t } = useTranslation();
@@ -111,10 +131,12 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       aria-haspopup="menu"
       aria-keyshortcuts="Delete ArrowUp ArrowDown ContextMenu Shift+F10"
       data-piece-row={d.piece ? "" : undefined}
-      className={`flex flex-wrap items-center gap-3 py-1 text-sm short:py-0.5 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset ${d.piece ? "pr-4 pl-9" : "px-4"} ${slotBorder(slot)}`}
+      data-lifted={props.lifted ? "" : undefined}
+      className={`flex flex-wrap items-center gap-3 py-1 text-sm short:py-0.5 ${props.lifted ? "opacity-50" : ""} focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none focus-visible:ring-inset ${d.piece ? "pr-4 pl-9" : "px-4"} ${slotBorder(slot)}`}
       // Solo con la fila enfocada: dentro del campo de contraseña las teclas editan el texto.
       onKeyDown={rowKeyHandler(props)}
     >
+      {props.drag && !pending && <DragHandle path={d.path} name={d.name} drag={props.drag} lifted={props.lifted ?? false} className="-ml-2" />}
       {onToggle && <Checkbox aria-label={t("row.select", { name: d.name })} checked={checked} onCheckedChange={() => onToggle(d.path)} />}
       <PreviewTrigger doc={d} onPreview={onPreview}>
         <DocThumb doc={d} variant="row" password={password} />
@@ -127,4 +149,4 @@ export const DocRow = memo(function DocRow(props: DocRowProps) {
       {pending && isProtected(d) && onTryPassword && <PasswordField name={d.name} path={d.path} status={d.status} onTry={onTryPassword} />}
     </li>
   );
-});
+}, sameRowProps);

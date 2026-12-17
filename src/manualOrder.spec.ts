@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveInOrder, moveToLot } from "./manualOrder";
+import { moveBlock, moveInOrder, moveToLot, rankKey, rankOrder } from "./manualOrder";
 
 const all = (...p: string[]) => new Set(p);
 
@@ -81,5 +81,61 @@ describe("moveToLot (menú «Mover a otro lote»)", () => {
       const rest = (l: string[]) => l.filter((p) => !moved.includes(p));
       expect(rest(out)).toEqual(rest(all));
     }
+  });
+});
+
+describe("moveBlock (arrastre de filas)", () => {
+  const order = ["a", "b", "c", "d", "e"];
+  const every = new Set(order);
+
+  it("mueve una fila a cualquier posición (antes del índice indicado)", () => {
+    expect(moveBlock(order, ["e"], 1, every)).toEqual(["a", "e", "b", "c", "d"]);
+    expect(moveBlock(order, ["a"], 4, every)).toEqual(["b", "c", "d", "a", "e"]);
+    expect(moveBlock(order, ["b"], 5, every)).toEqual(["a", "c", "d", "e", "b"]);
+    expect(moveBlock(order, ["d"], 0, every)).toEqual(["d", "a", "b", "c", "e"]);
+  });
+
+  it("la selección múltiple se mueve como bloque y conserva su orden relativo (no el de la petición)", () => {
+    expect(moveBlock(order, ["d", "b"], 5, every)).toEqual(["a", "c", "e", "b", "d"]);
+    expect(moveBlock(order, ["c", "e"], 1, every)).toEqual(["a", "c", "e", "b", "d"]);
+  });
+
+  it("soltar sobre sí mismo devuelve la misma lista", () => {
+    expect(moveBlock(order, ["c"], 2, every)).toBe(order);
+    expect(moveBlock(order, ["c"], 3, every)).toBe(order);
+    expect(moveBlock(order, ["b", "c"], 2, every)).toBe(order);
+  });
+
+  it("los pendientes y las rutas desconocidas no se mueven; el índice se acota", () => {
+    const movable = new Set(["a", "c", "e"]);
+    expect(moveBlock(order, ["b"], 0, movable)).toBe(order);
+    expect(moveBlock(order, ["zzz"], 0, every)).toBe(order);
+    expect(moveBlock(order, ["e", "b"], 0, movable)).toEqual(["e", "a", "b", "c", "d"]);
+    expect(moveBlock(order, ["a"], 99, every)).toEqual(["b", "c", "d", "e", "a"]);
+    expect(moveBlock(order, ["e"], -7, every)).toEqual(["e", "a", "b", "c", "d"]);
+  });
+
+  it("no modifica la lista de entrada", () => {
+    const copy = [...order];
+    moveBlock(order, ["e"], 0, every);
+    expect(order).toEqual(copy);
+  });
+});
+
+describe("rankOrder (orden recordado)", () => {
+  it("los conocidos van por su rank y los nuevos al final, en orden natural", () => {
+    const ranks = { [rankKey("C:\\in\\B.pdf")]: 0, [rankKey("C:/in/a.pdf")]: 1 };
+    expect(rankOrder(["C:/in/a.pdf", "C:/in/n1.pdf", "C:/in/b.pdf", "C:/in/n2.pdf"], ranks)).toEqual(["C:/in/b.pdf", "C:/in/a.pdf", "C:/in/n1.pdf", "C:/in/n2.pdf"]);
+  });
+
+  it("los nuevos van en orden natural: n2 antes que n10", () => {
+    const ranks = { [rankKey("C:/in/a.pdf")]: 0 };
+    expect(rankOrder(["C:/in/n10.pdf", "C:/in/a.pdf", "C:/in/n2.pdf", "C:/in/n1.pdf"], ranks)).toEqual(["C:/in/a.pdf", "C:/in/n1.pdf", "C:/in/n2.pdf", "C:/in/n10.pdf"]);
+  });
+
+  it("sin ninguno conocido devuelve la misma lista; los empates conservan el orden de llegada", () => {
+    const paths = ["x", "y"];
+    expect(rankOrder(paths, { z: 0 })).toBe(paths);
+    expect(rankOrder(["q", "p"], { p: 3, q: 3 })).toEqual(["q", "p"]);
   });
 });

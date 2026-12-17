@@ -6,6 +6,7 @@ import { changeLanguage } from "./i18n";
 
 const setTheme = vi.fn();
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "dark", setTheme }) }));
+vi.mock("./api", () => ({ api: { loadStore: vi.fn(async () => ({ schemaVersion: 1, manualOrder: { "c:/a.pdf": 0 } })), saveStore: vi.fn(async () => undefined) } }));
 import { SettingsView } from "./SettingsView";
 import { DEFAULT_SETTINGS } from "./types";
 
@@ -26,7 +27,7 @@ describe("SettingsView", () => {
   it("es una pantalla con título y sus grupos", () => {
     setup();
     expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeTruthy();
-    for (const g of ["Apariencia", "Al cargar documentos", "Avisos", "Historial", "Ayuda"]) expect(screen.getByRole("heading", { level: 2, name: g })).toBeTruthy();
+    for (const g of ["Apariencia", "Al cargar documentos", "Avisos", "Historial", "Memoria", "Ayuda"]) expect(screen.getByRole("heading", { level: 2, name: g })).toBeTruthy();
   });
 
   it("el interruptor de subcarpetas refleja el ajuste y lo cambia", async () => {
@@ -121,5 +122,12 @@ describe("SettingsView · idioma", () => {
     expect(screen.getByRole("combobox", { name: "App language" }).textContent).toContain("English");
     await userEvent.click(screen.getByRole("combobox", { name: "App language" }));
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Automatic", "Español", "English"]);
+  });
+
+  it("el grupo «Memoria» explica y ofrece «Olvidar el orden manual»", async () => {
+    setup();
+    expect(screen.getByText("Orden manual recordado")).toBeTruthy();
+    expect(screen.getByText("Se recuerda en este equipo qué documentos pusiste antes que otros.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Olvidar el orden manual" })).toBeTruthy();
   });
 });

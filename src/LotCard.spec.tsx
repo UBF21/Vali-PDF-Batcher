@@ -21,7 +21,7 @@ afterEach(() => {
 
 const doc: DocInfo = { path: "C:/in/a.pdf", name: "a.pdf", size: 2048, pages: 3, status: "ok", modified: 0 };
 const item: Item = { doc, order: 1, range: { from: 1, to: 3 } };
-const caps: CardCaps = { toggle: true, preview: true, reveal: true, duplicates: false, move: true, password: false };
+const caps: CardCaps = { toggle: true, preview: true, reveal: true, duplicates: false, move: true, password: false, drag: false };
 const makeApi = (): CardApi => ({
   remove: vi.fn(),
   toggle: vi.fn(),
@@ -32,11 +32,12 @@ const makeApi = (): CardApi => ({
   tryPassword: vi.fn(async () => "ok" as const),
   navigate: vi.fn(() => false),
   focused: vi.fn(),
+  drag: { onPointerDown: vi.fn(), onKeyDown: vi.fn() },
 });
-const mount = (api = makeApi(), slot?: Parameters<typeof Card>[0]["slot"]) =>
+const mount = (api = makeApi(), slot?: Parameters<typeof Card>[0]["slot"], over: Partial<CardCaps> = {}, lifted = false) =>
   render(
     <ul>
-      <Card item={item} selected={false} duplicate={false} password={undefined} caps={caps} api={api} slot={slot} />
+      <Card item={item} selected={false} duplicate={false} password={undefined} caps={{ ...caps, ...over }} api={api} slot={slot} lifted={lifted} />
     </ul>,
   );
 const card = () => document.querySelector<HTMLElement>("[data-row]")!;
@@ -123,5 +124,23 @@ describe("Card", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Ver duplicados de a.pdf" }));
     expect(api.showDuplicates).toHaveBeenCalledWith("C:/in/a.pdf");
+  });
+
+  it("con el orden manual la tarjeta de un lote lleva su asa de arrastre, que usa los manejadores de la rejilla", () => {
+    const api = makeApi();
+    mount(api, undefined, { drag: true });
+    const handle = screen.getByLabelText("Arrastrar para reordenar «a.pdf»");
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
+    expect(api.drag.onPointerDown).toHaveBeenCalledWith(expect.anything(), "C:/in/a.pdf");
+    fireEvent.keyDown(handle, { key: " " });
+    expect(api.drag.onKeyDown).toHaveBeenCalledWith(expect.anything(), "C:/in/a.pdf");
+  });
+
+  it("sin orden manual no hay asa; levantada, la tarjeta se atenúa", () => {
+    mount();
+    expect(screen.queryByLabelText(/Arrastrar para reordenar/)).toBeNull();
+    cleanup();
+    mount(makeApi(), undefined, { drag: true }, true);
+    expect(card().hasAttribute("data-lifted")).toBe(true);
   });
 });

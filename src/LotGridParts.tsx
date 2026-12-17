@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { HTMLAttributes, MutableRefObject } from "react";
+import type { HTMLAttributes, MutableRefObject, RefObject } from "react";
 import { Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, type CardApi, type CardCaps, type CardSlot } from "./LotCard";
@@ -7,6 +7,7 @@ import type { Header, Item } from "./LotGridSections";
 import { cutText } from "./lotText";
 import type { Anchor } from "./anchor";
 import type { DocInfo, DocStatus, Plan } from "./types";
+import type { Line } from "./useRowDrag";
 
 export interface LotGridProps {
   docs: DocInfo[];
@@ -23,6 +24,8 @@ export interface LotGridProps {
   passwordFor?: (path: string) => string | undefined;
   /** Con el orden manual: subir (-1) o bajar (+1) un documento de un lote. */
   onMove?: (path: string, delta: -1 | 1) => void;
+  /** Con el orden manual: arrastrar tarjetas. Mueve `paths` como bloque delante de `before` (null = al final). Sin él no hay asas. */
+  onMoveTo?: (paths: string[], before: string | null) => void;
   /** Lotes que acaban de cambiar al recalcularse el plan: su encabezado destella 1 s (spec §4.5). */
   flash?: ReadonlySet<number>;
   /** Documento al que volver al llegar de la otra vista (se desplaza a él una vez). */
@@ -41,6 +44,13 @@ export interface GridShared {
   nav: MutableRefObject<NavFn>;
   /** …y aquí lo que hace al recibir el foco una tarjeta (con la virtual: tarjeta activa y anuncio de posición). */
   onFocused: MutableRefObject<(path: string) => void>;
+  /** Línea de inserción del arrastre en curso (o null) y qué documentos están levantados. */
+  line: Line | null;
+  dragging: (path: string) => boolean;
+  /** La rejilla virtual pone aquí cómo llevar a la vista una tarjeta que no está pintada (por su `docKey`). */
+  reveal: MutableRefObject<(key: string) => void>;
+  /** La caja de la rejilla (la misma para la estática y la virtual): el arrastre calcula el destino sobre ella. */
+  box: RefObject<HTMLDivElement | null>;
 }
 
 /** Atributos de lista que lleva un encabezado en la rejilla virtual (el `li` de la lista accesible). */
@@ -84,6 +94,7 @@ export function CardOf({ item, shared, slot }: { item: Item; shared: GridShared;
       password={props.passwordFor?.(path)}
       caps={caps}
       api={api}
+      lifted={shared.dragging(path)}
       slot={slot}
     />
   );

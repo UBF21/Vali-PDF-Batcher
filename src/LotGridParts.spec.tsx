@@ -47,6 +47,7 @@ describe("CardOf", () => {
       api: { remove: vi.fn(), toggle: vi.fn(), preview: vi.fn(), reveal: vi.fn(), showDuplicates: vi.fn(), move: vi.fn(), tryPassword: vi.fn(), navigate: vi.fn(() => false), focused: vi.fn() },
       nav: { current: () => false },
       onFocused: { current: () => undefined },
+      dragging: () => false,
     } as unknown as GridShared;
     const item: Item = { doc, order: 1, range: { from: 1, to: 2 } };
     render(

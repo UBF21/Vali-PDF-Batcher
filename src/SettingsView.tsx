@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { HistoryControls } from "./HistoryControls";
+import { MemoryControls } from "./MemoryControls";
 import { PageHeader } from "./PageHeader";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -159,6 +160,11 @@ export function SettingsView({ settings, onPatch, history, onShowWelcome, leadin
           <Group title={t("settings.history.group")}>
             <Row label={t("settings.history.label")} help={t("settings.history.help")}>
               <HistoryControls limit={history.limit} count={history.entries.length} onClear={history.clear} onSetLimit={history.setLimit} />
+            </Row>
+          </Group>
+          <Group title={t("settings.memory.group")}>
+            <Row label={t("settings.memory.manualOrder")} help={t("settings.memory.manualOrderHelp")}>
+              <MemoryControls />
             </Row>
           </Group>
           <Group title={t("settings.help.group")}>

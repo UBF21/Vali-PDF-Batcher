@@ -42,3 +42,45 @@ function insertionPoint(base: string[], inLot: string[], earlier: boolean, lots:
   }
   return 0;
 }
+
+/**
+ * Mueve un bloque de documentos a una posición cualquiera (arrastre de filas, spec I §3.1). `paths` son los documentos a mover (una
+ * fila o la selección); `toIndex` es el lugar de `order` ANTES del cual se insertan (0 = al principio, `order.length` = al final).
+ * - Solo se mueven los que están en `order` y son `movable`; entre sí conservan su orden relativo en `order`, vayan donde vayan.
+ * - Los demás (también los pendientes) no cambian su orden relativo.
+ * - Si el resultado es idéntico (soltar sobre sí mismo), devuelve la MISMA lista, para no recalcular nada.
+ */
+export function moveBlock(order: string[], paths: string[], toIndex: number, movable: Set<string>): string[] {
+  const asked = new Set(paths);
+  const moved = order.filter((p) => asked.has(p) && movable.has(p));
+  if (moved.length === 0) return order;
+  const at = Math.max(0, Math.min(order.length, Math.trunc(toIndex)));
+  const out = new Set(moved);
+  const before = order.slice(0, at).filter((p) => !out.has(p));
+  const after = order.slice(at).filter((p) => !out.has(p));
+  const next = [...before, ...moved, ...after];
+  return next.every((p, i) => p === order[i]) ? order : next;
+}
+
+/** Clave de una ruta en la memoria del orden: sin distinguir mayúsculas ni el tipo de barra (Windows no las distingue). */
+export const rankKey = (path: string): string => path.replace(/\\/g, "/").toLowerCase();
+
+/**
+ * Coloca `paths` según el orden recordado: los conocidos por su `rank` (los empates y los desconocidos conservan el orden en que
+ * llegaron) y los nuevos al final. `ranks` va por `rankKey`. Si no se conoce ninguno devuelve la misma lista.
+ */
+export function rankOrder(paths: string[], ranks: Readonly<Record<string, number>>): string[] {
+  const known: { path: string; rank: number; at: number }[] = [];
+  const fresh: string[] = [];
+  paths.forEach((path, at) => {
+    const rank = ranks[rankKey(path)];
+    if (typeof rank === "number") known.push({ path, rank, at });
+    else fresh.push(path);
+  });
+  if (known.length === 0) return paths;
+  known.sort((a, b) => a.rank - b.rank || a.at - b.at);
+  return [...known.map((k) => k.path), ...fresh.sort(NATURAL.compare)];
+}
+
+/** Orden natural (n2 antes que n10) para los archivos que la memoria no conoce. */
+const NATURAL = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });

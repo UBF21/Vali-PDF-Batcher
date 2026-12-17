@@ -1,5 +1,9 @@
 import { Lock } from "lucide-react";
-import { useCallback, useRef, type KeyboardEvent } from "react";
+import { useCallback, useMemo, useRef, type KeyboardEvent } from "react";
+import { DragGhost, DragLive, DropLine } from "./DragOverlay";
+import { unitNames } from "./dragTarget";
+import { useListDrag } from "./useListDrag";
+import type { RowDragApi } from "./useRowDrag";
 import { DocRow, slotAttrs, slotBorder, type Slot } from "./DocRow";
 import { useTranslation } from "react-i18next";
 import { cutText } from "./lotText";
@@ -61,14 +65,22 @@ export interface LotListProps {
   onMove?: (path: string, delta: -1 | 1) => void;
   /** Abre la revisión de duplicados en el grupo del documento. */
   onShowDuplicates?: (path: string) => void;
+  /** Con el orden manual: arrastrar filas. Mueve `paths` como bloque delante de `before` (null = al final). Sin él no hay asas. */
+  onMoveTo?: (paths: string[], before: string | null) => void;
   /** Lotes que acaban de cambiar al recalcularse el plan: su chip destella 1 s (spec §4.5). */
   flash?: ReadonlySet<number>;
   /** Documento al que volver al llegar de la otra vista (se desplaza a él una vez). */
   anchor?: Anchor | null;
 }
 
+/** El arrastre de filas que ven las filas: las asas y qué documentos están levantados. */
+interface DragCtx {
+  api: RowDragApi;
+  dragging: (path: string) => boolean;
+}
+
 /** Una fila cualquiera de la lista (encabezado de pendientes, chip de lote o documento), con su lugar si está virtualizada. */
-function ListRow({ row, index, slot, props, onJump }: { row: Row; index: number; slot?: Slot; props: LotListProps; onJump?: (e: KeyboardEvent<HTMLElement>) => boolean }) {
+function ListRow({ row, index, slot, props, onJump, drag }: { row: Row; index: number; slot?: Slot; props: LotListProps; onJump?: (e: KeyboardEvent<HTMLElement>) => boolean; drag?: DragCtx }) {
   if (row.kind === "pendingHeader") return <PendingHeaderRow count={row.count} slot={slot} />;
   if (row.kind === "cut") return <CutRow lot={row.lot} maxPages={props.maxPages} flashing={props.flash?.has(row.lot.n) ?? false} slot={slot} />;
   const d = row.doc;
@@ -90,6 +102,8 @@ function ListRow({ row, index, slot, props, onJump }: { row: Row; index: number;
       onMove={props.onMove}
       onShowDuplicates={props.onShowDuplicates}
       onJump={onJump}
+      drag={row.kind === "doc" ? drag?.api : undefined}
+      lifted={drag?.dragging(d.path) ?? false}
     />
   );
 }
@@ -100,7 +114,7 @@ const rowKey = (r: Row, i: number): string => (r.kind === "pendingHeader" ? "pen
 type Virtual = ReturnType<typeof useVirtualRows>;
 
 /** Lista virtualizada: una caja de la altura total con solo las filas visibles, cada una en su sitio. */
-function VirtualUl({ rows, props, v, onJump }: { rows: Row[]; props: LotListProps; v: Virtual; onJump: (e: KeyboardEvent<HTMLElement>) => boolean }) {
+function VirtualUl({ rows, props, v, onJump, drag }: { rows: Row[]; props: LotListProps; v: Virtual; onJump: (e: KeyboardEvent<HTMLElement>) => boolean; drag?: DragCtx }) {
   const { t } = useTranslation();
   const { listRef, virtualizer, margin } = v;
   return (
@@ -114,7 +128,7 @@ function VirtualUl({ rows, props, v, onJump }: { rows: Row[]; props: LotListProp
     >
       {virtualizer.getVirtualItems().map((item) => {
         const slot: Slot = { index: item.index, top: item.start - margin, setSize: rows.length, measure: virtualizer.measureElement, last: item.index === rows.length - 1 };
-        return <ListRow key={rowKey(rows[item.index], item.index)} row={rows[item.index]} index={item.index} slot={slot} props={props} onJump={onJump} />;
+        return <ListRow key={rowKey(rows[item.index], item.index)} row={rows[item.index]} index={item.index} slot={slot} props={props} onJump={onJump} drag={drag} />;
       })}
     </ul>
   );
@@ -126,7 +140,7 @@ function VirtualUl({ rows, props, v, onJump }: { rows: Row[]; props: LotListProp
  */
 export function LotList(props: LotListProps) {
   const { t } = useTranslation();
-  const rows = buildRows(props.docs, props.plan);
+  const rows = useMemo(() => buildRows(props.docs, props.plan), [props.docs, props.plan]);
   const v = useVirtualRows(rows.length, estimateRow(rows));
   // Las filas reciben siempre la misma función (para que `memo` las respete) que lee las últimas filas.
   const rowsRef = useRef(rows);
@@ -138,12 +152,33 @@ export function LotList(props: LotListProps) {
     else v.listRef.current?.querySelector<HTMLElement>(`[data-row][data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "start" });
   });
   const onJump = useCallback((e: KeyboardEvent<HTMLElement>) => jumpToEnd(e, rowsRef.current, virtualizer), [virtualizer]);
-  if (v.virtual) return <VirtualUl rows={rows} props={props} v={v} onJump={onJump} />;
+  const drag = useListDrag(rows, v, props);
+  const ctx: DragCtx | undefined = drag.enabled ? { api: drag.api, dragging: drag.dragging } : undefined;
   return (
-    <ul ref={v.listRef} data-row-list className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label={t("grid.list")}>
-      {rows.map((r, i) => (
-        <ListRow key={rowKey(r, i)} row={r} index={i} props={props} />
-      ))}
-    </ul>
+    <div className="relative">
+      {v.virtual ? (
+        <VirtualUl rows={rows} props={props} v={v} onJump={onJump} drag={ctx} />
+      ) : (
+        <ul ref={v.listRef} data-row-list className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label={t("grid.list")}>
+          {rows.map((r, i) => (
+            <ListRow key={rowKey(r, i)} row={r} index={i} props={props} drag={ctx} />
+          ))}
+        </ul>
+      )}
+      {drag.enabled && <DragOverlays drag={drag} rows={rows} />}
+    </div>
+  );
+}
+
+/** La línea de inserción, el anuncio para el lector de pantalla y la fila «fantasma» del arrastre. */
+function DragOverlays({ drag, rows }: { drag: ReturnType<typeof useListDrag>; rows: Row[] }) {
+  const first = drag.drag?.moved[0];
+  const name = (first && unitNames(rows).get(first)) ?? "";
+  return (
+    <>
+      <DropLine line={drag.drag?.line ?? null} />
+      <DragLive message={drag.live} />
+      <DragGhost drag={drag.drag} name={name} />
+    </>
   );
 }
