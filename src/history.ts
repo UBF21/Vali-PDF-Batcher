@@ -14,7 +14,7 @@ const MAX_LIMIT = 5000;
 export type Outcome = "ok" | "warnings" | "failed" | "cancelled";
 export const OUTCOMES: readonly Outcome[] = ["ok", "warnings", "failed", "cancelled"];
 const LOT_STATUSES: readonly LotStatus[] = ["sealed", "skipped", "failed"];
-const DOC_STATUSES: readonly DocStatus[] = ["ok", "needsPassword", "wrongPassword", "corrupt", "unreadable", "zeroPages", "cloudOnly", "inUse", "allBlank"];
+export const DOC_STATUSES: readonly DocStatus[] = ["ok", "needsPassword", "wrongPassword", "corrupt", "unreadable", "zeroPages", "cloudOnly", "inUse", "allBlank"];
 const REPORT_KINDS: readonly ReportKind[] = ["report", "pending", "summary"];
 
 /** Un lote re-cortado por peso, tal como queda en el historial (solo bytes y contadores). */
@@ -69,6 +69,8 @@ export interface HistoryEntry {
   note: string | null;
   /** Reintentos de lotes fallidos hechos sobre esta corrida (la entrada se actualiza, no se duplica). Ausente = ninguno. */
   retries?: number;
+  /** Corrida automática de la carpeta vigilada (spec G). Ausente = manual. */
+  auto?: boolean;
 }
 
 export interface RunContext {
@@ -80,6 +82,8 @@ export interface RunContext {
   leftOut: LeftOut[];
   /** Reintentos de lotes fallidos ya fundidos en este resultado (P4). */
   retries?: number;
+  /** La lanzó la carpeta vigilada, no una persona. */
+  auto?: boolean;
 }
 
 const OUTCOME_OF = { error: "failed", cancelled: "cancelled", warnings: "warnings", empty: "failed", success: "ok" } as const;
@@ -134,6 +138,7 @@ export function buildEntry(f: Finished, ctx: RunContext): HistoryEntry {
     originals: f.originals ? { mode: f.originals.mode, dir: f.originals.dir } : null,
     note: noteOf(f, outcome),
     ...(ctx.retries ? { retries: ctx.retries } : {}),
+    ...(ctx.auto ? { auto: true } : {}),
   };
 }
 
@@ -238,6 +243,7 @@ function sanitizeEntry(raw: unknown): HistoryEntry | null {
     originals: sanitizeOriginals(raw.originals),
     note: nullableString(raw.note),
     ...(count(raw.retries) > 0 ? { retries: count(raw.retries) } : {}),
+    ...(raw.auto === true ? { auto: true } : {}),
   };
 }
 

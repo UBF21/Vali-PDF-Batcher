@@ -23,6 +23,7 @@ const VIEWS = [
   { id: "profiles", label: "nav.profiles" },
   { id: "history", label: "nav.history" },
   { id: "settings", label: "nav.settings" },
+  { id: "watch", label: "nav.watch" },
 ] as const satisfies readonly { id: View; label: ParseKeys }[];
 const THEMES = [
   { mode: "light", label: "theme.light" },

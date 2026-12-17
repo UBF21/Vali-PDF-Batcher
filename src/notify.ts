@@ -37,3 +37,18 @@ export async function notifyFinished(f: Finished, o: { enabled: boolean; focused
     return false;
   }
 }
+
+/**
+ * Notificación de la carpeta vigilada (spec G): sale aunque la ventana tenga el foco, porque la unión automática no la pidió nadie
+ * delante de la pantalla. Reutiliza el permiso ya concedido; todo fallo se ignora.
+ */
+export async function notifyWatch(body: string): Promise<boolean> {
+  try {
+    const granted = (await isPermissionGranted()) || (await requestPermission()) === "granted";
+    if (!granted) return false;
+    sendNotification({ title: i18next.t("watch.notification.title"), body });
+    return true;
+  } catch {
+    return false;
+  }
+}

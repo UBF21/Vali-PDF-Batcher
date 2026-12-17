@@ -1,4 +1,4 @@
-import { BookOpen, FolderInput, History, Merge, Settings, Tags } from "lucide-react";
+import { BookOpen, Eye, FolderInput, History, Merge, Settings, Tags } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -14,8 +14,9 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { useLocale } from "./i18n/useLocale";
 import { ThemeMenu } from "./ThemeMenu";
+import { WatchIndicator } from "./watch/WatchIndicator";
 
-export type View = "batch" | "docs" | "profiles" | "history" | "settings";
+export type View = "batch" | "docs" | "profiles" | "history" | "settings" | "watch";
 
 interface Props {
   view: View;
@@ -23,20 +24,24 @@ interface Props {
   running: boolean;
   /** Ejecuciones guardadas en el historial; la insignia solo aparece si hay alguna. */
   historyCount?: number;
+  /** Carpeta vigilada activa: indicador permanente con «Detener» (spec G). */
+  watching?: { folder: string; onStop: () => void } | null;
 }
 
 interface Item {
   id: View;
-  label: "nav.batch" | "nav.docs" | "nav.profiles" | "nav.history" | "nav.settings";
+  label: "nav.batch" | "nav.docs" | "nav.profiles" | "nav.history" | "nav.settings" | "nav.watch";
   icon: typeof FolderInput;
   keys: string;
 }
 
-/** Los atajos Ctrl+1 a Ctrl+5 siguen el orden de navigation.ts (Lotes, Ayuda, Perfiles, Historial, Ajustes). */
+/** Los atajos Ctrl+1 a Ctrl+6 siguen el orden de navigation.ts (Lotes, Ayuda, Perfiles, Historial, Ajustes, Vigilancia). */
 const BATCH: Item = { id: "batch", label: "nav.batch", icon: FolderInput, keys: "Ctrl 1" };
 const DOCS: Item = { id: "docs", label: "nav.docs", icon: BookOpen, keys: "Ctrl 2" };
 const PROFILES: Item = { id: "profiles", label: "nav.profiles", icon: Tags, keys: "Ctrl 3" };
 const HISTORY: Item = { id: "history", label: "nav.history", icon: History, keys: "Ctrl 4" };
+/** Vigilancia (spec G): entre Perfiles/Historial y Ajustes en la barra; Ctrl+6 para no mover el atajo de Ajustes. */
+const WATCH: Item = { id: "watch", label: "nav.watch", icon: Eye, keys: "Ctrl 6" };
 
 const SETTINGS: Item = { id: "settings", label: "nav.settings", icon: Settings, keys: "Ctrl 5" };
 
@@ -118,7 +123,7 @@ function Status({ running }: { running: boolean }) {
   );
 }
 
-export function AppSidebar({ view, onNavigate, running, historyCount }: Props) {
+export function AppSidebar({ view, onNavigate, running, historyCount, watching }: Props) {
   const { t } = useLocale();
   const { isMobile, setOpenMobile } = useSidebar();
   // En ventanas angostas el menú es un panel que tapa la pantalla: se cierra al elegir una sección.
@@ -133,11 +138,12 @@ export function AppSidebar({ view, onNavigate, running, historyCount }: Props) {
       </SidebarHeader>
       <SidebarContent>
         <nav aria-label={t("sidebar.sections")}>
-          <Group label={t("sidebar.groupWork")} items={[BATCH, PROFILES, HISTORY]} view={view} counts={{ history: historyCount }} onGo={go} />
+          <Group label={t("sidebar.groupWork")} items={[BATCH, PROFILES, HISTORY, WATCH]} view={view} counts={{ history: historyCount }} onGo={go} />
           <Group label={t("sidebar.groupSupport")} items={[SETTINGS, DOCS]} view={view} onGo={go} />
         </nav>
       </SidebarContent>
       <SidebarFooter>
+        <WatchIndicator active={!!watching} folder={watching?.folder ?? ""} onStop={() => watching?.onStop()} onOpen={() => go("watch")} />
         <ThemeMenu />
         <Status running={running} />
       </SidebarFooter>

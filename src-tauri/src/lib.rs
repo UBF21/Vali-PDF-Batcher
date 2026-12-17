@@ -26,6 +26,7 @@ pub mod scan;
 pub mod throttle;
 pub mod tray;
 pub mod verify;
+pub mod watch;
 
 use i18n::{Locale, Msg};
 use engine::{pdfium::PdfiumReader, qpdf::QpdfMerger, PdfMerger, PdfReader, Secret};
@@ -65,7 +66,7 @@ struct Runner {
     running: Arc<AtomicBool>,
 }
 
-const STORES: [&str; 4] = ["history", "memory", "profiles", "settings"];
+const STORES: [&str; 5] = ["history", "memory", "profiles", "settings", "watch"];
 
 fn store_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     if !STORES.contains(&name) {
@@ -855,11 +856,16 @@ pub fn run() {
         .manage(BlankState::default())
         .manage(tray::TrayState::default())
         .manage(launch::Launch::default())
+        .manage(watch::commands::Watch::default())
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
-                    tray::on_close_requested(window, api);
-                }
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => tray::on_close_requested(window, api),
+                // La ventana se cerró de verdad: el hilo de la vigilancia se detiene limpio (spec G §3.1).
+                tauri::WindowEvent::Destroyed => window.app_handle().state::<watch::commands::Watch>().stop_all(),
+                _ => {}
             }
         })
         .setup(setup_app)
@@ -867,6 +873,7 @@ pub fn run() {
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
             open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, page_sizes, thumb_stats, detect_blank_pages, cancel_blank, render_page,
             set_tray_prefs, tray_status, tray_activate, dir_status, take_launch_request,
+            watch::commands::watch_start, watch::commands::watch_stop, watch::commands::watch_ack, watch::commands::watch_status,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
@@ -912,6 +919,13 @@ mod tests {
 
     fn plan_config(split: bool, k: u32) -> PlanConfig {
         PlanConfig { max_pages: Some(50), max_bytes: None, slack_percent: 5, exceeds_ignores_slack: true, split_oversized: split, fill_lookahead: k }
+    }
+
+    #[test]
+    fn the_watched_folder_has_its_own_store_and_unknown_names_are_not_stores() {
+        // `watch.json` (spec G §3.2): configuración, huellas procesadas y registro de ejecuciones automáticas.
+        assert!(STORES.contains(&"watch") && STORES.contains(&"memory"));
+        assert!(!STORES.contains(&"../watch") && !STORES.contains(&"secrets"));
     }
 
     #[test]

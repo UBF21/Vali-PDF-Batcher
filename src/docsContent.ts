@@ -1,4 +1,4 @@
-import { ArrowDownUp, CopyCheck, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Expand, Gauge, History, Layers, LayoutGrid, LifeBuoy, Lightbulb, Lock, MonitorDown, PauseCircle, ShieldCheck, Tags, Terminal } from "lucide-react";
+import { ArrowDownUp, CopyCheck, Eye, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Expand, Gauge, History, Layers, LayoutGrid, LifeBuoy, Lightbulb, Lock, MonitorDown, PauseCircle, ShieldCheck, Tags, Terminal } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import i18next from "i18next";
 import { docsLoaded } from "./i18n/docs";
@@ -40,7 +40,7 @@ interface TopicShape {
  * y docsContent.en.spec.ts que el inglés tenga la misma estructura que el español.
  */
 export const TOPIC_SHAPES: readonly TopicShape[] = [
-  { id: "empezar", icon: Lightbulb, steps: 3, shortcuts: 10, tip: true },
+  { id: "empezar", icon: Lightbulb, steps: 3, shortcuts: 11, tip: true },
   { id: "agregar", icon: FilePlus2, points: 10 },
   { id: "vistas", icon: LayoutGrid, points: 12 },
   { id: "menu", icon: MousePointerClick, points: 9, shortcuts: 1 },
@@ -60,6 +60,7 @@ export const TOPIC_SHAPES: readonly TopicShape[] = [
   { id: "cancelar", icon: PauseCircle, points: 5 },
   { id: "bandeja", icon: MonitorDown, points: 5 },
   { id: "otraApp", icon: Terminal, points: 8 },
+  { id: "vigilancia", icon: Eye, points: 10 },
   { id: "problemas", icon: LifeBuoy, points: 10 },
 ];
 

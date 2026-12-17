@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AnalyzeProgress, BlankResult, BlankSensitivity, ConflictFile, DirStatus, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet, TrayStatus } from "./types";
 import type { LaunchRequest } from "./launch";
+import type { ProcessedKey, WatchBatchEvent, WatchNoticeEvent, WatchStartConfig, WatchStateEvent, WatchStatus } from "./watch/types";
 
 export const api = {
   /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
@@ -55,6 +56,12 @@ export const api = {
   dirStatus: (path: string) => invoke<DirStatus>("dir_status", { path }),
   /** Lo recibido por la línea de órdenes o desde otra ejecución, ya validado por el motor (spec E). Un solo consumo: lo vacía. */
   takeLaunchRequest: () => invoke<LaunchRequest>("take_launch_request"),
+  /** Carpeta vigilada (spec G): valida y arranca el sondeo; `processed` son las huellas que no se vuelven a tomar. */
+  watchStart: (config: WatchStartConfig, processed: ProcessedKey[], locale: string) => invoke<WatchStateEvent>("watch_start", { config, processed, locale }),
+  watchStop: () => invoke<void>("watch_stop"),
+  /** Acuse de un conjunto entregado; devuelve las rutas que agotaron sus 3 reintentos. */
+  watchAck: (runId: string, processed: ProcessedKey[], failed: string[]) => invoke<string[]>("watch_ack", { runId, processed, failed }),
+  watchStatus: () => invoke<WatchStatus>("watch_status"),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
   saveStore: (name: string, data: unknown) => invoke<void>("save_store", { name, data }),
 };
@@ -85,6 +92,12 @@ export async function onCloseRequested(shouldBlock: () => boolean): Promise<Unli
 export const onTrayExitRequested = (cb: () => void): Promise<UnlistenFn> => listen("tray-exit-requested", () => cb());
 /** Otra ejecución entregó archivos (spec E §3.2): el evento no lleva datos; se recogen con `api.takeLaunchRequest`. */
 export const onLaunchRequest = (cb: () => void): Promise<UnlistenFn> => listen("launch-request", () => cb());
+/** Estado en vivo de la carpeta vigilada (como mucho 2 por segundo). */
+export const onWatchState = (cb: (s: WatchStateEvent) => void): Promise<UnlistenFn> => listen<WatchStateEvent>("watch-state", (e) => cb(e.payload));
+/** Un conjunto de PDFs de la carpeta vigilada está listo para unirse. */
+export const onWatchBatch = (cb: (b: WatchBatchEvent) => void): Promise<UnlistenFn> => listen<WatchBatchEvent>("watch-batch", (e) => cb(e.payload));
+/** Avisos únicos de la vigilancia (PDFs solo en la nube, demasiados archivos). */
+export const onWatchNotice = (cb: (n: WatchNoticeEvent) => void): Promise<UnlistenFn> => listen<WatchNoticeEvent>("watch-notice", (e) => cb(e.payload));
 /** Cierra la ventana sin volver a pedir confirmación. */
 export const destroyWindow = (): Promise<void> => getCurrentWindow().destroy();
 

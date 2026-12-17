@@ -305,6 +305,8 @@ export async function resetApp(settings = {}) {
   writeStore("history", []);
   // La memoria del orden manual acumula rutas entre sesiones (tope LRU de 5 000): cada prueba empieza sin la de las anteriores.
   fs.rmSync(path.join(APPDATA, "memory.json"), { force: true });
+  // La carpeta vigilada (spec G) no se arrastra de una prueba a otra: sin configuración ni huellas; al recargar, la app detiene el sondeo.
+  fs.rmSync(path.join(APPDATA, "watch.json"), { force: true });
   await page.reload();
   await page.getByText(/Arrastra tus PDFs o una carpeta|Drag your PDFs or a folder here/).first().waitFor({ timeout: 60000 });
 }

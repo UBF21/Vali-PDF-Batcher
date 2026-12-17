@@ -37,7 +37,7 @@ pub fn validate(spec: &EncryptSpec) -> Result<(), Msg> {
 }
 
 /// Con la carpeta vigilada no hay nadie que escriba la clave (spec D, decisión D4): el perfil con «cifrar los lotes» no se puede vigilar.
-/// La carpeta vigilada aún no existe; este es el punto único donde su validación llamará.
+/// Es el punto único de ese rechazo: lo llama la validación de la vigilancia (`watch::validate`).
 pub fn reject_for_watch(encrypt_output: bool) -> Result<(), Msg> {
     if encrypt_output {
         Err(Msg::new("engine.encrypt.watchRejected"))

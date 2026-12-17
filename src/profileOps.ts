@@ -57,3 +57,8 @@ export function findProfileByName(all: Profile[], name: string): Profile | undef
   const key = fold(name.trim());
   return key === "" ? undefined : all.find((p) => fold(p.name) === key);
 }
+
+/** Las reglas del perfil con ese id (también «Predeterminado»); `null` si ya no existe (la carpeta vigilada se pausa, spec G §3.3). */
+export function resolveProfileRules(all: Profile[], id: string): ProfileRules | null {
+  return all.find((p) => p.id === id)?.rules ?? null;
+}

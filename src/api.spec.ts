@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 
 import { listen } from "@tauri-apps/api/event";
-import { api, onLaunchRequest } from "./api";
+import { api, onLaunchRequest, onWatchBatch, onWatchNotice, onWatchState } from "./api";
 
 describe("argumentos de lanzamiento (spec E)", () => {
   beforeEach(() => invoke.mockClear());
@@ -73,5 +73,39 @@ describe("almacenes JSON", () => {
       ["load_store", { name: "memory" }],
       ["save_store", { name: "memory", data: { schemaVersion: 1, manualOrder: {} } }],
     ]);
+  });
+});
+
+describe("carpeta vigilada (spec G)", () => {
+  beforeEach(() => {
+    invoke.mockClear();
+    vi.mocked(listen).mockClear();
+  });
+
+  it("los comandos llevan la configuración, las huellas y el acuse con sus nombres de Rust", async () => {
+    const config = { folder: "C:/e", recursive: true, quietSecs: 5, minDocs: 3, maxWaitMins: 0, dest: "C:/s", originalsDir: null, encryptOutput: false };
+    const key = { path: "C:/e/a.pdf", size: 1, mtime: 2 };
+    await api.watchStart(config, [key], "es");
+    await api.watchAck("watch-1", [key], ["C:/e/b.pdf"]);
+    await api.watchStop();
+    await api.watchStatus();
+    expect(invoke.mock.calls).toEqual([
+      ["watch_start", { config, processed: [key], locale: "es" }],
+      ["watch_ack", { runId: "watch-1", processed: [key], failed: ["C:/e/b.pdf"] }],
+      ["watch_stop"],
+      ["watch_status"],
+    ]);
+  });
+
+  it("escucha watch-state, watch-batch y watch-notice y entrega su carga", async () => {
+    vi.mocked(listen).mockResolvedValue(() => undefined);
+    const got: unknown[] = [];
+    await onWatchState((x) => got.push(x));
+    await onWatchBatch((x) => got.push(x));
+    await onWatchNotice((x) => got.push(x));
+    const calls = vi.mocked(listen).mock.calls;
+    expect(calls.map((c) => c[0])).toEqual(["watch-state", "watch-batch", "watch-notice"]);
+    calls.forEach((c, i) => (c[1] as (e: unknown) => void)({ payload: i }));
+    expect(got).toEqual([0, 1, 2]);
   });
 });

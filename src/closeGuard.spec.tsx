@@ -23,9 +23,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-async function mount(running: boolean, hide = false) {
+async function mount(running: boolean, hide = false, watching = false) {
   const cancel = vi.fn().mockResolvedValue(true);
-  const h = renderHook(({ r }) => useCloseGuard(r, cancel, hide), { initialProps: { r: running } });
+  const h = renderHook(({ r }) => useCloseGuard(r, cancel, hide, watching), { initialProps: { r: running } });
   await act(async () => {});
   return { ...h, cancel };
 }
@@ -101,5 +101,23 @@ describe("useCloseGuard", () => {
     expect(destroyWindow).not.toHaveBeenCalled();
     act(() => void vi.advanceTimersByTime(2));
     expect(destroyWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it("con la carpeta vigilada activa también pregunta, y al confirmar la detiene y cierra en seguida (spec G §4)", async () => {
+    const { result, cancel } = await mount(false, false, true);
+    let blocked = false;
+    act(() => void (blocked = request()));
+    expect(blocked).toBe(true);
+    expect(result.current.asking).toBe(true);
+    await act(async () => void (await result.current.cancelAndClose()));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(destroyWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it("«Salir» de la bandeja con la vigilancia activa pregunta antes", async () => {
+    const { result } = await mount(false, false, true);
+    act(() => trayExit());
+    expect(result.current.asking).toBe(true);
+    expect(destroyWindow).not.toHaveBeenCalled();
   });
 });

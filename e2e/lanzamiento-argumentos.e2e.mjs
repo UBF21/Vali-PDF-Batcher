@@ -225,7 +225,8 @@ describe("argumentos de línea de órdenes e instancia única (spec E)", () => {
     // Cuándo recogió la interfaz, contado desde la orden de lanzar.
     const takes = (await tracked.calls()).map((c) => c.at - started);
     process.stdout.write(`# 100 ejecuciones lanzadas en ${launchedIn} ms; la interfaz recogió a los ${JSON.stringify(takes)} ms\n`);
-    assert.ok(launchedIn <= 1500, `las 100 ejecuciones salen en ≈ 1 s (${launchedIn} ms)`);
+    // Premisa: llegan dentro del tope de agrupado (3 s). Cuánto tarda este equipo en lanzar 100 procesos (~1–2 s según la carga) no es lo que se prueba.
+    assert.ok(launchedIn < 2800, `las 100 ejecuciones llegan dentro del tope de agrupado de 3 s (${launchedIn} ms)`);
     const added = (await page.evaluate(() => window.__toastLog)).filter((t) => t.includes("desde otra aplicación"));
     assert.deepEqual(added, ["Se añadieron 100 PDFs desde otra aplicación."], "un solo aviso de entrega, con los 100");
     assert.equal(takes.length, 1, `una sola entrega (la interfaz recogió ${takes.length} veces)`);

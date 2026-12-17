@@ -41,22 +41,26 @@
             "action": "Go to Settings"
           },
           "k06": {
+            "keys": "Ctrl + 6",
+            "action": "Go to Watch"
+          },
+          "k07": {
             "keys": "Ctrl + B",
             "action": "Collapse or expand the side menu"
           },
-          "k07": {
+          "k08": {
             "keys": "Ctrl + K",
             "action": "Open the command palette"
           },
-          "k08": {
+          "k09": {
             "keys": "Ctrl + V",
             "action": "Paste copied file or folder paths"
           },
-          "k09": {
+          "k10": {
             "keys": "Ctrl + Z",
             "action": "Undo the last removal from the list (10 seconds)"
           },
-          "k10": {
+          "k11": {
             "keys": "Ctrl + Shift + D",
             "action": "Review duplicates (if there are groups)"
           }
@@ -756,6 +760,52 @@
           "i08": {
             "title": "What is ignored",
             "text": "Relative paths, network paths (\\\\server\\…, mapped network drives), URLs, devices, missing files, files that are not PDFs or links that lead to the network; unrecognized options. A single notice counts what was ignored and why; the rest gets in anyway."
+          }
+        }
+      },
+      "vigilancia": {
+        "title": "Watched folder",
+        "lead": "Merges the PDFs that arrive in a folder (a scanner, your downloads) with the profile you choose, without opening the list each time.",
+        "points": {
+          "i01": {
+            "title": "What it does",
+            "text": "It watches a folder on this computer and, when PDFs arrive and stop changing, merges them with the chosen profile and saves the batches in “Save to”. It is in “Watch” in the sidebar (Ctrl + 6). It starts off: begin with “Watch now”."
+          },
+          "i02": {
+            "title": "When it merges",
+            "text": "A PDF counts once it has not changed size or date for “Wait until it settles” and no program is writing it: a PDF still being copied or written by the scanner is not taken. It merges when at least the “Minimum documents” are ready and nothing is half-written; with “Run anyway after”, once that time passes since the first one, whatever is ready is merged."
+          },
+          "i03": {
+            "title": "What is looked at",
+            "text": "Only .pdf files that really are PDFs; with “Include subfolders”, also inside its folders. Hidden and system files, temporary files (~$…, .tmp, .part, .crdownload), links and junctions (not followed) and what was already merged are ignored. The folder is checked every 2 seconds."
+          },
+          "i04": {
+            "title": "Merged files are not repeated",
+            "text": "Each merged PDF is remembered by its path, size and date: the next pass does not merge it again. If you replace it with another one with the same name, it is taken. If the profile moves or copies the originals, they go to “processed” only once every batch is sealed."
+          },
+          "i05": {
+            "title": "Passwords and damaged files",
+            "text": "Watching never asks for passwords. Encrypted and damaged PDFs stay in the folder and appear in “Pending from the watched folder”; “Open in a batch” loads them into Batches to unlock them. They are not retried by themselves. A profile with “Encrypt the batches” cannot be watched: nobody would type the password."
+          },
+          "i06": {
+            "title": "With a manual merge",
+            "text": "There is only one merge at a time. If you are merging by hand, the automatic one waits “Queued” and starts when it ends. If you press “Merge” during an automatic one, you will see “An automatic merge is in progress”. In History, automatic runs are labelled “Automatic (watched folder)”."
+          },
+          "i07": {
+            "title": "Which folders not",
+            "text": "Only folders on this computer: not network ones (\\\\server\\…, network drives), not a drive's root (C:\\), not Windows or Program Files, not the destination or the processed folder, nor a folder inside one of them."
+          },
+          "i08": {
+            "title": "If something fails",
+            "text": "If the folder disappears or the USB drive is unplugged, if space runs out or the destination no longer exists, watching pauses with the reason and notifies you; nothing is lost. Check and press “Watch now”. A failed batch is retried on the next passes; after 3 failures that PDF is paused until it changes."
+          },
+          "i09": {
+            "title": "OneDrive and the cloud",
+            "text": "OneDrive “online-only” PDFs are neither downloaded nor merged: you are told once. Once they are on the computer they are taken like the rest."
+          },
+          "i10": {
+            "title": "The app stays open",
+            "text": "It works with the window minimized or in the tray, not with the app closed. Closing while watching asks first. With “Resume when the app opens” it watches again when opened. While watching, the sidebar shows “Watching: …” with “Stop”."
           }
         }
       },

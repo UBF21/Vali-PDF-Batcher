@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
-import { finishedMessage, notifyFinished, shouldNotify } from "./notify";
+import { finishedMessage, notifyFinished, notifyWatch, shouldNotify } from "./notify";
 import type { Finished, LotResult } from "./types";
 
 vi.mock("@tauri-apps/plugin-notification", () => ({ isPermissionGranted: vi.fn(), requestPermission: vi.fn(), sendNotification: vi.fn() }));
@@ -52,5 +52,19 @@ describe("notifyFinished", () => {
   it("un fallo del plugin se ignora", async () => {
     vi.mocked(isPermissionGranted).mockRejectedValue(new Error("sin servicio"));
     await expect(notifyFinished(done(), { enabled: true, focused: false })).resolves.toBe(false);
+  });
+});
+
+describe("notifyWatch (carpeta vigilada)", () => {
+  it("avisa con el título de la vigilancia aunque la ventana tenga el foco; sin permiso o sin servicio no falla", async () => {
+    vi.mocked(sendNotification).mockClear();
+    vi.mocked(isPermissionGranted).mockResolvedValue(true);
+    expect(await notifyWatch("Se unieron 3 PDFs en 1 lotes.")).toBe(true);
+    expect(sendNotification).toHaveBeenCalledWith({ title: "Carpeta vigilada", body: "Se unieron 3 PDFs en 1 lotes." });
+    vi.mocked(isPermissionGranted).mockResolvedValue(false);
+    vi.mocked(requestPermission).mockResolvedValue("denied");
+    expect(await notifyWatch("x")).toBe(false);
+    vi.mocked(isPermissionGranted).mockRejectedValue(new Error("sin servicio"));
+    expect(await notifyWatch("x")).toBe(false);
   });
 });

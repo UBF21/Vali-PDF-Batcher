@@ -152,3 +152,15 @@ describe("filterEntries", () => {
     expect(filterEntries([a, b], { query: "zzz", outcome: "all" })).toEqual([]);
   });
 });
+
+describe("corridas automáticas de la carpeta vigilada (spec G)", () => {
+  it("la entrada lleva auto y sobrevive a guardar y leer; una manual no lo lleva", () => {
+    const auto = buildEntry(done(), { ...ctx, auto: true });
+    expect(auto.auto).toBe(true);
+    expect(buildEntry(done(), ctx).auto).toBeUndefined();
+    const back = parseHistory(serializeHistory({ entries: [auto], limit: DEFAULT_HISTORY_LIMIT })).entries[0];
+    expect(back.auto).toBe(true);
+    const odd = parseHistory({ entries: [{ ...auto, auto: "si" }], limit: 10 }).entries[0];
+    expect(odd.auto).toBeUndefined();
+  });
+});

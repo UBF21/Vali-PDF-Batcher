@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pickFolder } from "./api";
 import { CommandPalette } from "./CommandPalette";
@@ -35,6 +36,7 @@ import { useLocale } from "./i18n/useLocale";
 import { useRunRecorder } from "./useRunRecorder";
 import { useSample } from "./useSample";
 import { ViewSwitch } from "./ViewSwitch";
+import { useWatch } from "./watch/useWatch";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 const SIDEBAR_KEY = "vali.sidebar";
@@ -59,6 +61,14 @@ function useWelcome(opts: { ready: boolean; onboarded: boolean; suppressed: bool
     if (tryExample) void opts.trySample();
   };
   return { show: forced || (opts.ready && !opts.onboarded && !opts.suppressed), showAgain: () => setForced(true), finish };
+}
+
+/** Textos de la pregunta al cerrar: los de la unión en curso o, si solo se vigila, los de la carpeta vigilada. */
+function closeTexts(merging: boolean) {
+  const t = i18next.t.bind(i18next);
+  return merging
+    ? { title: t("app.closeTitle"), description: t("app.closeDesc"), keep: t("app.closeKeep"), confirm: t("app.closeConfirm") }
+    : { title: t("watch.close.title"), description: t("watch.close.desc"), keep: t("watch.close.keep"), confirm: t("watch.close.confirm") };
 }
 
 export default function App() {
@@ -105,7 +115,15 @@ export default function App() {
   );
   const batch = useBatch(settings, onRunFinished);
   const hideToTray = useTraySync(ready, settings.keepInTray, locale);
-  const closeGuard = useCloseGuard(batch.phase === "running", batch.cancel, hideToTray);
+  // Carpeta vigilada (spec G): une sola con su perfil y lo anota en el Historial como «Automática».
+  const watch = useWatch({ ready, settings, profiles: profiles.all, record: history.add });
+  const { stop: stopWatch } = watch;
+  // Cerrar con una unión (manual o automática) o con la vigilancia activa pregunta antes; confirmar detiene ambas.
+  const cancelAll = useCallback(async () => {
+    await stopWatch();
+    return batch.cancel();
+  }, [stopWatch, batch.cancel]);
+  const closeGuard = useCloseGuard(batch.phase === "running" || watch.autoRunning, cancelAll, hideToTray, watch.active);
   useLinksNotice();
   const goToBatch = useCallback(() => setView("batch"), []);
   const apply = useApplyProfile({ settings, update, profiles, batch, goToBatch });
@@ -158,7 +176,13 @@ export default function App() {
   };
   return (
     <SidebarProvider open={sidebarOpen} onOpenChange={changeSidebar} data-settled={settled ? "" : undefined} className="h-svh min-h-0">
-      <AppSidebar view={view} onNavigate={setView} running={batch.phase === "running"} historyCount={history.entries.length} />
+      <AppSidebar
+        view={view}
+        onNavigate={setView}
+        running={batch.phase === "running"}
+        historyCount={history.entries.length}
+        watching={watch.active ? { folder: watch.state?.folder || watch.data.config.folder, onStop: () => void watch.stop() } : null}
+      />
       {/* El contenedor de la vista es quien desplaza: la barra inferior de BatchView se pega a él (sticky). */}
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden border bg-card">
         <LaunchNotice count={launch.queued?.paths.length ?? 0} running={batch.phase === "running"} onAdd={launch.addQueued} onDismiss={launch.dismissQueued} />
@@ -182,6 +206,12 @@ export default function App() {
             onShowWelcome={welcome.showAgain}
             onTrySample={trySample}
             dupes={dupes}
+            watch={watch}
+            onOpenPending={(paths) => {
+              setView("batch");
+              void batch.addPaths(paths);
+            }}
+            onShowHistory={() => setView("history")}
           />
           </DestinationHintContext.Provider>
         </div>
@@ -202,10 +232,7 @@ export default function App() {
       <ConfirmDialog
         open={closeGuard.asking}
         onOpenChange={(open) => !open && closeGuard.keepRunning()}
-        title={t("app.closeTitle")}
-        description={t("app.closeDesc")}
-        keep={t("app.closeKeep")}
-        confirm={t("app.closeConfirm")}
+        {...closeTexts(batch.phase === "running" || watch.autoRunning)}
         onConfirm={() => void closeGuard.cancelAndClose()}
       />
       <CommandPalette

@@ -12,6 +12,8 @@ import type { View } from "./Sidebar";
 import type { Settings } from "./types";
 import type { History } from "./useHistory";
 import type { Profiles } from "./useProfiles";
+import type { Watch } from "./watch/useWatch";
+import { WatchView } from "./watch/WatchView";
 
 interface Props {
   view: View;
@@ -28,6 +30,10 @@ interface Props {
   onShowWelcome: () => void;
   onTrySample: () => void;
   dupes: DupePanel;
+  watch: Watch;
+  /** Carga en Lotes los PDFs pendientes de la vigilancia. */
+  onOpenPending: (paths: string[]) => void;
+  onShowHistory: () => void;
 }
 
 /** La vista de la sección elegida en la barra lateral. */
@@ -41,6 +47,8 @@ export function ViewSwitch(p: Props) {
       return <SettingsView settings={p.settings} onPatch={p.onPatch} history={p.history} onShowWelcome={p.onShowWelcome} leading={p.menu} />;
     case "profiles":
       return <ProfilesView profiles={p.profiles} current={p.rules} running={p.batch.phase === "running"} onApply={p.onApplyProfile} leading={p.menu} />;
+    case "watch":
+      return <WatchView watch={p.watch} profiles={p.profiles.all.map((x) => ({ id: x.id, name: x.name }))} onOpenPending={p.onOpenPending} onShowHistory={p.onShowHistory} leading={p.menu} />;
     case "history":
       return (
         <HistoryView

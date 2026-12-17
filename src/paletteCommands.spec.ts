@@ -18,6 +18,7 @@ describe("paletteCommands", () => {
       "Ir a Perfiles",
       "Ir a Historial",
       "Ir a Ajustes",
+      "Ir a Vigilancia",
       "Tema: Claro",
       "Tema: Oscuro",
       "Tema: Automático",
@@ -26,7 +27,7 @@ describe("paletteCommands", () => {
       "Añadir una carpeta…",
       "Ver la bienvenida",
     ]);
-    expect(list.slice(0, 5).map((c) => c.keys)).toEqual(["Ctrl 1", "Ctrl 2", "Ctrl 3", "Ctrl 4", "Ctrl 5"]);
+    expect(list.slice(0, 6).map((c) => c.keys)).toEqual(["Ctrl 1", "Ctrl 2", "Ctrl 3", "Ctrl 4", "Ctrl 5", "Ctrl 6"]);
     expect(find(list, "sidebar").keys).toBe("Ctrl B");
   });
 

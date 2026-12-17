@@ -830,6 +830,22 @@
       "unknownOption": "Unrecognized option: {{option}}",
       "missingValue": "The option {{option}} is missing its value; it was ignored.",
       "destRejected": "--dest “{{path}}” was ignored: it must be a local folder that exists or can be created inside an existing folder."
+    },
+    "watch": {
+      "quietRange": "The wait must be between {{min}} and {{max}} seconds.",
+      "minRange": "The minimum number of documents must be between 1 and {{max}}.",
+      "maxWaitRange": "The timer must be between 0 and {{max}} minutes.",
+      "remote": "Only local folders can be watched, not network ones.",
+      "sameFolder": "The watched folder cannot be the destination or the processed folder.",
+      "folderInvalid": "The folder to watch is not valid: choose a folder on this computer with its full path.",
+      "folderGone": "The folder no longer exists.",
+      "root": "A drive's root cannot be watched. Choose a folder inside it.",
+      "system": "System folders (Windows, Program Files) cannot be watched.",
+      "destMissing": "Choose the destination folder.",
+      "destInvalid": "The destination or processed folder is not valid.",
+      "unreadable": "The watched folder cannot be read.",
+      "notRunning": "Watching is not active.",
+      "staleRun": "That automatic merge is no longer pending."
     }
   },
   "lots": {
@@ -1108,7 +1124,8 @@
       "corrupt": "The PDF is damaged and cannot be read.",
       "diskFull": "Could not write to {{dest}}: the disk is full (error demonstration).",
       "noBookmarks": "Sealed without bookmarks for 1 document (warning demonstration)."
-    }
+    },
+    "storeWatch": "the watched folder"
   },
   "hooksMsg": {
     "noPdfs": "No PDF files were found in what you selected.",
@@ -1122,7 +1139,8 @@
     "docs": "Help",
     "profiles": "Profiles",
     "history": "History",
-    "settings": "Settings"
+    "settings": "Settings",
+    "watch": "Watch"
   },
   "sidebar": {
     "tagline": "Merge PDFs into batches",
@@ -1334,7 +1352,8 @@
       "trimDesc_other": "The {{count}} oldest runs will be deleted from the log. Your files are not touched.",
       "keepAll": "Keep all",
       "trim": "Trim"
-    }
+    },
+    "auto": "Automatic (watched folder)"
   },
   "profiles": {
     "default": "Default",
@@ -1765,5 +1784,110 @@
     "queuedWait": "They can be added when the merge in progress finishes.",
     "queuedAdd": "Add them",
     "queuedDismiss": "Discard the received PDFs"
+  },
+  "watch": {
+    "title": "Watched folder",
+    "subtitle": "Automatically merges the PDFs that arrive in a folder. The app must be open.",
+    "folder": "Folder to watch",
+    "folderHelp": "A folder on this computer. It cannot be the destination or the processed folder, nor be inside them.",
+    "dest": "Save to",
+    "destHelp": "Where the batches are saved. Required; profiles do not store a destination.",
+    "profile": "Profile to apply",
+    "profileHelp": "Limits, order, batch names and what to do with the originals.",
+    "recursive": "Include subfolders",
+    "recursiveHelp": "Also looks inside the folders it contains.",
+    "choose": "Choose…",
+    "none": "Not chosen",
+    "quiet": "Wait until it settles ({{secs}} s)",
+    "quietHelp": "A PDF is taken once it has not changed for this long and no program is writing it.",
+    "minDocs": "Minimum documents",
+    "minDocsHelp": "Merges when at least this many documents are ready.",
+    "maxWait": "Run anyway after",
+    "maxWaitHelp": "If documents are ready and this much time passes since the first one, it merges even below the minimum.",
+    "maxWaitOff": "Never",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "notify": "Notify me when finished",
+    "notifyHelp": "Windows notification with the result of each automatic merge.",
+    "autostart": "Resume when the app opens",
+    "autostartHelp": "When the app opens, watching starts by itself with this setup.",
+    "start": "Watch now",
+    "stop": "Stop",
+    "cancelRun": "Cancel the automatic merge",
+    "warning": "Any PDF that arrives in this folder will be merged without you reviewing it.",
+    "groupWhat": "What to watch",
+    "groupWhen": "When to merge",
+    "groupAfter": "When finished",
+    "statusTitle": "Status",
+    "indicator": "Watching: {{folder}}",
+    "manualBlocked": "An automatic merge is in progress. Wait for it to finish.",
+    "manualOrder": "Manual order makes no sense without a person: natural order will be used.",
+    "state": {
+      "off": "Off.",
+      "idle": "Waiting for files…",
+      "settling_one": "{{count}} document detected · settling ({{secs}} s left)",
+      "settling_other": "{{count}} documents detected · settling ({{secs}} s left)",
+      "waiting_one": "{{count}} document ready of {{min}} needed",
+      "waiting_other": "{{count}} documents ready of {{min}} needed",
+      "timer": "merging anyway in {{time}}",
+      "preparing": "Preparing the automatic merge…",
+      "running": "Automatic merge in progress (lot {{lot}} of {{total}})",
+      "queued": "Queued: a manual merge is in progress.",
+      "paused": "Paused: {{reason}}"
+    },
+    "log": {
+      "title": "Automatic runs",
+      "empty": "No automatic merges yet.",
+      "row": "{{time}} · {{pdfs}} PDFs · {{lots}} lots · {{result}}",
+      "result": {
+        "ok": "done",
+        "warnings": "with warnings",
+        "failed": "failed",
+        "cancelled": "cancelled",
+        "empty": "nothing to merge",
+        "aborted": "not merged"
+      },
+      "openFolder": "Open folder",
+      "history": "View in History"
+    },
+    "pending": {
+      "title": "Pending from the watched folder",
+      "body_one": "{{count}} PDF needs a password or is damaged. It stays in the folder and is not retried by itself.",
+      "body_other": "{{count}} PDFs need a password or are damaged. They stay in the folder and are not retried by themselves.",
+      "dismiss": "Dismiss the list"
+    },
+    "openPending": "Open in a batch",
+    "reject": {
+      "encrypt": "Watching is not possible with output encryption on: nobody could type the password.",
+      "noFolder": "Choose the folder to watch.",
+      "profileGone": "the profile “{{name}}” no longer exists"
+    },
+    "pause": {
+      "space": "there is not enough space at the destination",
+      "dest": "the destination folder does not exist"
+    },
+    "notice": {
+      "cloudOnly_one": "{{count}} PDF in the watched folder is online-only: it will not be merged until you download it.",
+      "cloudOnly_other": "{{count}} PDFs in the watched folder are online-only: they will not be merged until you download them.",
+      "overflow": "The watched folder has more than 20,000 items: each pass only looks at the first ones.",
+      "gaveUp_one": "{{count}} PDF failed 3 times and is paused until it changes.",
+      "gaveUp_other": "{{count}} PDFs failed 3 times and are paused until they change.",
+      "changed_one": "{{count}} PDF changed during the analysis: it will be taken on the next pass.",
+      "changed_other": "{{count}} PDFs changed during the analysis: they will be taken on the next pass."
+    },
+    "close": {
+      "title": "Watching is active",
+      "desc": "If you close, the folder stops being watched. What was already merged is kept and pending PDFs stay in the folder.",
+      "keep": "Keep watching",
+      "confirm": "Stop and close"
+    },
+    "notification": {
+      "title": "Watched folder",
+      "done": "{{pdfs}} PDFs were merged into {{lots}} lots.",
+      "pending": "{{count}} PDFs need attention.",
+      "warnings": "Automatic merge with warnings: check the Watch view.",
+      "failed": "The automatic merge could not be completed.",
+      "paused": "Watching was paused: {{reason}}"
+    }
   }
 }

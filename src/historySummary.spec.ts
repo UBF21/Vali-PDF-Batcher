@@ -27,6 +27,10 @@ describe("historySummary", () => {
     expect(profileLabel(entry({ id: "a", name: "Facturas", modified: true }))).toBe("Facturas (modificado)");
     expect(profileLabel(entry({ id: null, name: null, modified: false }))).toBe("Reglas manuales");
   });
+  it("una corrida de la carpeta vigilada se etiqueta «Automática (carpeta vigilada)»", () => {
+    const auto = { ...entry({ id: "a", name: "Facturas", modified: false }), auto: true };
+    expect(profileLabel(auto)).toBe("Facturas · Automática (carpeta vigilada)");
+  });
   it("estados de lote", () => {
     expect([lotStatusLabel("sealed"), lotStatusLabel("skipped"), lotStatusLabel("failed")]).toEqual(["Sellado", "Omitido", "Falló"]);
   });

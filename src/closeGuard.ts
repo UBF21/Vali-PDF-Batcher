@@ -11,14 +11,19 @@ export const CLOSE_WAIT_MS = 8000;
  *
  * Bandeja: con `hideToTray` (ajuste encendido e icono creado) la X no cierra ni pregunta: Rust oculta la ventana a la bandeja y la
  * unión sigue. «Salir» del menú del icono, con una unión en curso, llega como evento y abre la MISMA pregunta de cierre.
+ *
+ * Carpeta vigilada (spec G §4): con la vigilancia activa también se pregunta antes de cerrar («Hay una vigilancia activa»); cerrar la
+ * detiene (`cancel` la para) y, sin unión en curso, la ventana se cierra en seguida.
  */
-export function useCloseGuard(running: boolean, cancel: () => Promise<boolean>, hideToTray = false) {
+export function useCloseGuard(running: boolean, cancel: () => Promise<boolean>, hideToTray = false, watching = false) {
   const [asking, setAsking] = useState(false);
   const [closing, setClosing] = useState(false);
   const runningRef = useRef(running);
   runningRef.current = running;
   const hideRef = useRef(hideToTray);
   hideRef.current = hideToTray;
+  const watchingRef = useRef(watching);
+  watchingRef.current = watching;
 
   useEffect(() => {
     let gone = false;
@@ -26,7 +31,7 @@ export function useCloseGuard(running: boolean, cancel: () => Promise<boolean>, 
     void onCloseRequested(() => {
       // Rust oculta la ventana; aquí solo se evita que la interfaz la destruya.
       if (hideRef.current) return true;
-      if (!runningRef.current) return false;
+      if (!runningRef.current && !watchingRef.current) return false;
       setAsking(true);
       return true;
     }).then((f) => (gone ? f() : (un = f)));
@@ -41,7 +46,7 @@ export function useCloseGuard(running: boolean, cancel: () => Promise<boolean>, 
     let un: (() => void) | undefined;
     void onTrayExitRequested(() => {
       // Rust ya vio la unión en curso; si terminó entre medias, no hay nada que proteger.
-      if (runningRef.current) setAsking(true);
+      if (runningRef.current || watchingRef.current) setAsking(true);
       else void destroyWindow();
     })
       .then((f) => (gone ? f() : (un = f)))

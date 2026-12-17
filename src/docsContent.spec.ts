@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "conservar", "cancelar", "bandeja", "otraApp", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "conservar", "cancelar", "bandeja", "otraApp", "vigilancia", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -119,6 +119,13 @@ describe("DOCS", () => {
     }
   });
 
+  it("la ayuda de la carpeta vigilada explica estabilidad, mínimo, temporizador, pendientes, cola, rechazos, pausas y la nube (spec G)", () => {
+    const text = allText(topicById("vigilancia")!).join(" ");
+    for (const must of ["Ctrl + 6", "Vigilar ahora", "Esperar a que se estabilice", "a medio copiar", "Mínimo de documentos", "Ejecutar aunque falten documentos tras", "cada 2 segundos", "no lo vuelve a unir", "Pendientes de la vigilancia", "Abrir en un lote", "Cifrar los lotes", "En cola", "Automática (carpeta vigilada)", "de red", "C:\\", "USB", "3 fallos", "solo en línea", "minimizada", "Reanudar al abrir la aplicación", "Detener"]) {
+      expect(text, must).toContain(must);
+    }
+  });
+
   it("la ayuda de la bandeja dice que viene apagada, qué hace la X y cómo se sale sin cortar una unión", () => {
     const text = allText(topicById("bandeja")!).join(" ");
     for (const must of ["Mantener en la bandeja al cerrar", "apagado", "oculta la ventana", "Abrir", "Salir", "Seguir uniendo", "Cancelar y cerrar"]) {
@@ -193,7 +200,8 @@ describe("temas de perfiles e historial (lote D)", () => {
     expect(keys).toContainEqual(["Ctrl + 3", "Ir a Perfiles"]);
     expect(keys).toContainEqual(["Ctrl + 4", "Ir a Historial"]);
     const nav = readFileSync(new URL("./navigation.ts", import.meta.url), "utf8");
-    expect(nav).toContain('["batch", "docs", "profiles", "history", "settings"]');
+    expect(nav).toContain('["batch", "docs", "profiles", "history", "settings", "watch"]');
+    expect(keys).toContainEqual(["Ctrl + 6", "Ir a Vigilancia"]);
   });
 
   it("perfiles: qué guardan, qué no, el predeterminado, crear, aplicar con confirmación, activo/modificado y dónde viven", () => {

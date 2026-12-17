@@ -23,12 +23,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function setup(view: View = "batch", running = false, open = true, historyCount = 0) {
+function setup(view: View = "batch", running = false, open = true, historyCount = 0, watching: { folder: string; onStop: () => void } | null = null) {
   const onNavigate = vi.fn();
   render(
     <TooltipProvider>
       <SidebarProvider open={open}>
-        <AppSidebar view={view} onNavigate={onNavigate} running={running} historyCount={historyCount} />
+        <AppSidebar view={view} onNavigate={onNavigate} running={running} historyCount={historyCount} watching={watching} />
       </SidebarProvider>
     </TooltipProvider>,
   );
@@ -36,9 +36,10 @@ function setup(view: View = "batch", running = false, open = true, historyCount 
 }
 
 describe("AppSidebar", () => {
-  it("ofrece Lotes, Perfiles, Historial, Ajustes y Ayuda (con Ctrl+1, 3, 4, 5 y 2)", () => {
+  it("ofrece Lotes, Perfiles, Historial, Vigilancia, Ajustes y Ayuda (con Ctrl+1, 3, 4, 6, 5 y 2)", () => {
     setup();
-    const labels = ["Lotes", "Perfiles", "Historial", "Ajustes", "Ayuda"];
+    expect(screen.getByRole("button", { name: /Vigilancia/ }).textContent).toContain("Ctrl 6");
+    const labels = ["Lotes", "Perfiles", "Historial", "Vigilancia", "Ajustes", "Ayuda"];
     const names = screen.getAllByRole("button").map((b) => labels.find((l) => b.textContent?.startsWith(l)));
     expect(names.filter(Boolean)).toEqual(labels);
   });
@@ -102,5 +103,18 @@ describe("AppSidebar plegada", () => {
     const labels = document.querySelectorAll("[data-slot=sidebar-group-label]");
     expect(labels.length).toBe(2);
     for (const label of labels) expect(label.className).toContain("group-data-[collapsible=icon]:pointer-events-none");
+  });
+
+  it("con la carpeta vigilada activa muestra el indicador permanente con «Detener» y lleva a la vista", async () => {
+    const onStop = vi.fn();
+    const { onNavigate, user } = setup("batch", false, true, 0, { folder: "C:\Entrada", onStop });
+    expect(screen.getByText("Vigilando: C:\Entrada")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Detener" }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Vigilando: C:\Entrada" }));
+    expect(onNavigate).toHaveBeenCalledWith("watch");
+    cleanup();
+    setup();
+    expect(screen.queryByText(/Vigilando/)).toBeNull();
   });
 });

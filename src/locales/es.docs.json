@@ -41,22 +41,26 @@
             "action": "Ir a Ajustes"
           },
           "k06": {
+            "keys": "Ctrl + 6",
+            "action": "Ir a Vigilancia"
+          },
+          "k07": {
             "keys": "Ctrl + B",
             "action": "Plegar o expandir el menú lateral"
           },
-          "k07": {
+          "k08": {
             "keys": "Ctrl + K",
             "action": "Abrir la paleta de comandos"
           },
-          "k08": {
+          "k09": {
             "keys": "Ctrl + V",
             "action": "Pegar rutas de archivos o carpetas copiadas"
           },
-          "k09": {
+          "k10": {
             "keys": "Ctrl + Z",
             "action": "Deshacer lo último que quitaste de la lista (10 segundos)"
           },
-          "k10": {
+          "k11": {
             "keys": "Ctrl + Mayús + D",
             "action": "Revisar duplicados (si hay grupos)"
           }
@@ -756,6 +760,52 @@
           "i08": {
             "title": "Qué se ignora",
             "text": "Rutas relativas, de red (\\\\servidor\\…, unidades de red), URL, dispositivos, inexistentes, que no son PDF o enlaces que salen a la red; opciones no reconocidas. Un único aviso cuenta lo ignorado y por qué; el resto entra igual."
+          }
+        }
+      },
+      "vigilancia": {
+        "title": "Carpeta vigilada",
+        "lead": "Une sola los PDFs que llegan a una carpeta (un escáner, las descargas) con el perfil que elijas, sin abrir la lista cada vez.",
+        "points": {
+          "i01": {
+            "title": "Qué hace",
+            "text": "Observa una carpeta del equipo y, cuando llegan PDFs y dejan de cambiar, los une con el perfil elegido y guarda los lotes en «Guardar en». Está en «Vigilancia» de la barra lateral (Ctrl + 6). Viene apagada: empieza con «Vigilar ahora»."
+          },
+          "i02": {
+            "title": "Cuándo une",
+            "text": "Un PDF cuenta cuando lleva «Esperar a que se estabilice» sin cambiar de tamaño ni de fecha y ningún programa lo está escribiendo: un PDF a medio copiar o que el escáner aún escribe no se toma. Se une cuando hay al menos el «Mínimo de documentos» listos y nada a medias; con «Ejecutar aunque falten documentos tras», al vencer ese tiempo desde el primero se une lo que esté listo."
+          },
+          "i03": {
+            "title": "Qué se mira",
+            "text": "Solo archivos .pdf que de verdad son PDF; con «Incluir subcarpetas», también dentro de sus carpetas. Se ignoran los ocultos y de sistema, los temporales (~$…, .tmp, .part, .crdownload), los enlaces y junctions (no se siguen) y lo ya unido. La carpeta se revisa cada 2 segundos."
+          },
+          "i04": {
+            "title": "Lo unido no se repite",
+            "text": "Cada PDF unido se recuerda por su ruta, tamaño y fecha: la siguiente pasada no lo vuelve a unir. Si lo reemplazas por otro con el mismo nombre, sí se toma. Si el perfil mueve o copia los originales, van a «procesados» solo cuando todos los lotes quedaron sellados."
+          },
+          "i05": {
+            "title": "Contraseñas y dañados",
+            "text": "La vigilancia no pide contraseñas. Los cifrados y los dañados se quedan en la carpeta y aparecen en «Pendientes de la vigilancia»; «Abrir en un lote» los carga en Lotes para desbloquearlos. No se reintentan solos. Un perfil con «Cifrar los lotes» no se puede vigilar: nadie escribiría la contraseña."
+          },
+          "i06": {
+            "title": "Con una unión manual",
+            "text": "Solo hay una unión a la vez. Si estás uniendo a mano, la automática espera «En cola» y empieza al terminar. Si pulsas «Unir» durante una automática, verás «Hay una unión automática en curso». En el Historial las automáticas llevan «Automática (carpeta vigilada)»."
+          },
+          "i07": {
+            "title": "Qué carpetas no",
+            "text": "Solo carpetas del equipo: ni de red (\\\\servidor\\…, unidades de red), ni la raíz de una unidad (C:\\), ni Windows o Archivos de programa, ni la de destino o la de procesados, ni una carpeta dentro de otra de ellas."
+          },
+          "i08": {
+            "title": "Si algo falla",
+            "text": "Si la carpeta desaparece o se desconecta el disco USB, si falta espacio o si el destino ya no existe, la vigilancia se pausa con el motivo y avisa; nada se pierde. Revisa y pulsa «Vigilar ahora». Un lote que falla se reintenta en las pasadas siguientes; a los 3 fallos ese PDF queda en pausa hasta que cambie."
+          },
+          "i09": {
+            "title": "OneDrive y la nube",
+            "text": "Los PDFs «solo en línea» de OneDrive no se descargan ni se unen: se avisa una vez. Cuando ya están en el equipo se toman como los demás."
+          },
+          "i10": {
+            "title": "La aplicación abierta",
+            "text": "Funciona con la ventana minimizada o en la bandeja, no con la aplicación cerrada. Al cerrar con la vigilancia activa se pregunta antes. Con «Reanudar al abrir la aplicación» vuelve a vigilar al abrirla. Mientras vigila, la barra lateral muestra «Vigilando: …» con «Detener»."
           }
         }
       },

@@ -115,10 +115,11 @@ pub fn restore_window(app: &AppHandle) {
     }
 }
 
-/// «Salir» de la bandeja: cierra la app o, con una unión en curso, pide a la interfaz que pregunte.
+/// «Salir» de la bandeja: cierra la app o, con una unión en curso o una carpeta vigilada activa, pide a la interfaz que pregunte.
 pub fn request_exit(app: &AppHandle) {
     let running = app.state::<crate::Runner>().running.load(Ordering::SeqCst);
-    match exit_action(running) {
+    let watching = app.state::<crate::watch::commands::Watch>().is_active();
+    match exit_action(running || watching) {
         ExitAction::ExitNow => app.exit(0),
         ExitAction::AskFirst => {
             restore_window(app);

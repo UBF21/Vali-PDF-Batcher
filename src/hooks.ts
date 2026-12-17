@@ -4,6 +4,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { describeError } from "./errors";
 import { buildMergeRequest, canStart, type EncryptSecret } from "./lots";
+import { manualStartError } from "./watch/manualBlock";
 import { effectiveLookahead } from "./settings";
 import { useBlankPages } from "./hooks/useBlankPages";
 import { useProgressDwell } from "./hooks/useProgressDwell";
@@ -574,7 +575,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     api.startMerge(request).catch((e) => {
       runningRef.current = false;
       runRef.current = null;
-      setStartError(describeError(e));
+      setStartError(manualStartError(e, describeError));
       setPhase("idle");
     });
   }, [settings, ordered, ready, phase, previewing, passwords, blank.marked, failedRetry]);

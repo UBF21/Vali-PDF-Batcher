@@ -830,6 +830,22 @@
       "unknownOption": "Opción no reconocida: {{option}}",
       "missingValue": "A la opción {{option}} le falta su valor; se ignoró.",
       "destRejected": "Se ignoró --dest «{{path}}»: debe ser una carpeta local que exista o que se pueda crear dentro de una carpeta existente."
+    },
+    "watch": {
+      "quietRange": "La espera debe estar entre {{min}} y {{max}} segundos.",
+      "minRange": "El mínimo de documentos debe estar entre 1 y {{max}}.",
+      "maxWaitRange": "El temporizador debe estar entre 0 y {{max}} minutos.",
+      "remote": "Solo se pueden vigilar carpetas del equipo, no de red.",
+      "sameFolder": "La carpeta vigilada no puede ser la de destino ni la de procesados.",
+      "folderInvalid": "La carpeta a vigilar no es válida: elige una carpeta del equipo con su ruta completa.",
+      "folderGone": "La carpeta ya no existe.",
+      "root": "No se puede vigilar la raíz de una unidad. Elige una carpeta dentro de ella.",
+      "system": "No se puede vigilar una carpeta del sistema (Windows, Archivos de programa).",
+      "destMissing": "Elige la carpeta de destino.",
+      "destInvalid": "La carpeta de destino o la de procesados no es válida.",
+      "unreadable": "No se puede leer la carpeta vigilada.",
+      "notRunning": "La vigilancia no está activa.",
+      "staleRun": "Esa unión automática ya no está pendiente."
     }
   },
   "lots": {
@@ -1108,7 +1124,8 @@
       "corrupt": "El PDF está dañado y no se puede leer.",
       "diskFull": "No se pudo escribir en {{dest}}: el disco está lleno (demostración de error).",
       "noBookmarks": "Sellado sin marcadores para 1 documento (demostración de aviso)."
-    }
+    },
+    "storeWatch": "la carpeta vigilada"
   },
   "hooksMsg": {
     "noPdfs": "No se encontraron archivos PDF en lo que seleccionaste.",
@@ -1122,7 +1139,8 @@
     "docs": "Ayuda",
     "profiles": "Perfiles",
     "history": "Historial",
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "watch": "Vigilancia"
   },
   "sidebar": {
     "tagline": "Unir PDFs en lotes",
@@ -1334,7 +1352,8 @@
       "trimDesc_other": "Se borrarán las {{count}} ejecuciones más antiguas del registro. Los archivos no se tocan.",
       "keepAll": "Conservar todas",
       "trim": "Recortar"
-    }
+    },
+    "auto": "Automática (carpeta vigilada)"
   },
   "profiles": {
     "default": "Predeterminado",
@@ -1765,5 +1784,110 @@
     "queuedWait": "Se podrán añadir cuando termine la unión en curso.",
     "queuedAdd": "Añadirlos",
     "queuedDismiss": "Descartar los PDFs recibidos"
+  },
+  "watch": {
+    "title": "Carpeta vigilada",
+    "subtitle": "Une automáticamente los PDFs que lleguen a una carpeta. La aplicación debe estar abierta.",
+    "folder": "Carpeta a vigilar",
+    "folderHelp": "Una carpeta del equipo. No puede ser la de destino ni la de procesados, ni estar dentro de ellas.",
+    "dest": "Guardar en",
+    "destHelp": "Donde se guardan los lotes. Obligatoria; los perfiles no guardan destino.",
+    "profile": "Perfil a aplicar",
+    "profileHelp": "Límites, orden, nombre de los lotes y qué hacer con los originales.",
+    "recursive": "Incluir subcarpetas",
+    "recursiveHelp": "Mira también dentro de las carpetas que contiene.",
+    "choose": "Elegir…",
+    "none": "Sin elegir",
+    "quiet": "Esperar a que se estabilice ({{secs}} s)",
+    "quietHelp": "Un PDF se toma cuando lleva este tiempo sin cambiar y ningún programa lo está escribiendo.",
+    "minDocs": "Mínimo de documentos",
+    "minDocsHelp": "Se une cuando hay al menos estos documentos listos.",
+    "maxWait": "Ejecutar aunque falten documentos tras",
+    "maxWaitHelp": "Si hay documentos listos y pasa este tiempo desde el primero, se une aunque no lleguen al mínimo.",
+    "maxWaitOff": "Nunca",
+    "minutes_one": "{{count}} minuto",
+    "minutes_other": "{{count}} minutos",
+    "notify": "Avisarme al terminar",
+    "notifyHelp": "Notificación de Windows con el resultado de cada unión automática.",
+    "autostart": "Reanudar al abrir la aplicación",
+    "autostartHelp": "Al abrir la aplicación, la vigilancia empieza sola con esta configuración.",
+    "start": "Vigilar ahora",
+    "stop": "Detener",
+    "cancelRun": "Cancelar la unión automática",
+    "warning": "Cualquier PDF que llegue a esta carpeta se unirá sin que lo revises.",
+    "groupWhat": "Qué vigilar",
+    "groupWhen": "Cuándo unir",
+    "groupAfter": "Al terminar",
+    "statusTitle": "Estado",
+    "indicator": "Vigilando: {{folder}}",
+    "manualBlocked": "Hay una unión automática en curso. Espera a que termine.",
+    "manualOrder": "El orden manual no tiene sentido sin una persona: se usará el orden natural.",
+    "state": {
+      "off": "Apagada.",
+      "idle": "Esperando archivos…",
+      "settling_one": "{{count}} documento detectado · estabilizándose (faltan {{secs}} s)",
+      "settling_other": "{{count}} documentos detectados · estabilizándose (faltan {{secs}} s)",
+      "waiting_one": "{{count}} documento listo de {{min}} necesarios",
+      "waiting_other": "{{count}} documentos listos de {{min}} necesarios",
+      "timer": "se une igualmente en {{time}}",
+      "preparing": "Preparando la unión automática…",
+      "running": "Unión automática en curso (lote {{lot}} de {{total}})",
+      "queued": "En cola: hay una unión manual en curso.",
+      "paused": "En pausa: {{reason}}"
+    },
+    "log": {
+      "title": "Ejecuciones automáticas",
+      "empty": "Aún no hubo uniones automáticas.",
+      "row": "{{time}} · {{pdfs}} PDFs · {{lots}} lotes · {{result}}",
+      "result": {
+        "ok": "correcta",
+        "warnings": "con avisos",
+        "failed": "falló",
+        "cancelled": "cancelada",
+        "empty": "sin lotes que unir",
+        "aborted": "no se unió"
+      },
+      "openFolder": "Abrir carpeta",
+      "history": "Ver en Historial"
+    },
+    "pending": {
+      "title": "Pendientes de la vigilancia",
+      "body_one": "{{count}} PDF necesita contraseña o está dañado. Sigue en la carpeta y no se reintenta solo.",
+      "body_other": "{{count}} PDFs necesitan contraseña o están dañados. Siguen en la carpeta y no se reintentan solos.",
+      "dismiss": "Descartar la lista"
+    },
+    "openPending": "Abrir en un lote",
+    "reject": {
+      "encrypt": "No se puede vigilar con el cifrado de salida activo: nadie podría escribir la contraseña.",
+      "noFolder": "Elige la carpeta a vigilar.",
+      "profileGone": "el perfil «{{name}}» ya no existe"
+    },
+    "pause": {
+      "space": "no hay espacio suficiente en el destino",
+      "dest": "la carpeta de destino no existe"
+    },
+    "notice": {
+      "cloudOnly_one": "{{count}} PDF de la carpeta vigilada está solo en la nube: no se unirá hasta que lo descargues.",
+      "cloudOnly_other": "{{count}} PDFs de la carpeta vigilada están solo en la nube: no se unirán hasta que los descargues.",
+      "overflow": "La carpeta vigilada tiene más de 20 000 elementos: en cada pasada solo se miran los primeros.",
+      "gaveUp_one": "{{count}} PDF falló 3 veces y queda en pausa hasta que cambie.",
+      "gaveUp_other": "{{count}} PDFs fallaron 3 veces y quedan en pausa hasta que cambien.",
+      "changed_one": "{{count}} PDF cambió durante el análisis: se tomará en la siguiente pasada.",
+      "changed_other": "{{count}} PDFs cambiaron durante el análisis: se tomarán en la siguiente pasada."
+    },
+    "close": {
+      "title": "Hay una vigilancia activa",
+      "desc": "Si cierras, la carpeta deja de vigilarse. Lo ya unido se conserva y los PDFs pendientes siguen en la carpeta.",
+      "keep": "Seguir vigilando",
+      "confirm": "Detener y cerrar"
+    },
+    "notification": {
+      "title": "Carpeta vigilada",
+      "done": "Se unieron {{pdfs}} PDFs en {{lots}} lotes.",
+      "pending": "{{count}} PDFs necesitan atención.",
+      "warnings": "Unión automática con avisos: revisa la vista Vigilancia.",
+      "failed": "La unión automática no se pudo completar.",
+      "paused": "La vigilancia se pausó: {{reason}}"
+    }
   }
 }

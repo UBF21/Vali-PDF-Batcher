@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activateProfile, createProfile, duplicateProfile, findProfileByName, removeProfile, renameProfile, replaceRules } from "./profileOps";
+import { activateProfile, createProfile, duplicateProfile, findProfileByName, removeProfile, renameProfile, replaceRules, resolveProfileRules } from "./profileOps";
 import { DEFAULT_PROFILE_ID, allProfiles, defaultRules, rulesOf, type ProfilesData } from "./profiles";
 import { DEFAULT_SETTINGS } from "./types";
 
@@ -53,5 +53,15 @@ describe("findProfileByName (--profile)", () => {
   it("un nombre que no existe o vacío no encuentra nada", () => {
     expect(findProfileByName(all, "Otro")).toBeUndefined();
     expect(findProfileByName(all, "  ")).toBeUndefined();
+  });
+});
+
+describe("resolveProfileRules (carpeta vigilada)", () => {
+  it("devuelve las reglas del perfil elegido, también del predeterminado, y null si se borró", () => {
+    const rules = { ...defaultRules(), maxPages: 9 };
+    const all = allProfiles([{ id: "f", name: "Facturación", rules, updatedAt: 1 }]);
+    expect(resolveProfileRules(all, "f")).toBe(rules);
+    expect(resolveProfileRules(all, DEFAULT_PROFILE_ID)).toEqual(defaultRules());
+    expect(resolveProfileRules(all, "borrado")).toBeNull();
   });
 });
