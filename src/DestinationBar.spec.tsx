@@ -23,6 +23,16 @@ const show = (s: Settings, hint: DestinationHint | null = null, onSettings = vi.
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
+describe("DestinationBar: comparación visual", () => {
+  it("la ruta elegida se marca como región dinámica (data-vr-mask); «Elegir carpeta» no", () => {
+    show(settings());
+    expect(screen.getByText("D:/Salida").hasAttribute("data-vr-mask")).toBe(true);
+    cleanup();
+    show(settings({ destination: "" }));
+    expect(document.querySelector("[data-vr-mask]")).toBeNull();
+  });
+});
+
 describe("DestinationBar: pista de dónde viene el destino (P2)", () => {
   it("sin pista no muestra nada", () => {
     show(settings());

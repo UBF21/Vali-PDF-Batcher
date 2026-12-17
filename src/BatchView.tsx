@@ -312,7 +312,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
           )}
         </div>
       )}
-      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={batch.runPlan} docs={docs} onCancel={batch.cancel} onPause={batch.pause} originalsMode={settings.originals} />}
+      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={batch.runPlan} docs={docs} onCancel={batch.cancel} onPause={batch.pause} originalsMode={settings.originals} control={batch.runControl} />}
       {phase === "finished" && batch.finished && (
         <ResultBanner
           finished={batch.finished}

@@ -452,6 +452,41 @@ describe("useBatch: pausa", () => {
     expect(ok).toBe(false);
     expect(h.result.current.error).toBe("no hay unión en curso");
   });
+  it("la pausa pedida vive en el hook (no en el panel) y una corrida nueva empieza sin pausa", async () => {
+    const h = await loaded();
+    await act(async () => h.result.current.start());
+    const control = h.result.current.runControl;
+    await act(() => control.togglePause(h.result.current.pause));
+    expect(mocked.pauseMerge).toHaveBeenCalledWith(true);
+    // Mismo objeto en cada render: el panel que se vuelve a montar lee la misma pausa.
+    h.rerender({ s: settings });
+    expect(h.result.current.runControl).toBe(control);
+    expect(h.result.current.runControl.get().paused).toBe(true);
+    act(() => emitFinished(finished));
+    act(() => h.result.current.reset());
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf"]));
+    await waitFor(() => expect(h.result.current.ready).toBe(true));
+    await act(async () => h.result.current.start());
+    expect(h.result.current.runControl.get().paused).toBe(false);
+  });
+  it("el reloj de la unión deja de contar cuando el motor confirma la pausa, sin panel a la vista", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const h = await loaded();
+      await act(async () => h.result.current.start());
+      const control = h.result.current.runControl;
+      await act(() => control.togglePause(h.result.current.pause));
+      act(() => emitProgress({ ...progress, paused: true }));
+      const frozen = control.elapsedSeconds();
+      vi.setSystemTime(Date.now() + 10_000);
+      expect(control.elapsedSeconds()).toBe(frozen);
+      act(() => emitProgress({ ...progress, paused: false }));
+      vi.setSystemTime(Date.now() + 3_000);
+      expect(control.elapsedSeconds()).toBe(frozen + 3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("useBatch: duplicados por contenido", () => {

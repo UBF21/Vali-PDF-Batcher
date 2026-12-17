@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { DEST, drop, joinButton, listDir, page, resetApp, shot, sleep, useApp, waitFor, choose } from "./harness.mjs";
+import { DEST, drop, joinButton, listDir, makeInput, menuButton, page, resetApp, shot, sleep, useApp, waitFor, choose } from "./harness.mjs";
 import { corpus, heading, lotFiles, sha } from "./lote-b.mjs";
 import { manyReal } from "./miniaturas-comun.mjs";
 
@@ -105,5 +105,58 @@ describe("pausar, reanudar y cancelar una unión real", { skip }, () => {
     await page.getByText("Arrastra tus PDFs o una carpeta").waitFor();
     assert.equal(lotFiles().length, first, "«Nuevo lote» no borra lo sellado");
     for (const [f, h] of before) assert.equal(sha(f), h, `${path.basename(f)} intacto`);
+  });
+});
+
+// Bug hallado por el lote de carpeta vigilada: el estado de «Pausar/Reanudar» vivía en el panel de progreso, que se desmonta al
+// cambiar de vista; al volver decía «Pausar» con el motor detenido. Ahora lo aloja `useBatch` (src/runControl.ts).
+describe("cambiar de vista durante una unión en pausa (PDFs de práctica)", () => {
+  const MANY = 60;
+  const pauseButton = () => page.getByRole("button", { name: /^(Pausar|Reanudar)$/ });
+
+  /** Une MANY PDFs de 1 página, uno por lote, y pausa en cuanto aparece la escena (la pausa surte efecto entre lotes). */
+  async function pausedRun() {
+    await resetApp({ maxPages: 1 });
+    await drop(makeInput(Array.from({ length: MANY }, (_, i) => ({ name: `p${String(i).padStart(2, "0")}.pdf`, pages: 1 }))));
+    await page.getByRole("button", { name: `Unir ${MANY} lotes` }).waitFor({ timeout: 60000 });
+    await joinButton().click();
+    await page.getByRole("button", { name: "Pausar" }).click();
+    await page.getByText(/En pausa/).first().waitFor();
+    return sealedSettled();
+  }
+
+  /** Va a otra vista y vuelve a Lotes por la barra lateral. */
+  async function awayAndBack(view, heading) {
+    await menuButton(view).click();
+    await page.getByRole("heading", { level: 1, name: heading }).waitFor();
+    await menuButton("Lotes").click();
+    await page.getByRole("progressbar").first().waitFor();
+  }
+
+  it("al volver, el botón dice «Reanudar», el motor sigue detenido y reanudar pulsándolo termina la unión", async () => {
+    const frozen = await pausedRun();
+    const elapsedBefore = await page.getByTestId("run-elapsed").textContent();
+    await awayAndBack("Historial", "Historial");
+    assert.equal(await pauseButton().textContent(), "Reanudar", "el botón conserva la pausa tras cambiar de vista");
+    await page.getByText(/En pausa/).first().waitFor();
+    await sleep(2000);
+    assert.equal(lotFiles().length, frozen, "el motor sigue en pausa: no se sella ningún lote más");
+    assert.equal(await page.getByTestId("run-elapsed").textContent(), elapsedBefore, "el reloj sigue detenido y no vuelve a cero");
+    await shot("153-pausa-tras-cambiar-de-vista");
+    await page.getByRole("button", { name: "Reanudar" }).click();
+    await page.getByRole("button", { name: "Nuevo lote" }).waitFor({ timeout: 180000 });
+    assert.ok(frozen < MANY, `la pausa llegó a mitad (${frozen} de ${MANY})`);
+    assert.equal(lotFiles().length, MANY, "reanudada con el botón, se sellan todos los lotes");
+    assert.deepEqual(partFiles(), [], "ningún .part queda");
+  });
+
+  it("cancelar tras volver de otra vista detiene la unión en pausa y conserva lo sellado", async () => {
+    const frozen = await pausedRun();
+    await awayAndBack("Ajustes", "Ajustes");
+    assert.equal(await pauseButton().textContent(), "Reanudar");
+    await page.getByRole("button", { name: "Cancelar" }).click();
+    await heading("Unión cancelada").waitFor({ timeout: 60000 });
+    assert.equal(lotFiles().length, frozen, "cancelar no sella ni borra lotes");
+    assert.deepEqual(partFiles(), [], "sin .part");
   });
 });

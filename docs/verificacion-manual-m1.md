@@ -211,3 +211,20 @@ Comportamiento: `docs/carpeta-vigilada.md`. Automatizado: cargo `watch::*` (25) 
 - [ ] **Unidad de red asignada**: con una unidad `Z:` asignada a un recurso compartido, elegir una carpeta de `Z:` y pulsar «Vigilar ahora»: se rechaza con «Solo se pueden vigilar carpetas del equipo, no de red.».
 - [ ] **Cerrar con la vigilancia activa**: la X pregunta «Hay una vigilancia activa» («Seguir vigilando» / «Detener y cerrar»); «Salir» de la bandeja, igual. Tras cerrar, el Administrador de tareas no muestra el proceso.
 - [ ] **Lector de pantalla**: el estado en vivo se anuncia («3 documentos detectados · estabilizándose…», «Unión automática en curso…») y el motivo de una pausa se lee como alerta.
+
+### 7.20 Comparación visual de capturas (lote 6, spec I P11): aprobar líneas base y pasos solo humanos
+Automatizado: `pnpm visual` (pruebas puras `e2e/visual.check.mjs` y `e2e/visual.e2e.mjs` sobre la ventana real) compara 40 capturas (principal vacía, plan en lista, plan en miniaturas, pendientes, uniendo, resultado, historial, perfiles, ajustes y ayuda; claro y oscuro; 1200×780 y 720×560) contra `docs/design/baselines/`. Requiere lo mismo que el resto del e2e (Vite en `localhost:1420` y el binario de depuración) y usa solo PDFs de práctica sintéticos. Las fechas, duraciones y rutas van tapadas en gris (`data-vr-mask`). Si algo difiere, la prueba falla y deja en `src-tauri/target/visual-diff/` el archivo `<nombre>.diff.png` (actual · línea base · diferencias en rojo), `<nombre>.actual.png` y `report.json` con los píxeles distintos de cada captura.
+
+**Cuándo actualizar las líneas base**: solo cuando un cambio de diseño es INTENCIONAL (colores, espaciado, textos, componentes) o al cambiar de equipo de referencia (otro DPI, ClearType o fuentes del sistema). Nunca para «hacer pasar» una diferencia que no se entiende: primero se mira el `.diff.png`.
+
+**Cómo**:
+- [ ] Revisar el `.diff.png` de cada captura que falla y confirmar que la diferencia es la buscada.
+- [ ] Regenerar solo esas: `$env:E2E_VISUAL_ONLY="^resultado-"; pnpm visual:update` (expresión regular sobre el nombre; sin la variable se regeneran las 40). En Git Bash: `E2E_VISUAL_ONLY='^resultado-' pnpm visual:update`. También vale `E2E_UPDATE_BASELINE=1` con `pnpm visual`.
+- [ ] Volver a pasar `pnpm visual` (debe dar 40 de 40 sin diferencias) y abrir a ojo las PNG nuevas de `docs/design/baselines/`: que no muestren rutas, nombres de usuario ni datos reales (solo `practica-NN.pdf`, `protegido.pdf`, `danado.pdf`).
+- [ ] Incluir las PNG cambiadas en el mismo PR que el cambio de diseño, para que quien revise vea antes y después.
+- [ ] En un equipo nuevo: con la escala de Windows que sea (la prueba fija escala 1 por emulación), pasar `pnpm visual`; si falla todo por antialiasing o fuentes, regenerar las 40 en ese equipo, revisarlas a ojo y anotarlo en el PR.
+
+**Límites medidos**: un tono de acento casi igual (`#c8283c` → `#c8303c`) no se detecta (queda bajo la tolerancia de color YIQ 0,1); un color de acento distinto o un borde de 1 px más sí. La pantalla «uniendo» se captura con un progreso fijo emitido a la ventana (motor sustituido): la animación real se revisa a ojo (fila 11.2 de la auditoría).
+
+Los pasos manuales que el plan de cierre pide para el lote 6 ya están en esta guía y no se repiten aquí: disco VHD pequeño (7.10), USB retirado y ventana minimizada con la carpeta vigilada (7.19), lector de pantalla del arrastre (7.15), PDF cifrado en Adobe y Edge (7.13) y encadenado real con el descompresor (7.18).
+- [ ] **Pausa y cambio de vista** (automatizado en el e2e `cancelar-pausar`; repetir una vez con la app instalada): pausar una unión larga, ir a Historial y a Ajustes con la barra lateral y volver a Lotes: el botón dice «Reanudar», el tiempo transcurrido no volvió a cero y la unión sigue detenida; «Reanudar» la termina. Lo mismo con «Cancelar» pulsado antes de cambiar de vista: al volver sigue «Cancelando…».

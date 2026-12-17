@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLocale } from "./i18n/useLocale";
 import { Progress as ProgressBar } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
@@ -10,54 +10,30 @@ import { RunRail } from "./RunRail";
 import { RunStage } from "./RunStage";
 import { RunStats } from "./RunStats";
 import { clampPct } from "./report";
-import { deriveRun, phaseOf, type RunModel } from "./runModel";import type { DocInfo, OriginalsMode, Plan, Progress } from "./types";
+import { createRunControl, isStopped, type RunControl } from "./runControl";
+import { deriveRun, phaseOf, type RunModel } from "./runModel";
+import type { DocInfo, OriginalsMode, Plan, Progress } from "./types";
 
-const CANCEL_GRACE_MS = 20_000;
-
-/** Segundos transcurridos desde que se montó el panel (la unión empieza con él); se detiene mientras está en pausa. */
-function useElapsed(paused: boolean): number {
-  const [s, setS] = useState(0);
+/** Re-pinta cada segundo mientras la unión no está detenida; los segundos los lleva el control (sobrevive al cambio de vista). */
+function useElapsed(control: RunControl, stopped: boolean): number {
+  const [, tick] = useState(0);
   useEffect(() => {
-    if (paused) return;
-    const t = setInterval(() => setS((v) => v + 1), 1000);
+    if (stopped) return;
+    const t = setInterval(() => tick((v) => v + 1), 1000);
     return () => clearInterval(t);
-  }, [paused]);
-  return s;
+  }, [control, stopped]);
+  return control.elapsedSeconds();
 }
 
-/** Cancelar / pausar con sus estados: espera del resultado, aviso si la cancelación no termina y rechazo del backend. */
-function useRunControls(progress: Progress | null, onCancel: () => Promise<boolean> | void, onPause?: (p: boolean) => Promise<boolean> | void) {
-  const [cancelling, setCancelling] = useState(false);
-  const [stalled, setStalled] = useState(false);
-  // La pausa se aplica entre lotes; el panel se recrea en cada unión, así que arranca sin pausa.
-  const [paused, setPaused] = useState(false);
-  const [pausing, setPausing] = useState(false);
-  useEffect(() => {
-    if (progress === null) setCancelling(false);
-  }, [progress]);
-  // Si tras cancelar no llega el resultado final, se vuelve a ofrecer el botón en vez de quedar en espera.
-  useEffect(() => {
-    if (!cancelling) return;
-    const t = setTimeout(() => {
-      setCancelling(false);
-      setStalled(true);
-    }, CANCEL_GRACE_MS);
-    return () => clearTimeout(t);
-  }, [cancelling]);
-  const togglePause = async () => {
-    const next = !paused;
-    setPausing(true);
-    // Si el backend rechaza la pausa, el estado no cambia.
-    if ((await onPause?.(next)) !== false) setPaused(next);
-    setPausing(false);
-  };
-  const cancel = async () => {
-    setStalled(false);
-    setCancelling(true);
-    // Si el backend rechaza la cancelación, el botón se vuelve a ofrecer.
-    if ((await onCancel()) === false) setCancelling(false);
-  };
-  return { cancelling, stalled, paused, pausing, togglePause, cancel };
+/**
+ * Cancelar / pausar con sus estados. Sin `shared` el panel crea los suyos (pruebas y usos sueltos); en la app los aloja `useBatch`,
+ * porque el panel se desmonta al cambiar de vista y la pausa del motor sigue.
+ */
+function useRunControls(shared: RunControl | undefined, onCancel: () => Promise<boolean> | void, onPause?: (p: boolean) => Promise<boolean> | void) {
+  const [own] = useState(() => createRunControl());
+  const control = shared ?? own;
+  const state = useSyncExternalStore(control.subscribe, control.get);
+  return { ...state, control, togglePause: () => control.togglePause(onPause), cancel: () => control.cancel(onCancel) };
 }
 
 interface BodyProps {
@@ -108,6 +84,7 @@ export function RunPanel({
   onCancel,
   onPause,
   originalsMode = "keep",
+  control,
 }: {
   progress: Progress | null;
   plan: Plan | null;
@@ -116,13 +93,16 @@ export function RunPanel({
   onCancel: () => Promise<boolean> | void;
   onPause?: (paused: boolean) => Promise<boolean> | void;
   originalsMode?: OriginalsMode;
+  /** Controles de la corrida alojados fuera del panel (ver `runControl.ts`). */
+  control?: RunControl;
 }) {
-  const ctl = useRunControls(progress, onCancel, onPause);
+  const ctl = useRunControls(control, onCancel, onPause);
   // La pausa pedida solo está confirmada cuando el motor dice que se detuvo (entre tramos, lotes o documentos): hasta entonces es «Pausando…».
-  // Un motor que no informa `paused` (eventos antiguos) se da por detenido en cuanto se acepta la orden.
-  const stopped = ctl.paused && (progress?.paused ?? true);
+  const stopped = isStopped(ctl.paused, progress?.paused);
+  // Repetir la anotación es inocuo (en la app ya la hace `useBatch`); sin control compartido es la única que hay.
+  useEffect(() => ctl.control.noteEngine(progress?.paused), [ctl.control, progress?.paused]);
   const pausing = ctl.paused && !stopped;
-  const elapsed = useElapsed(stopped);
+  const elapsed = useElapsed(ctl.control, stopped);
   const pct01 = clampPct(progress?.pct ?? 0);
   const pct = Math.round(pct01 * 100);
   const model = useMemo(() => deriveRun(progress, plan, stopped, docs), [progress, plan, stopped, docs]);

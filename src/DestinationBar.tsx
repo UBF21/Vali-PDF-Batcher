@@ -44,7 +44,9 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
       </span>
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="text-xs text-muted-foreground">{t("dest.saveTo")}</span>
-        <span className="truncate font-medium">{empty ? t("dest.choose") : settings.destination}</span>
+        <span className="truncate font-medium" data-vr-mask={empty ? undefined : ""}>
+          {empty ? t("dest.choose") : settings.destination}
+        </span>
       </span>
       {!empty && <span className="text-xs font-medium text-[var(--brand-text)]">{t("dest.change")}</span>}
     </Button>

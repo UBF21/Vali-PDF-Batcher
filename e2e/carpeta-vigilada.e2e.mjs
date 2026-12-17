@@ -200,8 +200,8 @@ describe("carpeta vigilada (spec G)", () => {
     await shot("306-vigilancia-en-cola");
     const frozen = lots().length;
     await menuButton("Lotes").click();
-    // Se reanuda la manual por el mismo comando que usa el botón (al volver a la vista, el botón de la escena se monta de nuevo).
-    assert.ok("ok" in (await rawInvoke("pause_merge", { paused: false })));
+    // Al volver a la vista, el botón conserva la pausa (vive en useBatch, no en el panel) y se reanuda pulsándolo.
+    await page.getByRole("button", { name: "Reanudar" }).click();
     await page.getByRole("button", { name: "Nuevo lote" }).waitFor({ timeout: 180000 });
     assert.ok(frozen < MANUAL, `la manual quedó en pausa a mitad (${frozen} de ${MANUAL})`);
     // La automática llega después, con su propio lote de 3 páginas.

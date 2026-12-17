@@ -93,6 +93,15 @@ describe("HistoryView", () => {
     expect(lots.textContent).toContain("Sellado");
   });
 
+  it("fechas, duración y destino se marcan como regiones dinámicas (data-vr-mask); el resultado y los lotes no", () => {
+    setup([ok]);
+    const masked = [...document.querySelectorAll("[data-vr-mask]")].map((e) => e.textContent);
+    expect(masked).toContain("C:/out");
+    expect(masked).toContain("01:05");
+    expect(masked.length).toBe(4);
+    expect(masked.some((m) => m?.includes("Lote_001.pdf"))).toBe(false);
+  });
+
   it("muestra los pendientes con su causa y las notas de una ejecución fallida", async () => {
     const failed = make("f", 500, { results: [], error: "Se perdió el disco." });
     const { user } = setup([warn, failed]);

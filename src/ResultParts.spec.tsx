@@ -57,6 +57,7 @@ describe("piezas del resultado", () => {
       </TooltipProvider>,
     );
     expect(screen.getByText("2 originales movidos a C:/x/P")).toBeTruthy();
+    expect(document.querySelector("[data-vr-mask]")?.textContent).toBe("C:/x/P");
   });
   it("las acciones llaman a sus callbacks", async () => {
     const onNew = vi.fn();

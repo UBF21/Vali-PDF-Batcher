@@ -57,7 +57,7 @@ export function PathRow({ icon: Icon, label, full, path, onOpen, onCopyError }: 
         <p className="truncate text-xs font-medium">{label}</p>
         <Tooltip>
           <TooltipTrigger asChild>
-            <p className="flex min-w-0 text-xs text-muted-foreground tabular-nums">
+            <p className="flex min-w-0 text-xs text-muted-foreground tabular-nums" data-vr-mask="">
               <span className="min-w-0 truncate">{head}</span>
               <span className="shrink-0">{tail}</span>
             </p>

@@ -19,11 +19,14 @@ const ORIGINALS = { copy: "history.detail.originalsCopy", move: "history.detail.
 
 type WhatKey = "history.detail.whatFolder" | "history.detail.whatLocation";
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+/** `dynamic`: dato que cambia de una corrida a otra (duración, rutas); la comparación visual lo tapa (`data-vr-mask`). */
+function Fact({ label, children, dynamic = false }: { label: string; children: React.ReactNode; dynamic?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-medium break-words tabular-nums">{children}</dd>
+      <dd className="text-sm font-medium break-words tabular-nums" data-vr-mask={dynamic ? "" : undefined}>
+        {children}
+      </dd>
     </div>
   );
 }
@@ -67,11 +70,15 @@ function Facts({ entry }: { entry: HistoryEntry }) {
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-6 gap-y-3 rounded-xl border bg-card p-4">
       <Fact label={t("history.result")}>{outcomeLabel(entry.outcome)}</Fact>
       <Fact label={t("history.detail.profile")}>{profileLabel(entry)}</Fact>
-      <Fact label={t("history.detail.duration")}>{durationLabel(entry.durationMs)}</Fact>
+      <Fact label={t("history.detail.duration")} dynamic>
+        {durationLabel(entry.durationMs)}
+      </Fact>
       <Fact label={t("history.detail.summary")}>{entryLine(entry)}</Fact>
-      <Fact label={t("history.detail.destination")}>{entry.destination}</Fact>
+      <Fact label={t("history.detail.destination")} dynamic>
+        {entry.destination}
+      </Fact>
       {entry.originals && (
-        <Fact label={t("history.detail.originals")}>
+        <Fact label={t("history.detail.originals")} dynamic>
           {t(ORIGINALS[entry.originals.mode as "copy" | "move"], { dir: entry.originals.dir })}
         </Fact>
       )}
@@ -145,7 +152,9 @@ export function HistoryDetail({ entry, onRemove }: { entry: HistoryEntry; onRemo
     <ScrollArea className="min-h-0">
       <section aria-label={t("history.detail.section")} className="flex flex-col gap-5 p-6 max-[900px]:p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="min-w-0 text-lg font-semibold tabular-nums">{whenLabel(entry.startedAt)}</h2>
+          <h2 className="min-w-0 text-lg font-semibold tabular-nums" data-vr-mask="">
+            {whenLabel(entry.startedAt)}
+          </h2>
           <DetailActions entry={entry} onOpen={open} onDelete={() => setDeleting(true)} />
         </div>
         <div aria-live="polite">

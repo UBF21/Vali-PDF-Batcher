@@ -25,7 +25,11 @@ function Met({ icon: Icon, label, children, note, extra }: { icon: ComponentType
           {children}
           <span className="truncate text-xs font-normal text-muted-foreground">{note}</span>
         </strong>
-        {extra && <small className="block truncate text-xs leading-tight text-muted-foreground tabular-nums">{extra}</small>}
+        {extra && (
+          <small data-vr-mask="" className="block truncate text-xs leading-tight text-muted-foreground tabular-nums">
+            {extra}
+          </small>
+        )}
       </div>
     </div>
   );
@@ -47,7 +51,9 @@ export function RunStats({ model, docsDone, pagesDone, elapsed, pct01 }: Props) 
         <NumberFlow value={pagesDone} locales={locale} />
       </Met>
       <Met icon={Clock} label={t("run.stats.elapsed")} note="" extra={eta === null ? null : t("run.stats.eta", { time: clock(eta) })}>
-        <span data-testid="run-elapsed">{clock(elapsed)}</span>
+        <span data-testid="run-elapsed" data-vr-mask="">
+          {clock(elapsed)}
+        </span>
       </Met>
     </div>
   );

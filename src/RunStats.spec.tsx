@@ -20,4 +20,9 @@ describe("RunStats", () => {
     render(<RunStats model={model} docsDone={3} pagesDone={30} elapsed={10} pct01={0.5} />);
     expect(screen.getByText(/faltan ~00:10/)).toBeTruthy();
   });
+  it("el tiempo y el estimado se marcan como regiones dinámicas para la comparación visual (data-vr-mask)", () => {
+    render(<RunStats model={model} docsDone={3} pagesDone={30} elapsed={10} pct01={0.5} />);
+    expect(screen.getByTestId("run-elapsed").hasAttribute("data-vr-mask")).toBe(true);
+    expect(screen.getByText(/faltan ~00:10/).hasAttribute("data-vr-mask")).toBe(true);
+  });
 });

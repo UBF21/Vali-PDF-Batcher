@@ -9,6 +9,7 @@ import { effectiveLookahead } from "./settings";
 import { useBlankPages } from "./hooks/useBlankPages";
 import { useProgressDwell } from "./hooks/useProgressDwell";
 import { useRetryFailed } from "./hooks/useRetryFailed";
+import { createRunControl } from "./runControl";
 import { newId } from "./versioned";
 import { moveBlock, moveInOrder, moveToLot as moveToLotOrder, rankOrder } from "./manualOrder";
 import { recalledRanks, rememberOrder } from "./memoryStore";
@@ -155,6 +156,8 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const [overwriteAsk, setOverwriteAsk] = useState<ConflictFile[] | null>(null);
   // Falta pedir la clave del cifrado de salida: mientras sea `true` la interfaz muestra el diálogo. La clave NO se guarda aquí.
   const [encryptAsk, setEncryptAsk] = useState(false);
+  // Pausa, cancelación y reloj de la corrida: aquí y no en el panel de progreso, que se desmonta al cambiar de vista.
+  const [runControl] = useState(() => createRunControl());
   // Reintento verificable de lotes fallidos (P4): re-ejecuta solo esos lotes con su identidad y funde el resultado.
   const failedRetry = useRetryFailed({
     phase,
@@ -162,6 +165,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     runningRef,
     runRef,
     onStart: () => {
+      runControl.reset();
       setProgress(null);
       setPhase("running");
     },
@@ -344,6 +348,10 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
       unlisteners.forEach((un) => un());
     };
   }, []);
+
+  // El reloj de la unión deja de contar cuando el motor confirma la pausa, también si el panel no está a la vista.
+  const enginePaused = progress?.paused;
+  useEffect(() => runControl.noteEngine(enginePaused), [runControl, enginePaused]);
 
   const ready =
     !!planned &&
@@ -563,6 +571,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     const runId = crypto.randomUUID();
     const own: OwnRun = { startedAt: Date.now(), settings, leftOut: left, runId, entryId: newId() };
     runRef.current = own;
+    runControl.reset();
     setLeftOut(left);
     setError(null);
     setStartError(null);
@@ -578,7 +587,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
       setStartError(manualStartError(e, describeError));
       setPhase("idle");
     });
-  }, [settings, ordered, ready, phase, previewing, passwords, blank.marked, failedRetry]);
+  }, [settings, ordered, ready, phase, previewing, passwords, blank.marked, failedRetry, runControl]);
 
   /**
    * Inicia la unión. Con la política «sobrescribir» primero pregunta al motor qué archivos del destino se reemplazarían y,
@@ -775,6 +784,8 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     canRetryFailed: phase === "finished" && failedRetry.hasLast(),
     cancel,
     pause,
+    /** Estado de «Pausar/Reanudar» y «Cancelar» de la corrida en curso (sobrevive al cambio de vista). */
+    runControl,
     reset,
   };
 }

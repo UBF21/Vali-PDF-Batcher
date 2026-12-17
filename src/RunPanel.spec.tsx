@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunPanel } from "./RunPanel";
+import { createRunControl } from "./runControl";
 import type { Plan, Progress } from "./types";
 
 const plan: Plan = {
@@ -99,6 +100,44 @@ describe("RunPanel · pausa", () => {
     await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
     await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RunPanel · cambio de vista (panel desmontado y vuelto a montar)", () => {
+  const paused = { ...progress, paused: true };
+  it("en pausa, al volver el botón dice «Reanudar» y reanudar llama a onPause(false)", async () => {
+    const control = createRunControl();
+    const onPause = vi.fn(async () => true);
+    const first = render(<RunPanel progress={paused} plan={plan} onCancel={() => undefined} onPause={onPause} control={control} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
+    await screen.findByRole("button", { name: "Reanudar" });
+    first.unmount();
+    render(<RunPanel progress={paused} plan={plan} onCancel={() => undefined} onPause={onPause} control={control} />);
+    expect(screen.getByRole("button", { name: "Reanudar" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/En pausa/);
+    await userEvent.click(screen.getByRole("button", { name: "Reanudar" }));
+    expect(onPause).toHaveBeenLastCalledWith(false);
+    await screen.findByRole("button", { name: "Pausar" });
+  });
+  it("cancelando, al volver sigue «Cancelando…» (no se ofrece cancelar dos veces)", async () => {
+    const control = createRunControl();
+    const onCancel = vi.fn(() => new Promise<boolean>(() => undefined));
+    const first = render(<RunPanel progress={progress} plan={plan} onCancel={onCancel} control={control} />);
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    first.unmount();
+    render(<RunPanel progress={progress} plan={plan} onCancel={onCancel} control={control} />);
+    const b = screen.getByRole("button", { name: /Cancelando/ }) as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+  it("el tiempo transcurrido no vuelve a cero al volver a montarse", () => {
+    let t = 0;
+    const control = createRunControl(() => t);
+    const first = render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} control={control} />);
+    first.unmount();
+    t = 125_000;
+    render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} control={control} />);
+    expect(screen.getByTestId("run-elapsed").textContent).toBe("02:05");
   });
 });
 
