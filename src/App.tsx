@@ -10,6 +10,8 @@ import { OverwriteDialog } from "./OverwriteDialog";
 import { SpaceDialog } from "./SpaceDialog";
 import { EncryptDialog } from "./EncryptDialog";
 import { useLinksNotice } from "./useLinksNotice";
+import { useLaunchRequest } from "./useLaunchRequest";
+import { LaunchNotice } from "./LaunchNotice";
 import { DestinationHintContext } from "./destinationHint";
 import { useDefaultDestination } from "./useDefaultDestination";
 import { useBatch } from "./hooks";
@@ -45,15 +47,18 @@ function readSidebarOpen(): boolean {
   }
 }
 
-/** Bienvenida de primera vez (o pedida desde la ayuda); al terminar se guarda onboarded=true. */
-function useWelcome(opts: { ready: boolean; onboarded: boolean; markDone: () => void; trySample: () => Promise<void> }) {
+/**
+ * Bienvenida de primera vez (o pedida desde la ayuda); al terminar se guarda onboarded=true. `suppressed`: la app se abrió con
+ * documentos desde otra aplicación (o aún no se sabe): la persona ya sabe qué quiere y la bienvenida automática no aparece (spec E §3.1).
+ */
+function useWelcome(opts: { ready: boolean; onboarded: boolean; suppressed: boolean; markDone: () => void; trySample: () => Promise<void> }) {
   const [forced, setForced] = useState(false);
   const finish = (tryExample: boolean) => {
     opts.markDone();
     setForced(false);
     if (tryExample) void opts.trySample();
   };
-  return { show: forced || (opts.ready && !opts.onboarded), showAgain: () => setForced(true), finish };
+  return { show: forced || (opts.ready && !opts.onboarded && !opts.suppressed), showAgain: () => setForced(true), finish };
 }
 
 export default function App() {
@@ -105,7 +110,6 @@ export default function App() {
   const goToBatch = useCallback(() => setView("batch"), []);
   const apply = useApplyProfile({ settings, update, profiles, batch, goToBatch });
   const trySample = useSample({ destination: settings.destination, updateSettings: patch, batch, goToBatch });
-  const welcome = useWelcome({ ready, onboarded: settings.onboarded, markDone: () => patch({ onboarded: true }), trySample });
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Revisar duplicados (paleta y Ctrl+Mayús+D): solo hay algo que revisar si hay grupos y la lista es editable.
   const dupes = useDupePanel();
@@ -134,6 +138,18 @@ export default function App() {
     baseRules: profiles.active.rules,
     onApply: apply.request,
   };
+  // Archivos recibidos por la línea de órdenes o desde otra ejecución (spec E): se añaden como al soltarlos; nunca se une solo.
+  const launch = useLaunchRequest({
+    ready,
+    batch,
+    settings,
+    patch,
+    profiles: profiles.all,
+    rulesModified: panelProfiles.modified,
+    applyProfile: apply.request,
+    goToBatch,
+  });
+  const welcome = useWelcome({ ready, onboarded: settings.onboarded, suppressed: !launch.checked || launch.startedWithPaths, markDone: () => patch({ onboarded: true }), trySample });
 
   if (!ready) return null;
   const pickDestination = async () => {
@@ -145,6 +161,7 @@ export default function App() {
       <AppSidebar view={view} onNavigate={setView} running={batch.phase === "running"} historyCount={history.entries.length} />
       {/* El contenedor de la vista es quien desplaza: la barra inferior de BatchView se pega a él (sticky). */}
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden border bg-card">
+        <LaunchNotice count={launch.queued?.paths.length ?? 0} running={batch.phase === "running"} onAdd={launch.addQueued} onDismiss={launch.dismissQueued} />
         <div
           key={view}
           className={`flex min-h-0 flex-1 flex-col overflow-hidden ${settled ? "animate-fade-in motion-reduce:animate-none" : ""}`}

@@ -825,6 +825,11 @@
       "sampled": "Sampled verification ({{pages}} pages).",
       "partial": "The verification was incomplete: {{what}} could not check it.",
       "checkWarnings": "qpdf reported {{count}} minor structure details (the first: {{first}})."
+    },
+    "launch": {
+      "unknownOption": "Unrecognized option: {{option}}",
+      "missingValue": "The option {{option}} is missing its value; it was ignored.",
+      "destRejected": "--dest “{{path}}” was ignored: it must be a local folder that exists or can be created inside an existing folder."
     }
   },
   "lots": {
@@ -1732,5 +1737,33 @@
       "badChar": "The password cannot contain line breaks or control characters.",
       "reason": "To continue: {{reason}}"
     }
+  },
+  "launch": {
+    "added_one": "{{count}} PDF was added from another application.",
+    "added_other": "{{count}} PDFs were added from another application.",
+    "nothingNew": "The PDFs received from another application were already in the list.",
+    "ignored_one": "{{count}} path was ignored: {{reason}}.",
+    "ignored_other": "{{count}} paths were ignored: {{reason}}.",
+    "reason": {
+      "missing": "do not exist",
+      "remote": "are network or device paths",
+      "relative": "are not absolute",
+      "notPdf": "are not PDFs",
+      "link": "are links outside what was chosen",
+      "tooMany": "there are too many",
+      "invalidName": "have an invalid name"
+    },
+    "docsCapped": "Only the first {{max}} PDFs received were added; the rest were ignored.",
+    "destSet": "Destination folder received from another application: {{path}}",
+    "destIgnored": "--dest was ignored because a destination is already set.",
+    "profileApplied": "The profile “{{name}}” received from another application was applied.",
+    "profileMissing": "There is no profile named “{{name}}”.",
+    "profileIgnored": "--profile was ignored because documents are already loaded.",
+    "profileModified": "--profile was ignored because the current rules have unsaved changes.",
+    "queued_one": "{{count}} new PDF was received from another application.",
+    "queued_other": "{{count}} new PDFs were received from another application.",
+    "queuedWait": "They can be added when the merge in progress finishes.",
+    "queuedAdd": "Add them",
+    "queuedDismiss": "Discard the received PDFs"
   }
 }

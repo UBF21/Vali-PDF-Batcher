@@ -206,18 +206,21 @@ async function launch(opts = {}) {
   const appUrl = embedded ? "http://tauri.localhost" : APP_URL;
   if (!embedded) assert.ok(await reachableWithin(DEV_URL), `Vite no está corriendo en ${DEV_URL} (ejecuta \`pnpm dev\`)`);
   assert.ok(fs.existsSync(exe), `Falta el binario: ${exe} (ejecuta cargo build en src-tauri)`);
-  app = spawn(exe, [], {
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`,
-      WEBVIEW2_USER_DATA_FOLDER: path.join(WORK, "webview"),
-      // Solo en el binario de depuración: abrir/mostrar se anota aquí en vez de abrir el Explorador (en release se ignora).
-      VALI_OPENER_LOG: OPENER_LOG,
-      // Solo depuración: ajustes del motor que una prueba concreta necesita (p. ej. un disco pequeño imaginario).
-      ...(opts.env ?? {}),
-    },
-  });
+  const env = {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}`,
+    WEBVIEW2_USER_DATA_FOLDER: path.join(WORK, "webview"),
+    // Solo en el binario de depuración: abrir/mostrar se anota aquí en vez de abrir el Explorador (en release se ignora).
+    VALI_OPENER_LOG: OPENER_LOG,
+    // Solo depuración: sin instancia única (spec E, R-E1). Las pruebas abren y cierran la app muchas veces y no deben entregar sus
+    // argumentos a otra ventana abierta; `opts.singleInstance` la deja activa para probarla.
+    VALI_E2E_NO_SINGLE: "1",
+    // Solo depuración: ajustes del motor que una prueba concreta necesita (p. ej. un disco pequeño imaginario).
+    ...(opts.env ?? {}),
+  };
+  if (opts.singleInstance) delete env.VALI_E2E_NO_SINGLE;
+  // `opts.args`: la línea de órdenes de la app (spec E), como la pasaría el Explorador o el descompresor. Sin shell.
+  app = spawn(exe, opts.args ?? [], { stdio: "ignore", env });
   const cdp = `http://127.0.0.1:${CDP_PORT}`;
   // Arranque en frío con la CPU ocupada (otra compilación, antivirus…): el límite es un tope, no una espera; en una máquina libre sale a los pocos segundos.
   await waitFor(() => reachable(`${cdp}/json/version`), "puerto de depuración de WebView2", 90000);
@@ -232,13 +235,41 @@ async function launch(opts = {}) {
   await sleep(1500);
 }
 
+/** Proceso de la app lanzada por `useApp` (para comprobar su ventana o que no haya otro). */
+export const appPid = () => app?.pid;
+
+/**
+ * Lanza el binario OTRA vez con `args`, como haría el Explorador («Abrir con») o el descompresor, con la app ya abierta (spec E §3.2).
+ * Con la instancia única activa, esta segunda ejecución entrega sus argumentos a la primera y termina: se resuelve con su código de
+ * salida y lo que tardó; si no termina en `ms`, se mata y la promesa falla.
+ */
+export function launchSecond(args, ms = 30000) {
+  const env = { ...process.env };
+  delete env.VALI_E2E_NO_SINGLE;
+  const started = Date.now();
+  const child = spawn(EXE, args, { stdio: "ignore", env });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`la segunda ejecución no terminó en ${ms} ms`));
+    }, ms);
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      resolve({ code, ms: Date.now() - started });
+    });
+  });
+}
+
 /** Registra el ciclo de vida de la app para el archivo de pruebas que lo llama. */
 /** `opts.exe`: binario con la interfaz embebida (p. ej. el de `target/release`, que lleva el build de producción); sin él, el de depuración con Vite. */
+/** `opts.args`/`opts.singleInstance`: línea de órdenes e instancia única (ver `launch`); `opts.settings`: ajustes con los que arranca. */
 export function useApp(opts = {}) {
   before(async () => {
     // El `after` de una suite anterior del mismo archivo borra WORK: se recrea para alojar la copia de los datos reales.
     fs.mkdirSync(WORK, { recursive: true });
     if (fs.existsSync(APPDATA)) fs.renameSync(APPDATA, BACKUP);
+    if (opts.settings) writeStore("settings", { ...BASE_SETTINGS, ...opts.settings });
     await launch(opts);
   });
 
@@ -460,7 +491,7 @@ export async function trackCommands(commands) {
           /* cuerpo binario */
         }
         const { password, ...rest } = args;
-        window.__tracked.push({ cmd: decodeURIComponent(m[1]), ...rest, hasPassword: !!password });
+        window.__tracked.push({ cmd: decodeURIComponent(m[1]), ...rest, hasPassword: !!password, at: Date.now() });
       }
       return realFetch(input, init);
     };

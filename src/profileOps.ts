@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { DEFAULT_PROFILE_ID, allProfiles, sanitizeRules, uniqueCopyName, validateName, type Profile, type ProfileRules, type ProfilesData } from "./profiles";
-import { newId } from "./versioned";
+import { fold, newId } from "./versioned";
 
 /** Resultado de una operación sobre los perfiles: los datos nuevos (los mismos si no cambió nada) y el motivo si se rechazó. */
 export interface OpResult {
@@ -50,4 +50,10 @@ export function replaceRules(d: ProfilesData, id: string, rules: ProfileRules): 
 /** Recuerda el último perfil aplicado; un id desconocido se ignora. */
 export function activateProfile(d: ProfilesData, id: string): ProfilesData {
   return id !== d.activeId && allProfiles(d.profiles).some((p) => p.id === id) ? { ...d, activeId: id } : d;
+}
+
+/** El perfil con ese nombre, sin distinguir mayúsculas ni acentos (como al validar nombres); para `--profile` (spec E §2). */
+export function findProfileByName(all: Profile[], name: string): Profile | undefined {
+  const key = fold(name.trim());
+  return key === "" ? undefined : all.find((p) => fold(p.name) === key);
 }

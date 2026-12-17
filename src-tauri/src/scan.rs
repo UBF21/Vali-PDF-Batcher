@@ -30,7 +30,7 @@ fn is_pdf_with(path: &Path, budget: &WaitBudget) -> bool {
 }
 
 /// Clave para detectar el mismo archivo: en Windows las rutas no distinguen mayúsculas y aceptan `/` y `\`.
-fn dedup_key(path: &str) -> String {
+pub fn dedup_key(path: &str) -> String {
     if cfg!(windows) {
         path.replace('/', "\\").to_lowercase()
     } else {

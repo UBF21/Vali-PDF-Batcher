@@ -6,7 +6,26 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 
-import { api } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { api, onLaunchRequest } from "./api";
+
+describe("argumentos de lanzamiento (spec E)", () => {
+  beforeEach(() => invoke.mockClear());
+
+  it("takeLaunchRequest consume la solicitud del motor y onLaunchRequest escucha «launch-request» sin datos", async () => {
+    const req = { paths: ["C:/a.pdf"], dest: null, profile: null, ignored: [], notices: [] };
+    invoke.mockResolvedValueOnce(req);
+    expect(await api.takeLaunchRequest()).toEqual(req);
+    expect(invoke.mock.calls).toEqual([["take_launch_request"]]);
+    const cb = vi.fn();
+    vi.mocked(listen).mockResolvedValueOnce(() => undefined);
+    await onLaunchRequest(cb);
+    const [event, handler] = vi.mocked(listen).mock.calls[0]!;
+    expect(event).toBe("launch-request");
+    (handler as (e: unknown) => void)({ payload: null });
+    expect(cb).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("abrir y mostrar", () => {
   beforeEach(() => invoke.mockClear());

@@ -7,6 +7,7 @@ pub mod encrypt;
 pub mod engine;
 pub mod i18n;
 pub mod indexsheet;
+pub mod launch;
 pub mod merge;
 pub mod models;
 pub mod originals;
@@ -774,15 +775,86 @@ fn build_engines(app: &AppHandle) -> Result<EngineSet, String> {
     Ok(EngineSet { merger: Arc::new(QpdfMerger::new(qpdf.clone()).with_reader(reader.clone())), reader, qpdf })
 }
 
+/// Lo que llegó por la línea de órdenes o desde otra ejecución, ya validado (spec E). Un solo consumo: devuelve y vacía.
+#[tauri::command]
+fn take_launch_request(launch: State<'_, launch::Launch>) -> launch::LaunchRequest {
+    launch.take()
+}
+
+/// Una segunda ejecución entregó sus argumentos (spec E §3.2): la ventana sale al frente y, si en 300 ms no llegan más
+/// ejecuciones, lo recibido se valida y se avisa a la interfaz con `launch-request` (la interfaz lo recoge con `take_launch_request`).
+fn on_second_instance(app: &AppHandle, argv: Vec<String>, _cwd: String) {
+    tray::restore_window(app);
+    let args = argv.into_iter().skip(1).map(std::ffi::OsString::from).collect();
+    if app.state::<launch::Launch>().push_raw(args, std::time::Instant::now()) {
+        let app = app.clone();
+        std::thread::spawn(move || deliver_launch_after_pause(&app));
+    }
+}
+
+fn deliver_launch_after_pause(app: &AppHandle) {
+    let state = app.state::<launch::Launch>();
+    while let Some(wait) = state.remaining(std::time::Instant::now()).filter(|w| !w.is_zero()) {
+        std::thread::sleep(wait);
+    }
+    let (raw, dropped) = state.take_raw();
+    let request = launch::validate_all(raw, dropped);
+    if request.is_empty() {
+        return;
+    }
+    state.add(request);
+    if let Err(e) = app.emit("launch-request", ()) {
+        eprintln!("no se pudo avisar de los archivos recibidos: {e}");
+    }
+}
+
+/// La instancia única se omite solo en el binario de depuración y solo si el e2e lo pide (`VALI_E2E_NO_SINGLE`): las pruebas
+/// lanzan y cierran la app muchas veces y no deben entregar sus argumentos a otra ventana abierta (spec E, R-E1).
+fn single_instance_enabled() -> bool {
+    !(cfg!(debug_assertions) && std::env::var_os("VALI_E2E_NO_SINGLE").is_some())
+}
+
+/// Los argumentos de esta ejecución (arranque en frío): se validan antes de abrir la interfaz, que los recoge al estar lista.
+fn take_startup_args(app: &tauri::App) {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if !args.is_empty() {
+        app.state::<launch::Launch>().add(launch::validate(launch::parse_args(&args)));
+    }
+}
+
+/// Estado que depende de la app ya creada: motores, cachés y los argumentos de esta ejecución.
+fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    // Contraseñas en claro de una ejecución anterior que murió a mitad de una unión.
+    engine::qpdf::ArgsFile::remove_orphans(&std::env::temp_dir(), std::time::Duration::from_secs(3600));
+    // Si faltan los motores la app arranca igual; los comandos devuelven el error.
+    let engines = build_engines(app.handle());
+    if let Err(e) = &engines {
+        eprintln!("motores PDF no disponibles: {e}");
+    }
+    app.manage(Engines(engines));
+    // Caché de miniaturas (spec §12.6): en la carpeta de datos de la app, con tope de 500 MB.
+    let thumbs_dir = app.path().app_data_dir().map_or_else(|_| std::env::temp_dir().join("vali-thumbs"), |d| d.join("thumbs"));
+    app.manage(Arc::new(thumbs::ThumbCache::new(thumbs_dir, thumbs::DEFAULT_LIMIT)));
+    app.manage(Arc::new(pagesizes::SizeCache::default()));
+    take_startup_args(app);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Primera de la cadena (requisito del plugin): una segunda ejecución entrega sus argumentos y termina antes de montar nada.
+    if single_instance_enabled() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(on_second_instance));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Runner::default())
         .manage(BlankState::default())
         .manage(tray::TrayState::default())
+        .manage(launch::Launch::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
@@ -790,25 +862,11 @@ pub fn run() {
                 }
             }
         })
-        .setup(|app| {
-            // Contraseñas en claro de una ejecución anterior que murió a mitad de una unión.
-            engine::qpdf::ArgsFile::remove_orphans(&std::env::temp_dir(), std::time::Duration::from_secs(3600));
-            // Si faltan los motores la app arranca igual; los comandos devuelven el error.
-            let engines = build_engines(app.handle());
-            if let Err(e) = &engines {
-                eprintln!("motores PDF no disponibles: {e}");
-            }
-            app.manage(Engines(engines));
-            // Caché de miniaturas (spec §12.6): en la carpeta de datos de la app, con tope de 500 MB.
-            let thumbs_dir = app.path().app_data_dir().map_or_else(|_| std::env::temp_dir().join("vali-thumbs"), |d| d.join("thumbs"));
-            app.manage(Arc::new(thumbs::ThumbCache::new(thumbs_dir, thumbs::DEFAULT_LIMIT)));
-            app.manage(Arc::new(pagesizes::SizeCache::default()));
-            Ok(())
-        })
+        .setup(setup_app)
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
             open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, page_sizes, thumb_stats, detect_blank_pages, cancel_blank, render_page,
-            set_tray_prefs, tray_status, tray_activate, dir_status,
+            set_tray_prefs, tray_status, tray_activate, dir_status, take_launch_request,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));

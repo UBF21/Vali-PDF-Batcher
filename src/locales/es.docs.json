@@ -721,6 +721,44 @@
           }
         }
       },
+      "otraApp": {
+        "title": "Abrir desde otra aplicación",
+        "lead": "Cómo llegan PDFs a la lista desde el Explorador, desde la línea de órdenes o desde otra herramienta, sin unir nada hasta que lo pidas.",
+        "points": {
+          "i01": {
+            "title": "«Abrir con» del Explorador",
+            "text": "Selecciona uno o varios PDF, clic derecho, «Abrir con» y «Elegir otra aplicación»; busca Vali-PDF-Batcher. Los documentos se añaden a la lista como si los soltaras. La aplicación no se registra como visor de PDF predeterminado."
+          },
+          "i02": {
+            "title": "Línea de órdenes",
+            "text": "Vali-PDF-Batcher.exe [opciones] [--] [ruta …]. Cada ruta es un PDF o una carpeta, escrita completa (C:\\…); las carpetas se recorren según «Incluir subcarpetas» de Ajustes. Tras «--» todo se toma como ruta, aunque empiece por un guion."
+          },
+          "i03": {
+            "title": "--dest <carpeta>",
+            "text": "Propone la carpeta de destino. Se usa si aún no hay destino elegido o si la lista estaba vacía; si no, se ignora con un aviso. Debe ser una carpeta local que exista o que se pueda crear dentro de una existente."
+          },
+          "i04": {
+            "title": "--profile <nombre>",
+            "text": "Aplica el perfil con ese nombre (sin distinguir mayúsculas ni acentos) solo si la lista estaba vacía y las reglas no tienen cambios sin guardar. Si no existe, se avisa."
+          },
+          "i05": {
+            "title": "Nunca une sola",
+            "text": "Abrir con argumentos solo añade documentos a la lista. Revisa los lotes y pulsa «Unir». No hay ninguna opción para iniciar la unión ni para pasar contraseñas."
+          },
+          "i06": {
+            "title": "Una sola ventana",
+            "text": "Si la aplicación ya está abierta, la nueva ejecución le entrega sus rutas, la trae al frente (también si estaba minimizada o en la bandeja) y se cierra. Varias ejecuciones seguidas, como «Abrir con» con muchos archivos, se juntan en una sola entrega."
+          },
+          "i07": {
+            "title": "Con una unión en curso",
+            "text": "Los PDFs recibidos esperan: aparece el aviso «Hay N PDFs nuevos recibidos de otra aplicación» y, al terminar, el botón «Añadirlos» los carga en un lote nuevo. También puedes descartarlos."
+          },
+          "i08": {
+            "title": "Qué se ignora",
+            "text": "Rutas relativas, de red (\\\\servidor\\…, unidades de red), URL, dispositivos, inexistentes, que no son PDF o enlaces que salen a la red; opciones no reconocidas. Un único aviso cuenta lo ignorado y por qué; el resto entra igual."
+          }
+        }
+      },
       "problemas": {
         "title": "Solución de problemas",
         "lead": "Qué significan los avisos más comunes y qué hacer.",

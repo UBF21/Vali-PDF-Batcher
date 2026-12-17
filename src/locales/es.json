@@ -825,6 +825,11 @@
       "sampled": "Verificación por muestreo ({{pages}} páginas).",
       "partial": "La verificación quedó incompleta: {{what}} no pudo comprobarlo.",
       "checkWarnings": "qpdf avisó de {{count}} detalles menores en la estructura (el primero: {{first}})."
+    },
+    "launch": {
+      "unknownOption": "Opción no reconocida: {{option}}",
+      "missingValue": "A la opción {{option}} le falta su valor; se ignoró.",
+      "destRejected": "Se ignoró --dest «{{path}}»: debe ser una carpeta local que exista o que se pueda crear dentro de una carpeta existente."
     }
   },
   "lots": {
@@ -1732,5 +1737,33 @@
       "badChar": "La contraseña no puede llevar saltos de línea ni caracteres de control.",
       "reason": "Para continuar: {{reason}}"
     }
+  },
+  "launch": {
+    "added_one": "Se añadió {{count}} PDF desde otra aplicación.",
+    "added_other": "Se añadieron {{count}} PDFs desde otra aplicación.",
+    "nothingNew": "Los PDFs recibidos de otra aplicación ya estaban en la lista.",
+    "ignored_one": "Se ignoró {{count}} ruta: {{reason}}.",
+    "ignored_other": "Se ignoraron {{count}} rutas: {{reason}}.",
+    "reason": {
+      "missing": "no existen",
+      "remote": "son de red o dispositivos",
+      "relative": "no son absolutas",
+      "notPdf": "no son PDF",
+      "link": "son enlaces fuera de lo elegido",
+      "tooMany": "hay demasiadas",
+      "invalidName": "tienen un nombre no válido"
+    },
+    "docsCapped": "Solo se añadieron los primeros {{max}} PDFs recibidos; el resto se ignoró.",
+    "destSet": "Carpeta de destino recibida de otra aplicación: {{path}}",
+    "destIgnored": "Se ignoró --dest porque ya hay un destino elegido.",
+    "profileApplied": "Se aplicó el perfil «{{name}}» recibido de otra aplicación.",
+    "profileMissing": "No existe el perfil «{{name}}».",
+    "profileIgnored": "Se ignoró --profile porque ya hay documentos cargados.",
+    "profileModified": "Se ignoró --profile porque las reglas actuales tienen cambios sin guardar.",
+    "queued_one": "Hay {{count}} PDF nuevo recibido de otra aplicación.",
+    "queued_other": "Hay {{count}} PDFs nuevos recibidos de otra aplicación.",
+    "queuedWait": "Se podrán añadir cuando termine la unión en curso.",
+    "queuedAdd": "Añadirlos",
+    "queuedDismiss": "Descartar los PDFs recibidos"
   }
 }

@@ -721,6 +721,44 @@
           }
         }
       },
+      "otraApp": {
+        "title": "Opening from another application",
+        "lead": "How PDFs reach the list from File Explorer, the command line or another tool, without merging anything until you ask.",
+        "points": {
+          "i01": {
+            "title": "File Explorer “Open with”",
+            "text": "Select one or more PDFs, right-click, “Open with” and “Choose another app”; look for Vali-PDF-Batcher. The documents are added to the list as if you dropped them. The application does not register as the default PDF viewer."
+          },
+          "i02": {
+            "title": "Command line",
+            "text": "Vali-PDF-Batcher.exe [options] [--] [path …]. Each path is a PDF or a folder, written in full (C:\\…); folders are scanned according to “Include subfolders” in Settings. After “--” everything is taken as a path, even if it starts with a dash."
+          },
+          "i03": {
+            "title": "--dest <folder>",
+            "text": "Proposes the destination folder. It is used if no destination is set yet or if the list was empty; otherwise it is ignored with a notice. It must be a local folder that exists or can be created inside an existing one."
+          },
+          "i04": {
+            "title": "--profile <name>",
+            "text": "Applies the profile with that name (ignoring case and accents) only if the list was empty and the rules have no unsaved changes. If it does not exist, you are told."
+          },
+          "i05": {
+            "title": "Never merges on its own",
+            "text": "Opening with arguments only adds documents to the list. Review the batches and press “Merge”. There is no option to start the merge or to pass passwords."
+          },
+          "i06": {
+            "title": "A single window",
+            "text": "If the application is already open, the new launch hands over its paths, brings the window to the front (also if it was minimized or in the tray) and closes. Several launches in a row, like “Open with” on many files, are combined into a single delivery."
+          },
+          "i07": {
+            "title": "With a merge in progress",
+            "text": "The received PDFs wait: the notice “N new PDFs were received from another application” appears and, when the merge finishes, the “Add them” button loads them into a new batch. You can also discard them."
+          },
+          "i08": {
+            "title": "What is ignored",
+            "text": "Relative paths, network paths (\\\\server\\…, mapped network drives), URLs, devices, missing files, files that are not PDFs or links that lead to the network; unrecognized options. A single notice counts what was ignored and why; the rest gets in anyway."
+          }
+        }
+      },
       "problemas": {
         "title": "Troubleshooting",
         "lead": "What the most common notices mean and what to do.",

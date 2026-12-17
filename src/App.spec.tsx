@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { api, onAnalyzeProgress, onFinished, onProgress, pickFolder } from "./api";
+import { api, onAnalyzeProgress, onFinished, onLaunchRequest, onProgress, pickFolder } from "./api";
 import { rulesOf } from "./profiles";
 import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Settings } from "./types";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -24,6 +24,7 @@ vi.mock("./api", () => ({
     openPath: vi.fn(),
     revealPath: vi.fn(),
     dirStatus: vi.fn(),
+    takeLaunchRequest: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -33,9 +34,10 @@ vi.mock("./api", () => ({
   pickSavePath: vi.fn(),
   onCloseRequested: vi.fn(async () => () => undefined),
   onTrayExitRequested: vi.fn(async () => () => undefined),
+  onLaunchRequest: vi.fn(),
   destroyWindow: vi.fn(),
 }));
-vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 // El manejador de «soltar archivos» queda a mano para cargar documentos en las pruebas.
 const dnd = vi.hoisted(() => ({ handler: null as null | ((e: { payload: unknown }) => void) }));
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -76,6 +78,8 @@ beforeEach(() => {
     return () => undefined;
   });
   vi.mocked(onAnalyzeProgress).mockResolvedValue(() => undefined);
+  vi.mocked(onLaunchRequest).mockResolvedValue(() => undefined);
+  mocked.takeLaunchRequest.mockResolvedValue({ paths: [], dest: null, profile: null, ignored: [], notices: [] });
 });
 afterEach(cleanup);
 
@@ -94,6 +98,18 @@ describe("App", () => {
     await userEvent.click(screen.getByRole("button", { name: "Saltar" }));
     await waitFor(() => expect(mocked.saveStore).toHaveBeenCalledWith("settings", expect.objectContaining({ onboarded: true })));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("abierta con documentos desde otra aplicación no muestra la bienvenida (ni marca onboarded) y los carga", async () => {
+    stored({ onboarded: false });
+    mocked.takeLaunchRequest.mockResolvedValue({ paths: ["C:/t/a.pdf"], dest: null, profile: null, ignored: [], notices: [] });
+    mocked.expandPaths.mockImplementation(async (p) => p);
+    mocked.analyzePdfs.mockResolvedValue([]);
+    mocked.planLots.mockResolvedValue({ plan: { lots: [], excluded: [] }, unlocked: [] } as never);
+    renderApp();
+    await waitFor(() => expect(mocked.expandPaths).toHaveBeenCalledWith(["C:/t/a.pdf"], true));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocked.saveStore).not.toHaveBeenCalledWith("settings", expect.objectContaining({ onboarded: true }));
   });
 
   it("si ya se vio la bienvenida no se muestra", async () => {

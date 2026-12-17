@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AnalyzeProgress, BlankResult, BlankSensitivity, ConflictFile, DirStatus, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet, TrayStatus } from "./types";
+import type { LaunchRequest } from "./launch";
 
 export const api = {
   /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
@@ -52,6 +53,8 @@ export const api = {
   pageSizes: (path: string, password?: string) => invoke<[number, number][]>("page_sizes", { path, password: password ?? null }),
   /** ¿Existe esta carpeta, es local y se puede escribir en ella? Solo mira; no crea nada (P2). */
   dirStatus: (path: string) => invoke<DirStatus>("dir_status", { path }),
+  /** Lo recibido por la línea de órdenes o desde otra ejecución, ya validado por el motor (spec E). Un solo consumo: lo vacía. */
+  takeLaunchRequest: () => invoke<LaunchRequest>("take_launch_request"),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
   saveStore: (name: string, data: unknown) => invoke<void>("save_store", { name, data }),
 };
@@ -80,6 +83,8 @@ export async function onCloseRequested(shouldBlock: () => boolean): Promise<Unli
 }
 /** «Salir» desde la bandeja con una unión en curso: Rust muestra la ventana y la interfaz pregunta antes de cerrar. */
 export const onTrayExitRequested = (cb: () => void): Promise<UnlistenFn> => listen("tray-exit-requested", () => cb());
+/** Otra ejecución entregó archivos (spec E §3.2): el evento no lleva datos; se recogen con `api.takeLaunchRequest`. */
+export const onLaunchRequest = (cb: () => void): Promise<UnlistenFn> => listen("launch-request", () => cb());
 /** Cierra la ventana sin volver a pedir confirmación. */
 export const destroyWindow = (): Promise<void> => getCurrentWindow().destroy();
 

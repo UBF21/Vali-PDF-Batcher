@@ -56,8 +56,13 @@ fn is_reserved_name(component: &str) -> bool {
     RESERVED.contains(&stem.as_str())
 }
 
+/// Algún componente de la ruta es un nombre reservado de dispositivo (`CON`, `NUL`, `COM1`…, también con extensión).
+pub fn has_reserved_name(path: &Path) -> bool {
+    path.components().filter_map(|c| if let Component::Normal(n) = c { n.to_str() } else { None }).any(is_reserved_name)
+}
+
 /// Defectos de la estructura que no dependen del disco. `None` = estructuralmente aceptable.
-fn structure_problem(path: &Path) -> Option<Kind> {
+pub fn structure_problem(path: &Path) -> Option<Kind> {
     let text = path.to_string_lossy();
     if text.trim().is_empty() || text.contains('\0') {
         return Some(Kind::Invalid);
@@ -74,8 +79,7 @@ fn structure_problem(path: &Path) -> Option<Kind> {
     if after_drive.contains(':') {
         return Some(Kind::Invalid);
     }
-    let reserved = path.components().filter_map(|c| if let Component::Normal(n) = c { n.to_str() } else { None }).any(is_reserved_name);
-    if reserved {
+    if has_reserved_name(path) {
         return Some(Kind::Invalid);
     }
     None
@@ -206,6 +210,13 @@ mod tests {
         for t in invalid {
             assert_eq!(classify(Path::new(t)), Kind::Invalid, "{t:?}");
         }
+    }
+
+    #[test]
+    fn reserved_device_names_are_found_in_any_component() {
+        assert!(has_reserved_name(Path::new(r"C:\x\CON")));
+        assert!(has_reserved_name(Path::new(r"C:\nul.pdf\a.pdf")));
+        assert!(!has_reserved_name(Path::new(r"C:\consola\a.pdf")));
     }
 
     #[test]

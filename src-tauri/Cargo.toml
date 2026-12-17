@@ -27,6 +27,8 @@ tauri = { version = "2.13.0", features = ["tray-icon"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-opener = "2.7.3"
+# Instancia única (spec E §3.2): una segunda ejecución («Abrir con», el descompresor) entrega sus argumentos a la ventana abierta.
+tauri-plugin-single-instance = "2.5.5"
 zeroize = { version = "1.9.2", features = ["derive"] }
 
 [build-dependencies]

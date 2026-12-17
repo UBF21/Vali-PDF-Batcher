@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activateProfile, createProfile, duplicateProfile, removeProfile, renameProfile, replaceRules } from "./profileOps";
-import { DEFAULT_PROFILE_ID, defaultRules, rulesOf, type ProfilesData } from "./profiles";
+import { activateProfile, createProfile, duplicateProfile, findProfileByName, removeProfile, renameProfile, replaceRules } from "./profileOps";
+import { DEFAULT_PROFILE_ID, allProfiles, defaultRules, rulesOf, type ProfilesData } from "./profiles";
 import { DEFAULT_SETTINGS } from "./types";
 
 const rules = rulesOf({ ...DEFAULT_SETTINGS, maxPages: 7 });
@@ -41,5 +41,17 @@ describe("operaciones sobre perfiles", () => {
     expect(activateProfile(base, "a").activeId).toBe("a");
     expect(activateProfile(base, "zzz")).toBe(base);
     expect(activateProfile(base, DEFAULT_PROFILE_ID)).toBe(base);
+  });
+});
+
+describe("findProfileByName (--profile)", () => {
+  const all = allProfiles([{ id: "f", name: "Facturación", rules: defaultRules(), updatedAt: 1 }]);
+  it("encuentra sin distinguir mayúsculas, acentos ni espacios de los extremos; también el predeterminado", () => {
+    expect(findProfileByName(all, "  FACTURACION ")?.id).toBe("f");
+    expect(findProfileByName(all, "predeterminado")?.id).toBe(DEFAULT_PROFILE_ID);
+  });
+  it("un nombre que no existe o vacío no encuentra nada", () => {
+    expect(findProfileByName(all, "Otro")).toBeUndefined();
+    expect(findProfileByName(all, "  ")).toBeUndefined();
   });
 });

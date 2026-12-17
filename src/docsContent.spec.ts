@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "conservar", "cancelar", "bandeja", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "conservar", "cancelar", "bandeja", "otraApp", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -110,6 +110,13 @@ describe("DOCS", () => {
     const ts = readFileSync(new URL("./report.ts", import.meta.url), "utf8");
     const text = allText(topicById("reporte")!).join(" ");
     for (const col of text.match(/[a-z]+(?:_[a-z]+)+/g) ?? []) expect(ts, col).toContain(`"${col}"`);
+  });
+
+  it("la ayuda de abrir desde otra aplicación explica la sintaxis, las opciones, la ventana única y que nunca une sola (spec E)", () => {
+    const text = allText(topicById("otraApp")!).join(" ");
+    for (const must of ["Abrir con", "[opciones] [--] [ruta …]", "--dest", "--profile", "Unir", "contraseñas", "al frente", "Añadirlos", "relativas", "de red"]) {
+      expect(text, must).toContain(must);
+    }
   });
 
   it("la ayuda de la bandeja dice que viene apagada, qué hace la X y cómo se sale sin cortar una unión", () => {
