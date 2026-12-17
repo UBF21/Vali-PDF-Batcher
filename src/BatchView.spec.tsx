@@ -747,6 +747,27 @@ describe("BatchView: plan exportable y archivos solo en la nube (lote F)", () =>
     expect(screen.getByText(/Solo en la nube · no se unirá/)).toBeTruthy();
   });
 
+  it("un documento enorme muestra el aviso de tiempo estimado antes de unir, junto a los demás avisos del plan", async () => {
+    mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => ({ ...doc(p.split("/").pop()!), ...(p.endsWith("enorme.pdf") ? { pages: 3000 } : {}) })));
+    mocked.planLots.mockImplementation(async (docs) => ({
+      docs,
+      plan: {
+        lots: [{ n: 1, docs: docs.map((_, i) => i), pages: 3010, estBytes: 100, exceeds: true }],
+        pending: [],
+        stats: { lots: 1, pages: 3010, fill: 1, estBytes: 100, low: 0, exceeds: 1, estSeconds: 2 },
+      },
+    }));
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    await screen.findByRole("button", { name: "Exportar plan" });
+    expect(screen.queryByTestId("time-notice")).toBeNull();
+    await drop("C:/in/enorme.pdf");
+    const note = await screen.findByTestId("time-notice");
+    expect(note.getAttribute("role")).toBe("status");
+    expect(note.textContent).toBe("1 documento enorme (más de 500 páginas o 500 MB): unir puede tardar unos 00:02 (min:s, estimación).");
+    expect(note.closest('[data-testid="plan-notes"]')).toBeTruthy();
+  });
+
   it("un documento en uso por otro programa se avisa, queda pendiente y «Reintentar lectura» lo vuelve a leer", async () => {
     let reads = 0;
     mocked.analyzePdfs.mockImplementation(async (paths) =>

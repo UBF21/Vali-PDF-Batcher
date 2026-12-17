@@ -170,6 +170,7 @@ pub fn plan_lots(docs: &[DocInfo], cfg: &PlanConfig) -> Result<Plan, String> {
         exceeds: lots.iter().filter(|l| l.exceeds).count() as u32,
         fill_before,
         advanced: lots.iter().map(|l| l.advanced.len() as u32).sum(),
+        est_seconds: crate::merge_time::plan_seconds(&lots),
     };
     Ok(Plan { lots, pending, stats })
 }
@@ -373,6 +374,19 @@ mod tests {
         // Límites grandes pero razonables siguen funcionando.
         let big = PlanConfig { max_pages: Some(1_000_000), max_bytes: Some(1 << 40), slack_percent: 5, exceeds_ignores_slack: true, split_oversized: false, fill_lookahead: 0 };
         assert!(plan_lots(&[doc(10, 1)], &big).is_ok());
+    }
+
+    #[test]
+    fn stats_carry_the_estimated_merge_time_of_the_lots() {
+        let docs: Vec<_> = (0..30).map(|i| doc(40 + i, 2_000_000)).collect();
+        let plan = plan_lots(&docs, &cfg(150)).unwrap();
+        assert_eq!(plan.stats.est_seconds, crate::merge_time::plan_seconds(&plan.lots));
+        assert!(plan.stats.est_seconds >= 1);
+        let json = serde_json::to_value(&plan.stats).unwrap();
+        assert_eq!(json["estSeconds"], plan.stats.est_seconds);
+        // Un plan guardado antes de existir el campo se lee con 0.
+        let old: PlanStats = serde_json::from_str(r#"{"lots":1,"pages":3,"fill":0.0,"estBytes":1,"low":0,"exceeds":0}"#).unwrap();
+        assert_eq!(old.est_seconds, 0);
     }
 
     #[test]

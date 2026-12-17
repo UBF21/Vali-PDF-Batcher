@@ -21,4 +21,12 @@ describe("WatchIndicator", () => {
     await userEvent.click(screen.getByRole("button", { name: "Detener" }));
     expect([onOpen.mock.calls.length, onStop.mock.calls.length]).toEqual([1, 1]);
   });
+
+  it("los dos botones miden al menos 40 px (P10): el icono no se encoge a 32 px con la barra plegada", () => {
+    render(<WatchIndicator active folder="C:\Entrada" onStop={vi.fn()} onOpen={vi.fn()} />);
+    const eye = screen.getByRole("button", { name: "Vigilando: C:\\Entrada" }).className.split(/\s+/);
+    expect(eye).toContain("size-10");
+    expect(eye.some((c) => /^size-[6-9]$/.test(c))).toBe(false);
+    expect(screen.getByRole("button", { name: "Detener" }).className.split(/\s+/)).toContain("h-10");
+  });
 });

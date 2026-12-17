@@ -85,6 +85,8 @@ export interface PlanStats {
   /** Aprovechamiento del plan sin optimizar relleno (solo con el modo encendido y límite de páginas). */
   fillBefore?: number | null;
   advanced?: number;
+  /** Segundos estimados de la unión (spec §13; `merge_time.rs`). Falta en planes de versiones anteriores. */
+  estSeconds?: number;
 }
 export interface Plan {
   lots: Lot[];

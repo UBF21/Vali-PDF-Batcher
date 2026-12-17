@@ -40,8 +40,11 @@ export function TextTip<T extends ElementType = "span">({ as, tip, focusable, cl
   }, [children]);
   // Sin `tip` el tooltip repite el propio texto (solo si es una cadena); con `tip` undefined explícito de un hijo no textual, no hay tooltip.
   const content = tip ?? (typeof children === "string" ? children : undefined);
+  const reachable = focusable || clipped;
+  // `data-hit="tip"`: enfocable solo para LEER su consejo con el teclado; no es un objetivo táctil (el Tooltip de Radix no se abre con
+  // el dedo y tocarlo no hace nada). El rastreador de objetivos táctiles (P10) lo declara como excepción.
   const el = (
-    <Tag ref={ref} className={className} tabIndex={focusable || clipped ? 0 : undefined} {...rest}>
+    <Tag ref={ref} className={className} tabIndex={reachable ? 0 : undefined} data-hit={reachable ? "tip" : undefined} {...rest}>
       {children}
     </Tag>
   );

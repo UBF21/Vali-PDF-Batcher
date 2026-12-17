@@ -9,6 +9,7 @@ pub mod i18n;
 pub mod indexsheet;
 pub mod launch;
 pub mod merge;
+pub mod merge_time;
 pub mod models;
 pub mod originals;
 pub mod naming;
@@ -1633,3 +1634,7 @@ mod tests {
 #[cfg(test)]
 #[path = "lib_retry_tests.rs"]
 mod retry_tests;
+
+#[cfg(test)]
+#[path = "plan_timing_tests.rs"]
+mod plan_timing_tests;

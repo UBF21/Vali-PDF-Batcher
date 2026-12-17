@@ -168,6 +168,9 @@ pub struct PlanStats {
     /// Documentos adelantados en total.
     #[serde(default)]
     pub advanced: u32,
+    /// Segundos estimados de unir el plan (`merge_time.rs`; aviso de tiempo previo a unir, spec §13).
+    #[serde(default)]
+    pub est_seconds: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

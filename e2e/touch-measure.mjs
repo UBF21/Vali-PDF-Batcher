@@ -4,12 +4,24 @@
 
 export const MIN_TARGET = 40;
 
-/** Elementos interactivos que cuentan como objetivo táctil. */
-export const INTERACTIVE =
-  'button, a[href], input, select, textarea, summary, [role=button], [role=checkbox], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=radio], [role=combobox]';
+/**
+ * Elementos interactivos que cuentan como objetivo táctil: los de la spec §3.10 más enlaces y controles ARIA que no son `<button>`
+ * (link, slider, spinbutton, treeitem, gridcell enfocable), asas de arrastre y CUALQUIER elemento que se alcance con el tabulador
+ * (`tabindex="0"`: filas de la lista, textos con explicación emergente).
+ */
+export const INTERACTIVE = [
+  "button", "a[href]", "input", "select", "textarea", "summary",
+  "[role=button]", "[role=link]", "[role=checkbox]", "[role=switch]", "[role=tab]", "[role=menuitem]", "[role=menuitemcheckbox]",
+  "[role=menuitemradio]", "[role=option]", "[role=radio]", "[role=combobox]", "[role=slider]", "[role=spinbutton]", "[role=treeitem]",
+  "[role=gridcell][tabindex]", "[data-drag-handle]", '[tabindex="0"]',
+].join(", ");
 
-/** Excepciones cerradas: enlaces en línea (data-hit="inline"), barras de desplazamiento y asas de Resizable. */
-export const WHITELIST = '[data-hit="inline"], [data-slot="scroll-area-scrollbar"], [data-slot="resizable-handle"], [data-panel-resize-handle-id]';
+/**
+ * Excepciones cerradas: enlaces en línea (data-hit="inline"), barras de desplazamiento, asas de Resizable y textos que solo se
+ * enfocan para leer su consejo con el teclado (data-hit="tip", `TextTip`: el Tooltip de Radix no se abre con el dedo y tocarlos no
+ * hace nada, así que no son objetivos táctiles; esta última se añadió al medir también lo que tiene `tabindex="0"`).
+ */
+export const WHITELIST = '[data-hit="inline"], [data-slot="scroll-area-scrollbar"], [data-slot="resizable-handle"], [data-panel-resize-handle-id], [data-hit="tip"]';
 
 /** Tamaño efectivo: lo mayor entre la caja visible y la caja del ::after (área de impacto), por dimensión. */
 export function effectiveSize(box, after) {

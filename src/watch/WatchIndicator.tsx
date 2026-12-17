@@ -22,7 +22,7 @@ export function WatchIndicator({ active, folder, onStop, onOpen }: Props) {
   return (
     <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-2 py-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
       <Hint label={label} side="right">
-        <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-primary" aria-label={label} onClick={onOpen}>
+        <Button type="button" variant="ghost" size="icon" className="shrink-0 text-primary" aria-label={label} onClick={onOpen}>
           <Eye className="animate-pulse motion-reduce:animate-none" aria-hidden />
         </Button>
       </Hint>

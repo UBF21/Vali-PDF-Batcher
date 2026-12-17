@@ -61,5 +61,14 @@ describe("TextTip", () => {
   it("no es enfocable si no esta recortado ni se pide", () => {
     render(<TextTip tip="x" data-testid="n">a</TextTip>);
     expect(screen.getByTestId("n").hasAttribute("tabindex")).toBe(false);
+    expect(screen.getByTestId("n").hasAttribute("data-hit")).toBe(false);
+  });
+
+  it("enfocable solo para leer el consejo: se marca data-hit=tip (excepción declarada del objetivo táctil) y tocarlo no lo abre", async () => {
+    render(<TextTip focusable tip="C:/ruta/completa" data-testid="n">ruta</TextTip>);
+    const el = screen.getByTestId("n");
+    expect(el.getAttribute("data-hit")).toBe("tip");
+    await userEvent.pointer({ keys: "[TouchA]", target: el });
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ import { RunPanel } from "./RunPanel";
 import { BlankNotices } from "./BlankNotices";
 import { BlankDetectedContext } from "./BlankBadge";
 import { MergeLossNotice } from "./MergeLossBadges";
+import { MergeTimeNotice } from "./MergeTimeNotice";
 import { ResultBanner } from "./ResultBanner";
 import { useRunClosing } from "./useRunClosing";
 import { Button } from "@/components/ui/button";
@@ -399,6 +400,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                         </p>
                       )}
                       <MergeLossNotice docs={plan.lots.flatMap((l) => l.docs.map((i) => docs[i]))} />
+                      <MergeTimeNotice plan={plan} docs={docs} />
                       {unsplittable > 0 && (
                         <p role="status" data-testid="split-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />

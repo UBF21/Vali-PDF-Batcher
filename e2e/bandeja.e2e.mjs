@@ -150,7 +150,8 @@ describe("bandeja del sistema", () => {
   it("con el ajuste apagado la X cierra la aplicación como siempre (última prueba)", async () => {
     await resetApp();
     assert.equal((await status()).active, false);
-    await requestClose();
+    // Si la ventana se cierra antes de que `evaluate` devuelva la respuesta, Playwright lo avisa con «has been closed»: es el efecto buscado.
+    await requestClose().catch((e) => assert.match(String(e?.message ?? e), /has been closed/));
     await waitFor(async () => !(await appAlive()), "la aplicación se cierra", 30000);
   });
 });
