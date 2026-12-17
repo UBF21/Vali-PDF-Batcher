@@ -233,9 +233,10 @@ fn xyz_destinations_transform_left_and_top_only_when_that_is_well_defined() {
     assert_eq!(xyz_dest(None, None, &t), (None, None));
     let (l, tp) = xyz_dest(None, Some(700.0), &t);
     assert!(l.is_none() && near(tp.unwrap(), 700.0 * t.scale + t.dy));
-    // Con giro de 90° un destino a medias no se puede mapear: se deja como estaba.
+    // Con giro de 90° los ejes se cruzan: el `left` original pasa a ser el `top` nuevo.
     let r = fit(page(612.0, 792.0), 90, true).unwrap();
-    assert_eq!(xyz_dest(Some(10.0), None, &r), (Some(10.0), None));
+    let (l, tp) = xyz_dest(Some(10.0), None, &r);
+    assert!(l.is_none() && near(tp.unwrap(), r.matrix[1] * 10.0 + r.matrix[5]));
     let (l, tp) = xyz_dest(Some(10.0), Some(700.0), &r);
     assert!(l.is_some() && tp.is_some());
 }

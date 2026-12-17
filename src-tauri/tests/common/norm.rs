@@ -169,6 +169,17 @@ pub struct Expect {
 }
 
 impl Expect {
+    /// El giro incorporado cruza los ejes (90° o 270°).
+    pub fn swaps(&self) -> bool {
+        self.theta.sin().round() != 0.0
+    }
+
+    /// Escala total (incluye `UserUnit`) y desplazamiento del centrado `(dx, dy)` en la página nueva (y hacia arriba; por la simetría
+    /// del centrado es también el margen superior).
+    pub fn scale_and_offset(&self) -> (f64, (f64, f64)) {
+        (self.k, self.off)
+    }
+
     /// Imagen de un punto del espacio de usuario original en la página nueva.
     pub fn map(&self, x: f64, y: f64) -> (f64, f64) {
         let (rx, ry) = (x - self.x0, y - self.y0);

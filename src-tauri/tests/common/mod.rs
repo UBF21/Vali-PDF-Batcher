@@ -6,6 +6,8 @@
 #[cfg(windows)]
 pub mod cloud_provider;
 pub mod norm;
+pub mod rawpdf;
+pub mod render;
 pub mod sizes;
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,10 +1,17 @@
 //! Normalización del tamaño de página (spec F): construye, SIN E/S, el JSON de `qpdf --update-from-json` a partir del volcado
 //! `qpdf --json=2 --json-key=qpdf` (objetos) y `--json-key=pages` (orden de páginas). La lectura, la escritura y la verificación
 //! con el ejecutable viven en `qpdf_normalize.rs`; aquí solo hay datos, así se prueba con volcados reales guardados como texto.
-use super::normalize::{self, annot_rect, map_points, num, xyz_dest, GeomError, Rect, Transform};
+use super::normalize::{self, annot_rect, map_points, num, GeomError, Rect, Transform};
 use super::{Detail, EngineError, NormalizeSpec};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
+
+#[path = "normalize_dest.rs"]
+mod dest;
+use dest::{fix_dests, has_dest};
+#[path = "normalize_ap.rs"]
+mod ap;
+use ap::{rotate_appearances, NewObjects};
 
 /// Cajas de página que se eliminan (la nueva `MediaBox` manda); `/CropBox` se escribe igual a ella si había una (también heredada).
 const DROPPED_BOXES: [&str; 4] = ["/TrimBox", "/BleedBox", "/ArtBox", "/UserUnit"];
@@ -146,7 +153,14 @@ fn contents_list(doc: &Doc, v: &Value) -> Vec<Value> {
 }
 
 /// Anotación con `/Rect` y listas de puntos llevados por la matriz; el `/AP` no se toca (el visor lo encaja en el `Rect` nuevo).
-fn move_annotation(doc: &Doc, annot: &Value, t: &Transform) -> Value {
+fn move_annotation(doc: &Doc, annot: &Value, t: &Transform, new: &mut NewObjects) -> Value {
+    let mut out = move_geometry(doc, annot, t);
+    rotate_appearances(doc, &mut out, t, new);
+    out
+}
+
+/// `/Rect` y listas de puntos de la anotación llevados por la matriz.
+fn move_geometry(doc: &Doc, annot: &Value, t: &Transform) -> Value {
     let mut out = annot.clone();
     if !out.is_object() {
         return out;
@@ -194,7 +208,7 @@ fn annot_items(doc: &Doc, page: &Value) -> Vec<Value> {
 }
 
 /// Mueve las anotaciones de una página: las indirectas van a `edits`; las directas (dentro de la propia página) se devuelven.
-fn move_annotations(doc: &Doc, page_value: &mut Value, t: &Transform, edits: &mut BTreeMap<String, Value>) {
+fn move_annotations(doc: &Doc, page_value: &mut Value, t: &Transform, edits: &mut BTreeMap<String, Value>, new: &mut NewObjects) {
     let items = annot_items(doc, page_value);
     let mut direct = Vec::with_capacity(items.len());
     let mut any_direct = false;
@@ -203,87 +217,19 @@ fn move_annotations(doc: &Doc, page_value: &mut Value, t: &Transform, edits: &mu
             Some(r) => {
                 let key = format!("obj:{r}");
                 if let (false, Some(a)) = (edits.contains_key(&key), doc.value(r).filter(|v| v.is_object())) {
-                    edits.insert(key, move_annotation(doc, a, t));
+                    edits.insert(key, move_annotation(doc, a, t, new));
                 }
                 direct.push(item.clone());
             }
             None => {
                 any_direct = true;
-                direct.push(move_annotation(doc, item, t));
+                direct.push(move_annotation(doc, item, t, new));
             }
         }
     }
     // Solo se reescribe `/Annots` de la página si trae anotaciones directas (si es indirecto, el arreglo no cambia).
     if any_direct && page_value.get("/Annots").is_some_and(Value::is_array) {
         page_value["/Annots"] = Value::Array(direct);
-    }
-}
-
-/// Tipos de destino de página del PDF (`[página /XYZ …]`): lo que distingue un destino de una lista de referencias (`/Kids`, `/Annots`).
-const DEST_KINDS: [&str; 8] = ["/XYZ", "/Fit", "/FitH", "/FitV", "/FitB", "/FitBH", "/FitBV", "/FitR"];
-
-fn is_dest(arr: &[Value], moved: &HashMap<String, Transform>) -> bool {
-    arr.len() >= 2 && arr[0].as_str().is_some_and(|r| moved.contains_key(r)) && arr[1].as_str().is_some_and(|k| DEST_KINDS.contains(&k))
-}
-
-fn has_dest(v: &Value, moved: &HashMap<String, Transform>, depth: usize) -> bool {
-    if depth > MAX_DEPTH {
-        return false;
-    }
-    match v {
-        Value::Array(a) => is_dest(a, moved) || a.iter().any(|x| has_dest(x, moved, depth + 1)),
-        Value::Object(o) => o.values().any(|x| has_dest(x, moved, depth + 1)),
-        _ => false,
-    }
-}
-
-fn number_or_null(v: &Value) -> Option<Option<f64>> {
-    match v {
-        Value::Null => Some(None),
-        other => other.as_f64().map(Some),
-    }
-}
-
-/// Corrige `left`/`top` de un destino `[página /XYZ left top zoom]` (y los `/FitH`, `/FitV` en lo que tenga sentido).
-fn move_dest(arr: &mut [Value], t: &Transform) {
-    let kind = arr[1].as_str().unwrap_or_default().to_owned();
-    let get = |i: usize| arr.get(i).and_then(number_or_null);
-    let (left, top) = match kind.as_str() {
-        "/XYZ" => (get(2), get(3)),
-        "/FitH" | "/FitBH" => (Some(None), get(2)),
-        "/FitV" | "/FitBV" => (get(2), Some(None)),
-        _ => return,
-    };
-    let (Some(l), Some(tp)) = (left, top) else { return };
-    let (nl, nt) = xyz_dest(l, tp, t);
-    let put = |arr: &mut [Value], i: usize, v: Option<f64>| {
-        if let (Some(v), Some(slot)) = (v, arr.get_mut(i)) {
-            *slot = number(v);
-        }
-    };
-    match kind.as_str() {
-        "/XYZ" => {
-            put(arr, 2, nl);
-            put(arr, 3, nt);
-        }
-        "/FitH" | "/FitBH" => put(arr, 2, nt),
-        _ => put(arr, 2, nl),
-    }
-}
-
-fn fix_dests(v: &mut Value, moved: &HashMap<String, Transform>, depth: usize) {
-    if depth > MAX_DEPTH {
-        return;
-    }
-    match v {
-        Value::Array(a) => {
-            if let Some(t) = a.first().and_then(Value::as_str).and_then(|r| moved.get(r)).filter(|_| is_dest(a, moved)) {
-                move_dest(a, t);
-            }
-            a.iter_mut().for_each(|x| fix_dests(x, moved, depth + 1));
-        }
-        Value::Object(o) => o.values_mut().for_each(|x| fix_dests(x, moved, depth + 1)),
-        _ => {}
     }
 }
 
@@ -357,14 +303,16 @@ pub fn build_update(objects: &Map<String, Value>, pages: &[String], max_id: u32,
     }
     let post = max_id + treated + 1;
     let (mut edits, mut moved, mut out) = (BTreeMap::new(), HashMap::new(), Map::new());
+    let mut new = NewObjects { next: post + 1, objects: Map::new() };
     for (k, (p, t)) in (1..).zip(&todo) {
         let mut value = new_page(&doc, p.page, &p.geom, t, (max_id + k, post));
-        move_annotations(&doc, &mut value, t, &mut edits);
+        move_annotations(&doc, &mut value, t, &mut edits, &mut new);
         edits.insert(format!("obj:{}", p.r), value);
         out.insert(format!("obj:{} 0 R", max_id + k), stream_object(&t.prefix_stream(t.clip)));
         moved.insert(p.r.to_owned(), *t);
     }
     move_destinations(&doc, &moved, &mut edits);
+    out.extend(new.objects);
     out.extend(edits.into_iter().map(|(key, value)| (key, json!({ "value": value }))));
     out.insert(format!("obj:{post} 0 R"), stream_object("Q
 "));

@@ -213,6 +213,11 @@ fn compute(visible: Rect, rotate: i32, user_unit: f64, target: (f64, f64), mode:
 }
 
 impl Transform {
+    /// La matriz cruza los ejes (giro total de 90° o 270°): `x'` depende solo de `y` e `y'` solo de `x`.
+    pub fn swaps_axes(&self) -> bool {
+        self.turn % 180 == 90
+    }
+
     /// Imagen del punto `(x, y)` del espacio original.
     pub fn point(&self, x: f64, y: f64) -> (f64, f64) {
         let m = &self.matrix;
@@ -251,9 +256,10 @@ pub fn map_points(values: &[f64], t: &Transform) -> Option<Vec<f64>> {
     }).collect())
 }
 
-/// `left`/`top` de un destino `/XYZ` tras la transformación (aproximación aceptada en el spec: solo se corrigen esos dos).
-/// Con los dos presentes se transforma el punto; con uno nulo solo si la matriz no gira (cada eje depende solo de sí mismo);
-/// si no, el destino se deja como estaba.
+/// `left`/`top` de un destino tras la transformación, con la MISMA matriz que el contenido. Con los dos presentes se transforma el
+/// punto. Con uno solo (o ninguno) cada coordenada pertenece a un eje: sin giro de 90/270° sigue en su eje (`left` ↔ `x'`,
+/// `top` ↔ `y'`); con él los ejes se cruzan y el `top` original pasa a ser el `left` nuevo (y al revés), así la posición que
+/// señalaba el destino se conserva. `None` se queda en `None` (el visor mantiene esa coordenada).
 pub fn xyz_dest(left: Option<f64>, top: Option<f64>, t: &Transform) -> (Option<f64>, Option<f64>) {
     let m = &t.matrix;
     match (left, top) {
@@ -261,9 +267,8 @@ pub fn xyz_dest(left: Option<f64>, top: Option<f64>, t: &Transform) -> (Option<f
             let (nx, ny) = t.point(x, y);
             (Some(nx), Some(ny))
         }
-        (Some(x), None) if m[1] == 0.0 && m[2] == 0.0 => (Some(m[0] * x + m[4]), None),
-        (None, Some(y)) if m[1] == 0.0 && m[2] == 0.0 => (None, Some(m[3] * y + m[5])),
-        other => other,
+        _ if t.swaps_axes() => (top.map(|y| m[2] * y + m[4]), left.map(|x| m[1] * x + m[5])),
+        _ => (left.map(|x| m[0] * x + m[4]), top.map(|y| m[3] * y + m[5])),
     }
 }
 
