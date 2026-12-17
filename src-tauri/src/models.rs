@@ -41,6 +41,10 @@ pub struct DocInfo {
     /// Páginas del archivo que se dejan fuera de la unión (spec C: en blanco), desde 1 y ordenadas. Vacío = ninguna.
     #[serde(default)]
     pub omit_pages: Vec<u32>,
+    /// Firma digital, XFA y capas (spec §17 R2): viajan como `signed`, `xfa` y `layers` al nivel del documento. Un documento guardado
+    /// antes de existir estos campos (historial, sesión) los lee como `false`.
+    #[serde(flatten)]
+    pub features: crate::engine::DocFeatures,
 }
 
 impl DocInfo {

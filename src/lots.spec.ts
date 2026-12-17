@@ -165,3 +165,13 @@ describe("buildMergeRequest · reportes automáticos y metadatos (lote B2)", () 
     expect(JSON.stringify(req.extras)).not.toContain("clave-secreta");
   });
 });
+
+describe("buildMergeRequest: firma, XFA y capas", () => {
+  it("envía al motor lo que la unión no conserva (para la nota del reporte) y nada en un PDF normal", () => {
+    const marked = [{ ...doc("f.pdf", 30), signed: true, layers: true, xfa: false }, doc("b.pdf", 20), { ...doc("c.pdf", 40), xfa: true }, docs[3]];
+    const req = buildMergeRequest(marked, plan, { ...DEFAULT_SETTINGS, destination: "C:/out" });
+    expect(req.lots[0].inputs[0].features).toEqual({ signed: true, layers: true });
+    expect("features" in req.lots[0].inputs[1]).toBe(false);
+    expect(req.lots[1].inputs[0].features).toEqual({ xfa: true });
+  });
+});

@@ -4,6 +4,7 @@ import { toCsv } from "./format";
 import { currentLocale } from "./i18n";
 import { leftOutReason } from "./labels";
 import { effectivePages } from "./lots";
+import { lossNote } from "./mergeLoss";
 import type { DocInfo, Plan } from "./types";
 
 /** Columnas del CSV del plan (spec §5.20): lo que se uniría, sin ejecutar nada. */
@@ -30,6 +31,7 @@ export function buildPlanRows(docs: DocInfo[], plan: Plan): string[][] {
         d.omitPages?.length ? i18next.t("engine.report.blankOmitted", { pages: listFormat(d.omitPages) }) : null,
         lot.exceeds ? i18next.t("data.planNote.exceeds") : null,
         d.readOnly ? i18next.t("data.planNote.readOnly") : null,
+        lossNote(d),
       ].filter((x): x is string => !!x);
       rows.push([String(lot.n), String(k + 1), d.name, d.path, String(pages), String(page), String(Math.max(page, page + pages - 1)), String(d.size), i18next.t("data.planStatus.ready"), notes.join(" · "), ...(withOmitted ? [(d.omitPages ?? []).join(";")] : [])]);
       page += pages;

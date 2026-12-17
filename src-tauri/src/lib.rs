@@ -832,7 +832,7 @@ mod tests {
     }
 
     fn request(dest: &Path) -> MergeRequest {
-        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
+        let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() };
         MergeRequest {
             lots: vec![LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }],
             dest: dest.to_path_buf(),
@@ -849,7 +849,7 @@ mod tests {
     }
 
     fn plan_doc(name: &str, pages: u32) -> DocInfo {
-        DocInfo { path: format!("C:/x/{name}"), name: name.into(), size: u64::from(pages) * 10, pages: Some(pages), status: models::DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None, omit_pages: Vec::new() }
+        DocInfo { path: format!("C:/x/{name}"), name: name.into(), size: u64::from(pages) * 10, pages: Some(pages), status: models::DocStatus::Ok, modified: 0, created: 0, read_only: false, piece: None, omit_pages: Vec::new(), features: Default::default() }
     }
 
     fn plan_config(split: bool, k: u32) -> PlanConfig {
@@ -1052,7 +1052,7 @@ mod tests {
         let mut r = request(t.path());
         r.lots.push(LotJob {
             n: 2,
-            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }],
+            inputs: vec![MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }],
             first: "b".into(),
             last: "b".into(),
             folder: String::new(),
@@ -1120,7 +1120,7 @@ mod tests {
         let mut r = request(&t.join("salida"));
         let job = |n: u32, p: &Path| LotJob {
             n,
-            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }],
+            inputs: vec![MergeInput { path: p.to_path_buf(), password: None, pages: 2, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }],
             first: "x".into(),
             last: "x".into(),
             folder: String::new(),

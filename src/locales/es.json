@@ -601,7 +601,10 @@
       "blankOmitted": "páginas en blanco omitidas: {{pages}}",
       "blankMarked": "{{count}} páginas en blanco detectadas, no omitidas",
       "omittedCol": "paginas_omitidas",
-      "normalized": "tamaño normalizado: {{count}} páginas"
+      "normalized": "tamaño normalizado: {{count}} páginas",
+      "signedLost": "firma digital invalidada al unir",
+      "xfaLost": "formulario XFA descartado al unir",
+      "layersLost": "capas perdidas al unir (las ocultas pasan a verse)"
     },
     "err": {
       "needsPassword": "El PDF necesita contraseña",
@@ -1561,7 +1564,15 @@
     },
     "inUse_one": "{{count}} documento lo tiene abierto otro programa y no se unirá. Ciérralo y vuelve a leerlo.",
     "inUse_other": "{{count}} documentos los tiene abiertos otro programa y no se unirán. Ciérralos y vuelve a leerlos.",
-    "encryptNote": "Los lotes se guardarán cifrados (AES-256). Te pediremos la contraseña al unir."
+    "encryptNote": "Los lotes se guardarán cifrados (AES-256). Te pediremos la contraseña al unir.",
+    "mergeLoss_one": "{{count}} documento tiene algo que la unión no conserva ({{what}}). Si lo necesitas, conserva el original.",
+    "mergeLoss_other": "{{count}} documentos tienen algo que la unión no conserva ({{what}}). Si lo necesitas, conserva los originales.",
+    "mergeLossSigned_one": "{{count}} firmado: la firma deja de ser válida",
+    "mergeLossSigned_other": "{{count}} firmados: las firmas dejan de ser válidas",
+    "mergeLossXfa_one": "{{count}} formulario XFA: se descarta",
+    "mergeLossXfa_other": "{{count}} formularios XFA: se descartan",
+    "mergeLossLayers_one": "{{count}} con capas: las ocultas pasan a verse",
+    "mergeLossLayers_other": "{{count}} con capas: las ocultas pasan a verse"
   },
   "list": {
     "view": "Vista",
@@ -1606,7 +1617,13 @@
     "willSplit_other": "Se dividirá en {{count}} piezas",
     "cannotSplit": "No se puede dividir un documento de una sola página.",
     "advanced": "Adelantado desde la posición {{from}}",
-    "removeWhole": "Quitar el documento completo {{name}}"
+    "removeWhole": "Quitar el documento completo {{name}}",
+    "signed": "Firmado",
+    "signedTip": "Tiene una firma digital. Al unir, la firma se copia pero deja de ser válida: el PDF unido ya no es el documento que se firmó. Si necesitas la firma, conserva el original.",
+    "xfa": "XFA",
+    "xfaTip": "Es un formulario XFA. Al unir se descarta la parte XFA: el formulario dinámico deja de funcionar y queda solo lo que muestran sus páginas y sus campos normales de respaldo, si los tiene.",
+    "layers": "Capas",
+    "layersTip": "Tiene capas (contenido opcional). Al unir se pierde la configuración de capas: todo se muestra, también lo que estaba oculto, y ya no se puede encender ni apagar."
   },
   "thumbui": {
     "locked": "Protegido: sin miniatura hasta desbloquear",

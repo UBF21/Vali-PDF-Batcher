@@ -312,8 +312,17 @@ fn note_of(l: Locale, results: &[LotResult], r: &LotResult, d: &LotDoc) -> Strin
     let index = (r.index_pages > 0).then(|| tr(l, "engine.report.indexNote", &[("pages", r.index_pages.to_string())]));
     let normalized = (r.normalized > 0).then(|| tr(l, "engine.report.normalized", &[("count", r.normalized.to_string())]));
     let exceeds = r.exceeds.then(|| tr(l, "engine.report.exceeds", &[]));
-    let parts = [piece, advanced, omitted, marked, exceeds, index, normalized, recut_note(l, results, r), error_note(l, r), r.warning.clone(), original];
+    let lost = (r.status == LotStatus::Sealed).then(|| features_note(l, d.features)).flatten();
+    let parts = [piece, advanced, omitted, marked, exceeds, index, normalized, lost, recut_note(l, results, r), error_note(l, r), r.warning.clone(), original];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+/// Lo que la unión no conservó de este documento (spec §17 R2, medido con qpdf): la firma digital queda invalidada, el XFA se descarta
+/// y las capas se pierden. Solo en lotes sellados: si el lote no se unió, no se perdió nada.
+fn features_note(l: Locale, f: crate::engine::DocFeatures) -> Option<String> {
+    let keys = [(f.signed, "engine.report.signedLost"), (f.xfa, "engine.report.xfaLost"), (f.layers, "engine.report.layersLost")];
+    let parts: Vec<String> = keys.into_iter().filter(|(on, _)| *on).map(|(_, k)| tr(l, k, &[])).collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn is_missing_pieces(o: &crate::merge::OriginalOutcome) -> bool {

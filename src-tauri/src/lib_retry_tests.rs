@@ -6,7 +6,7 @@ use crate::report::RetryInfo;
 use chrono::TimeZone;
 
 fn request(dest: &Path, template: &str) -> MergeRequest {
-    let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
+    let input = MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() };
     MergeRequest {
         lots: vec![LotJob { n: 2, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }],
         dest: dest.to_path_buf(),

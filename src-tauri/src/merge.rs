@@ -306,6 +306,9 @@ pub struct LotDoc {
     /// Páginas detectadas en blanco que NO se omitieron (acción «Marcar»); solo informativo.
     #[serde(default)]
     pub blank_marked: Vec<u32>,
+    /// Firma, XFA o capas del original, que la unión no conserva (spec §17 R2): solo para la nota del reporte.
+    #[serde(default)]
+    pub features: crate::engine::DocFeatures,
     /// Primera y última página que ocupa en el lote (desde 1).
     pub start_page: u32,
     pub end_page: u32,
@@ -402,6 +405,7 @@ fn lot_docs(job: &LotJob) -> Vec<LotDoc> {
                 from_pos: i.from_pos,
                 omitted: i.omitted_pages(),
                 blank_marked: i.blank_marked.clone(),
+                features: i.features,
                 start_page: start,
                 end_page: next.saturating_sub(1).max(start),
                 size: i.size.or_else(|| fs::metadata(&i.path).ok().map(|m| m.len())),
@@ -1611,7 +1615,7 @@ mod tests {
             inputs: pages
                 .iter()
                 .enumerate()
-                .map(|(i, p)| MergeInput { path: format!("d{n}_{i}.pdf").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() })
+                .map(|(i, p)| MergeInput { path: format!("d{n}_{i}.pdf").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() })
                 .collect(),
             first: format!("d{n}_0"),
             last: format!("d{n}_end"),
@@ -1792,7 +1796,7 @@ mod tests {
             password: None,
             pages: 3,
             size: Some(fs::metadata(&p).unwrap().len()),
-            modified: Some(mtime(&p)), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
+            modified: Some(mtime(&p)), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() };
         (LotJob { n: 1, inputs: vec![input], first: "a".into(), last: "a".into(), folder: String::new() }, p)
     }
 
@@ -2035,7 +2039,7 @@ mod tests {
     fn named_job(n: u32, docs: &[(&str, u32)]) -> LotJob {
         LotJob {
             n,
-            inputs: docs.iter().map(|(name, p)| MergeInput { path: format!("C:/x/{name}").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }).collect(),
+            inputs: docs.iter().map(|(name, p)| MergeInput { path: format!("C:/x/{name}").into(), password: None, pages: *p, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }).collect(),
             first: String::new(),
             last: String::new(),
             folder: String::new(),
@@ -3219,7 +3223,7 @@ mod tests {
     fn documents_that_changed_since_the_analysis_are_left_out_at_the_start_and_the_totals_are_real() {
         let t = tempdir().unwrap();
         let (mut j, p) = analyzed_job(t.path(), b"%PDF-1.4");
-        let gone = MergeInput { path: t.path().join("ya-no-esta.pdf"), password: None, pages: 5, size: Some(9), modified: Some(1), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
+        let gone = MergeInput { path: t.path().join("ya-no-esta.pdf"), password: None, pages: 5, size: Some(9), modified: Some(1), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() };
         j.inputs.push(gone);
         let r = req(&t.path().join("out"), vec![j], Layout::Flat, Conflict::Rename);
         let (res, events) = run(&r, &FakeMerger, &AtomicBool::new(false));

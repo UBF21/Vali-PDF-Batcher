@@ -18,7 +18,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "cancelar", "bandeja", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "conservar", "cancelar", "bandeja", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -267,5 +267,13 @@ describe("ayuda de cifrado y verificación", () => {
   });
   it("nunca incluye una contraseña de ejemplo", () => {
     expect(text()).not.toMatch(/clave-e2e/);
+  });
+});
+
+describe("tema «Firmas, XFA y capas»", () => {
+  it("explica qué conserva la unión y qué no, según lo medido (spec §17 R2)", () => {
+    const text = allText(topicById("conservar")!).join(" ");
+    for (const want of ["deja de ser válida", "descarta", "todo se ve", "Los originales nunca se modifican", "nota"]) expect(text).toContain(want);
+    expect(searchTopics("XFA").map((t) => t.id)).toContain("conservar");
   });
 });

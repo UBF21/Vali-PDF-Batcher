@@ -601,7 +601,10 @@
       "blankOmitted": "blank pages left out: {{pages}}",
       "blankMarked": "{{count}} blank pages detected, not left out",
       "omittedCol": "paginas_omitidas",
-      "normalized": "page size normalized: {{count}} pages"
+      "normalized": "page size normalized: {{count}} pages",
+      "signedLost": "digital signature invalidated by merging",
+      "xfaLost": "XFA form dropped by merging",
+      "layersLost": "layers lost by merging (hidden ones become visible)"
     },
     "err": {
       "needsPassword": "The PDF needs a password",
@@ -1561,7 +1564,15 @@
     },
     "inUse_one": "{{count}} document is open in another program and will not be merged. Close it and read it again.",
     "inUse_other": "{{count}} documents are open in another program and will not be merged. Close them and read them again.",
-    "encryptNote": "The lots will be saved encrypted (AES-256). We will ask for the password when merging."
+    "encryptNote": "The lots will be saved encrypted (AES-256). We will ask for the password when merging.",
+    "mergeLoss_one": "{{count}} document has something merging does not keep ({{what}}). If you need it, keep the original.",
+    "mergeLoss_other": "{{count}} documents have something merging does not keep ({{what}}). If you need it, keep the originals.",
+    "mergeLossSigned_one": "{{count}} signed: the signature stops being valid",
+    "mergeLossSigned_other": "{{count}} signed: the signatures stop being valid",
+    "mergeLossXfa_one": "{{count}} XFA form: it is dropped",
+    "mergeLossXfa_other": "{{count}} XFA forms: they are dropped",
+    "mergeLossLayers_one": "{{count}} with layers: hidden ones become visible",
+    "mergeLossLayers_other": "{{count}} with layers: hidden ones become visible"
   },
   "list": {
     "view": "View",
@@ -1606,7 +1617,13 @@
     "willSplit_other": "Will be split into {{count}} pieces",
     "cannotSplit": "A one-page document cannot be split.",
     "advanced": "Moved ahead from position {{from}}",
-    "removeWhole": "Remove the whole document {{name}}"
+    "removeWhole": "Remove the whole document {{name}}",
+    "signed": "Signed",
+    "signedTip": "It has a digital signature. Merging copies the signature but it stops being valid: the merged PDF is no longer the document that was signed. If you need the signature, keep the original.",
+    "xfa": "XFA",
+    "xfaTip": "It is an XFA form. Merging drops the XFA part: the dynamic form stops working and only what its pages show and its regular fallback fields, if any, remain.",
+    "layers": "Layers",
+    "layersTip": "It has layers (optional content). Merging loses the layer settings: everything is shown, including what was hidden, and it can no longer be turned on or off."
   },
   "thumbui": {
     "locked": "Protected: no thumbnail until unlocked",

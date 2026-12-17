@@ -16,7 +16,7 @@ use vali_pdf_batcher_lib::verify::{self, Verified, VerifyDoc, VerifyPlan};
 const TEST_PASSWORD: &str = "clave-e2e";
 
 fn input(path: &Path, pages: u32) -> MergeInput {
-    MergeInput { path: path.into(), password: None, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }
+    MergeInput { path: path.into(), password: None, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }
 }
 
 fn request(dest: &Path, inputs: Vec<MergeInput>) -> MergeRequest {

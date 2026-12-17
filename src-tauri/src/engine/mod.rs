@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicBool;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 pub mod classify;
+pub mod features;
 pub mod normalize;
 pub mod normalize_update;
 pub mod pdfium;
@@ -129,6 +130,30 @@ pub struct Inspected {
     pub pages: u32,
 }
 
+/// Rasgos de un PDF de entrada que la unión NO conserva (spec §17, riesgo R2). Medido con qpdf real (`tests/avisos_firma_xfa_capas_real.rs`):
+/// una firma digital queda invalidada por cualquier reescritura, `qpdf --pages` descarta `/AcroForm /XFA` (queda el formulario AcroForm
+/// de respaldo, si lo hay) y `/OCProperties` (las capas ocultas pasan a verse). Solo informa: nunca saca al documento del plan.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocFeatures {
+    /// Algún campo de firma (`/FT /Sig`) tiene valor (`/V`): el documento está firmado.
+    #[serde(default)]
+    pub signed: bool,
+    /// Formulario XFA (`/AcroForm /XFA`).
+    #[serde(default)]
+    pub xfa: bool,
+    /// Contenido opcional (capas): `/Root /OCProperties` con al menos un grupo (`/OCGs`).
+    #[serde(default)]
+    pub layers: bool,
+}
+
+impl DocFeatures {
+    /// Hay algo que avisar.
+    pub fn any(self) -> bool {
+        self.signed || self.xfa || self.layers
+    }
+}
+
 /// Primera página de un PDF dibujada como imagen PNG (spec §5.15).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rendered {
@@ -174,6 +199,12 @@ pub struct EncryptionInfo {
 
 pub trait PdfReader: Send + Sync {
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError>;
+
+    /// Como `inspect`, y además los rasgos que la unión no conserva (firma, XFA, capas) en la MISMA apertura del documento.
+    /// Los dobles de prueba sin motor no detectan nada.
+    fn inspect_full(&self, path: &Path, password: Option<&str>) -> Result<(Inspected, DocFeatures), EngineError> {
+        self.inspect(path, password).map(|i| (i, DocFeatures::default()))
+    }
 
     /// Dibuja la primera página con `width` píxeles de ancho. Los dobles de prueba sin motor no lo soportan.
     fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
@@ -242,6 +273,10 @@ impl<T: PdfReader + ?Sized> PdfReader for &T {
 
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
         (**self).inspect(path, password)
+    }
+
+    fn inspect_full(&self, path: &Path, password: Option<&str>) -> Result<(Inspected, DocFeatures), EngineError> {
+        (**self).inspect_full(path, password)
     }
 
     fn is_restricted(&self, path: &Path) -> bool {
@@ -327,6 +362,9 @@ pub struct MergeInput {
     /// Páginas que la detección marcó como en blanco pero NO se omiten (acción «Marcar»): solo para la nota del reporte.
     #[serde(default)]
     pub blank_marked: Vec<u32>,
+    /// Lo que el análisis detectó y la unión no conserva (firma, XFA, capas): solo para la nota del reporte.
+    #[serde(default)]
+    pub features: DocFeatures,
 }
 
 /// Un rango de páginas de un documento: 1-based, inclusivo, `from <= to`.
@@ -354,7 +392,7 @@ pub struct PieceInfo {
 impl MergeInput {
     /// Entrada con todas las páginas y sin metadatos (lo habitual en pruebas y herramientas).
     pub fn plain(path: impl Into<PathBuf>, password: Option<Secret>, pages: u32) -> Self {
-        Self { path: path.into(), password, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }
+        Self { path: path.into(), password, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }
     }
 
     /// Páginas que esta entrada aporta a la unión: la suma de sus rangos, o todas si no hay rangos.
@@ -665,8 +703,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("o.pdf.part");
         let inputs = vec![
-            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() },
-            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() },
+            MergeInput { path: "a.pdf".into(), password: None, pages: 3, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() },
+            MergeInput { path: "b.pdf".into(), password: None, pages: 4, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() },
         ];
         assert_eq!(FakeMerger.merge(&inputs, &out).unwrap(), 7);
         assert!(crate::scan::is_pdf(&out));
@@ -747,7 +785,7 @@ mod tests {
 
     #[test]
     fn merge_input_debug_redacts_password() {
-        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
+        let input = MergeInput { path: "a.pdf".into(), password: Some("s3cr3t".into()), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() };
         let d = format!("{:?}", input);
         assert!(!d.contains("s3cr3t"));
         assert!(d.contains("<redacted>"));

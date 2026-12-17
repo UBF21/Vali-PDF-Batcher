@@ -1,5 +1,6 @@
 import { effectiveLocale } from "./i18n/detect";
 import { effectiveLookahead } from "./settings";
+import { featuresOf } from "./mergeLoss";
 import type { DocInfo, EncryptSpec, NormalizeSpec, Lot, MergeRequest, PageRange, Plan, PostProcess, Settings } from "./types";
 
 /** Las claves del cifrado de salida: solo existen entre el diálogo y la petición de unir (nunca en estado, ajustes ni historial). */
@@ -121,6 +122,7 @@ export function buildMergeRequest(
         const kept = d.omitPages?.length ? keepRanges(lo, hi, d.omitPages) : [];
         const ranges = kept.length > 0 ? kept : d.piece ? [{ from: d.piece.from, to: d.piece.to }] : [];
         const marked = (blankMarked[d.path] ?? []).filter((p) => p >= lo && p <= hi);
+        const features = featuresOf(d);
         return {
           path: d.path,
           password: passwords[d.path] ?? null,
@@ -131,6 +133,7 @@ export function buildMergeRequest(
           ...(d.piece ? { piece: d.piece } : {}),
           ...(marked.length > 0 ? { blankMarked: marked } : {}),
           ...(from !== undefined ? { fromPos: from } : {}),
+          ...(features ? { features } : {}),
         };
       }),
       first: stem(docs[lot.docs[0]].name),

@@ -253,6 +253,7 @@ mod tests {
             read_only: false,
             piece: None,
             omit_pages: Vec::new(),
+            features: Default::default(),
         }
     }
 

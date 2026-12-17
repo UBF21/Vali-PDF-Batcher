@@ -808,6 +808,36 @@
             "text": "Each lot shows a lock if it came out encrypted and a badge with what was verified. If you verified beyond “Quick”, the CSV report adds a final “verificacion” column (estandar, completa, parcial or failure with the reason) and the summary states the encryption and level."
           }
         }
+      },
+      "conservar": {
+        "title": "Signatures, XFA and layers",
+        "lead": "What merging keeps from a signed PDF, an XFA form or a PDF with layers, and how the app warns you before merging.",
+        "points": {
+          "i01": {
+            "title": "How you are warned",
+            "text": "While reading the documents the app detects whether they are signed, are XFA forms or have layers. Each one gets a badge in the list and in the thumbnails (“Signed”, “XFA”, “Layers”) with the explanation on hover or when focused with the keyboard, and a notice above the list says how many there are and what each case will lose. The document is still merged: it is only a warning."
+          },
+          "i02": {
+            "title": "Digital signature",
+            "text": "A digital signature protects the exact bytes of the file that was signed. Merging creates a new PDF: the signature is copied, but it stops being valid and a PDF reader will show it as invalid or as a modified document. If you need the signature, keep the signed original (for example, with “Leave them where they are” or “Copy them to a folder” under “What to do with the originals”)."
+          },
+          "i03": {
+            "title": "XFA forms",
+            "text": "An XFA form (from Adobe LiveCycle or Designer) stores its dynamic design apart from the pages. Merging drops that part: the dynamic form stops working and what remains is what its pages show and its regular fallback fields with their values, if the form had them. An XFA form without fallback pages may end up showing the form's own “Please wait…” message."
+          },
+          "i04": {
+            "title": "Layers",
+            "text": "Layers (optional content) let parts of a page be shown or hidden, such as dimensions on a drawing. Merging loses the layer settings: in the merged PDF everything is visible, including what was hidden, and it can no longer be turned on or off. No content is deleted."
+          },
+          "i05": {
+            "title": "In the report",
+            "text": "In the report CSV, the “nota” column of those documents says what was lost: “digital signature invalidated by merging”, “XFA form dropped by merging” or “layers lost by merging (hidden ones become visible)”. It only appears if the lot was merged."
+          },
+          "i06": {
+            "title": "What does not change",
+            "text": "Pages, their text, images, internal links and regular form fields (AcroForm) with their values are kept. The originals are never modified: the signature, the XFA and the layers stay intact in them."
+          }
+        }
       }
     }
   }

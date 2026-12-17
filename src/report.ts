@@ -4,6 +4,7 @@ import { joinList } from "./i18n/format";
 import { currentLocale } from "./i18n";
 import { toCsv } from "./format";
 import { leftOutReason } from "./labels";
+import { lossNote } from "./mergeLoss";
 import { errorText, lotLabel, partsList, recutGroups, renderMsg, techDetail, warningText } from "./recut";
 import type { Finished, LeftOut, LotDoc, LotResult, LotStatus, OriginalOutcome, OriginalsMode } from "./types";
 
@@ -100,7 +101,9 @@ function recutNote(results: LotResult[], r: LotResult): string | null {
  * original, separados por « · » (mismo orden y texto que el reporte que escribe el motor).
  */
 function noteOf(results: LotResult[], r: LotResult, d: LotDoc | undefined): string {
-  const parts = [pieceNote(d), advancedNote(d), blankOmittedNote(d), blankMarkedNote(d), r.exceeds ? i18next.t("engine.report.exceeds") : null, indexNote(r), recutNote(results, r), errorText(r), warningText(r), originalNote(d)];
+  // Lo que la unión no conservó (firma, XFA, capas): solo si el lote se unió, igual que el motor.
+  const lost = r.status === "sealed" ? lossNote(d?.features) : null;
+  const parts = [pieceNote(d), advancedNote(d), blankOmittedNote(d), blankMarkedNote(d), r.exceeds ? i18next.t("engine.report.exceeds") : null, indexNote(r), lost, recutNote(results, r), errorText(r), warningText(r), originalNote(d)];
   return parts.filter((p): p is string => !!p).join(" · ");
 }
 

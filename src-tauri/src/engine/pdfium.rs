@@ -1,4 +1,4 @@
-use super::{classify, Detail, EngineError, Inspected, PageBlankness, PageInfo, PdfReader, Rendered, Secret};
+use super::{classify, Detail, DocFeatures, EngineError, Inspected, PageBlankness, PageInfo, PdfReader, Rendered, Secret};
 use pdfium_render::prelude::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use std::time::Duration;
 /// Un PDF que cuelgue a PDFium no debe dejar el análisis esperando para siempre.
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(60);
 
-type Reply = Sender<Result<Inspected, EngineError>>;
+type Reply = Sender<Result<(Inspected, DocFeatures), EngineError>>;
 
 /// Marcadores de primer nivel de un PDF: título y página de destino (desde 1; 0 si no apunta a una página).
 pub type Outline = Vec<(String, u32)>;
@@ -131,15 +131,7 @@ impl PdfiumReader {
                             continue;
                         }
                     };
-                    let result = pdfium
-                        .load_pdf_from_file(&job.path, job.password.as_ref().map(Secret::expose))
-                        .map_err(map_err)
-                        .and_then(|doc| {
-                            u32::try_from(doc.pages().len())
-                                .map(|pages| Inspected { pages })
-                                .map_err(|_| EngineError::Corrupt(Detail::new("badPageCount")))
-                        });
-                    let _ = job.reply.send(result);
+                    let _ = job.reply.send(inspect_doc(&pdfium, &job.path, job.password.as_ref().map(Secret::expose)));
                 }
             })
             .map_err(|e| InitError::ThreadStart(e.to_string()))?;
@@ -167,6 +159,25 @@ impl PdfiumReader {
         rx.recv_timeout(self.timeout)
             .map_err(|_| EngineError::Io(Detail::new("pdfiumTimeout")))?
     }
+}
+
+/// Páginas, firma y XFA en una sola apertura (lo que pide el análisis de cada documento). Las capas (que PDFium no expone) y las firmas
+/// anidadas bajo `/Kids` (que no cuenta) las completa `qpdf::WithRestrictions` con `features::complete`.
+fn inspect_doc(pdfium: &Pdfium, path: &Path, password: Option<&str>) -> Result<(Inspected, DocFeatures), EngineError> {
+    let doc = pdfium.load_pdf_from_file(path, password).map_err(map_err)?;
+    let pages = u32::try_from(doc.pages().len()).map_err(|_| EngineError::Corrupt(Detail::new("badPageCount")))?;
+    Ok((Inspected { pages }, features_of(&doc)))
+}
+
+/// Firma y XFA según PDFium. `FPDF_GetSignatureCount` cuenta TODOS los campos `/FT /Sig` de primer nivel de `/AcroForm /Fields` (no los
+/// anidados bajo `/Kids`: los completa `features::complete`), también los vacíos
+/// (medido en `tests/avisos_firma_xfa_capas_real.rs`): firmado es que alguno tenga valor (`/V`), y eso se ve en que su `/Contents` o su
+/// `/ByteRange` (que PDFium lee de `/V`) no están vacíos. `FPDF_GetFormType` mira `/AcroForm /XFA` aunque esta PDFium no ejecute XFA
+/// (`pdf_enable_xfa = false`).
+fn features_of(doc: &PdfDocument) -> DocFeatures {
+    let xfa = doc.form().is_some_and(|f| matches!(f.form_type(), PdfFormType::XfaFull | PdfFormType::XfaForeground));
+    let signed = doc.signatures().iter().any(|s| !s.bytes().is_empty() || s.byte_range().is_ok_and(|r| !r.is_empty()));
+    DocFeatures { signed, xfa, layers: false }
 }
 
 /// «1.7» a partir de la versión que declara el archivo.
@@ -337,6 +348,10 @@ impl PdfReader for PdfiumReader {
     }
 
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
+        self.inspect_full(path, password).map(|(i, _)| i)
+    }
+
+    fn inspect_full(&self, path: &Path, password: Option<&str>) -> Result<(Inspected, DocFeatures), EngineError> {
         let (reply, rx) = channel();
         let job = Job { path: path.to_path_buf(), password: password.map(Secret::from), reply };
         self.tx

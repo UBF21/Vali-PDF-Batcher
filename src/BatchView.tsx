@@ -24,6 +24,7 @@ import { RulesPanel, type PanelProfiles } from "./RulesPanel";
 import { RunPanel } from "./RunPanel";
 import { BlankNotices } from "./BlankNotices";
 import { BlankDetectedContext } from "./BlankBadge";
+import { MergeLossNotice } from "./MergeLossBadges";
 import { ResultBanner } from "./ResultBanner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -379,6 +380,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
                           {t("batch.readOnly", { count: readOnlyCount })}
                         </p>
                       )}
+                      <MergeLossNotice docs={plan.lots.flatMap((l) => l.docs.map((i) => docs[i]))} />
                       {unsplittable > 0 && (
                         <p role="status" data-testid="split-notice" className="flex items-start gap-2 text-sm text-muted-foreground">
                           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />

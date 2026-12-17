@@ -1,4 +1,4 @@
-use super::{classify, Bookmark, Detail, EncryptionInfo, EngineError, Inspected, MergeInput, PageInfo, PdfMerger, PdfReader, Rendered, Secret};
+use super::{classify, Bookmark, Detail, DocFeatures, EncryptionInfo, EngineError, Inspected, MergeInput, PageInfo, PdfMerger, PdfReader, Rendered, Secret};
 use serde_json::{json, Value};
 use zeroize::Zeroize;
 use std::fs::{self, OpenOptions};
@@ -158,6 +158,16 @@ impl<R> WithRestrictions<R> {
 impl<R: PdfReader> PdfReader for WithRestrictions<R> {
     fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
         self.inner.inspect(path, password)
+    }
+
+    /// Firma y XFA los da el lector interior (PDFium); las capas y las firmas anidadas que PDFium no ve, `features::complete` (filtro en
+    /// Rust y qpdf solo si hace falta).
+    fn inspect_full(&self, path: &Path, password: Option<&str>) -> Result<(Inspected, DocFeatures), EngineError> {
+        let (inspected, found) = self.inner.inspect_full(path, password)?;
+        if inspected.pages == 0 {
+            return Ok((inspected, found));
+        }
+        Ok((inspected, super::features::complete(&self.exe, path, password, found)))
     }
 
     fn render_first_page(&self, path: &Path, password: Option<&str>, width: u32) -> Result<Rendered, EngineError> {
@@ -1044,7 +1054,7 @@ mod tests {
     }
 
     fn input(p: &str, pw: Option<&str>) -> MergeInput {
-        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }
+        MergeInput { path: p.into(), password: pw.map(Secret::from), pages: 1, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }
     }
 
     #[test]

@@ -224,3 +224,21 @@ describe("originalsSummary", () => {
     expect(originalsSummary(f)).toMatchObject({ done: 0, failures: [{ name: "a.pdf", error: "en uso" }] });
   });
 });
+
+describe("buildReportRows: firma, XFA y capas", () => {
+  it("anota en `nota` lo que la unión no conservó (mismo texto que el motor) sin cambiar las columnas, y solo si el lote se unió", () => {
+    const f: Finished = {
+      cancelled: false,
+      error: null,
+      results: [
+        { n: 1, file: "Lote_001.pdf", pages: 2, bytes: 9, status: "sealed", error: null, docs: [doc("f.pdf", 1, 1, { features: { signed: true, xfa: true } }), doc("n.pdf", 2, 2)] },
+        { n: 2, file: null, pages: 1, bytes: 0, status: "failed", error: "PDF dañado", docs: [doc("c.pdf", 1, 1, { features: { layers: true } })] },
+      ],
+    };
+    const rows = buildReportRows(f);
+    expect(rows[0]).toHaveLength(14);
+    expect(rows[1][12]).toBe("firma digital invalidada al unir · formulario XFA descartado al unir");
+    expect(rows[2][12]).toBe("");
+    expect(rows[3][12]).not.toContain("capas");
+  });
+});

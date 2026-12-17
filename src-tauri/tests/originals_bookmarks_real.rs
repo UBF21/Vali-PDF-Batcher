@@ -14,7 +14,7 @@ use vali_pdf_batcher_lib::originals::apply_originals;
 fn input(path: &Path, pages: u32, password: Option<&str>) -> MergeInput {
     let m = fs::metadata(path).unwrap();
     let modified = m.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-    MergeInput { path: path.into(), password: password.map(Into::into), pages, size: Some(m.len()), modified: Some(modified), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }
+    MergeInput { path: path.into(), password: password.map(Into::into), pages, size: Some(m.len()), modified: Some(modified), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }
 }
 
 fn lot(n: u32, inputs: Vec<MergeInput>) -> LotJob {

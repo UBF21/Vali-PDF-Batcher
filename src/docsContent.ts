@@ -1,4 +1,4 @@
-import { ArrowDownUp, CopyCheck, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Expand, Gauge, History, LayoutGrid, LifeBuoy, Lightbulb, Lock, MonitorDown, PauseCircle, ShieldCheck, Tags } from "lucide-react";
+import { ArrowDownUp, CopyCheck, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Expand, Gauge, History, Layers, LayoutGrid, LifeBuoy, Lightbulb, Lock, MonitorDown, PauseCircle, ShieldCheck, Tags } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import i18next from "i18next";
 import { docsLoaded } from "./i18n/docs";
@@ -56,6 +56,7 @@ export const TOPIC_SHAPES: readonly TopicShape[] = [
   { id: "blanco", icon: FileMinus, points: 7 },
   { id: "tamano", icon: Expand, points: 6 },
   { id: "cifrado", icon: ShieldCheck, points: 9 },
+  { id: "conservar", icon: Layers, points: 6 },
   { id: "cancelar", icon: PauseCircle, points: 5 },
   { id: "bandeja", icon: MonitorDown, points: 5 },
   { id: "problemas", icon: LifeBuoy, points: 10 },

@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 #[cfg(windows)]
 pub mod cloud_provider;
+pub mod exotic;
 pub mod norm;
 pub mod rawpdf;
 pub mod render;

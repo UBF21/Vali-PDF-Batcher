@@ -14,6 +14,7 @@ fn doc(name: &str, start: u32, end: u32) -> LotDoc {
         from_pos: None,
         omitted: Vec::new(),
         blank_marked: Vec::new(),
+        features: Default::default(),
         end_page: end,
         size: Some(1000),
         sha256: None,
@@ -598,4 +599,22 @@ fn the_retry_attempt_is_part_of_the_file_name_and_the_summary_names_it() {
     assert_eq!(get(&req, Locale::En, "reintento").as_deref(), Some("retry 3"));
     req.extras.retry = None;
     assert!(get(&req, Locale::Es, "reintento").is_none(), "sin reintento el resumen es el de siempre");
+}
+
+#[test]
+fn a_signed_xfa_or_layered_document_says_what_the_union_lost_without_changing_the_columns() {
+    use crate::engine::DocFeatures;
+    let with = |name: &str, f: DocFeatures| LotDoc { features: f, ..doc(name, 1, 1) };
+    let all = DocFeatures { signed: true, xfa: true, layers: true };
+    let res = vec![lot(1, LotStatus::Sealed, vec![with("firmado.pdf", DocFeatures { signed: true, ..Default::default() }), with("todo.pdf", all), doc("normal.pdf", 1, 1)])];
+    let rows = report_rows(&res, &[]);
+    assert_eq!(rows[0], strings(REPORT_HEADER), "la cabecera del spec §8.2 no cambia: el aviso va en `nota`");
+    assert_eq!(rows[1][12], "firma digital invalidada al unir");
+    assert_eq!(rows[2][12], "firma digital invalidada al unir · formulario XFA descartado al unir · capas perdidas al unir (las ocultas pasan a verse)");
+    assert_eq!(rows[3][12], "", "un PDF normal no lleva nota");
+    let en = report_rows_l(Locale::En, &res, &[]);
+    assert_eq!(en[2][12], "digital signature invalidated by merging · XFA form dropped by merging · layers lost by merging (hidden ones become visible)");
+    // Un lote que no se unió no perdió nada.
+    let failed = vec![lot(2, LotStatus::Failed, vec![with("firmado.pdf", all)])];
+    assert!(!report_rows(&failed, &[])[1][12].contains("firma"));
 }

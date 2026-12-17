@@ -61,3 +61,13 @@ describe("exportPlan", () => {
     expect(api.exportText).not.toHaveBeenCalled();
   });
 });
+
+describe("buildPlanRows: firma, XFA y capas", () => {
+  it("la nota anticipa lo que la unión no conservará, con los mismos textos que el reporte", () => {
+    const marked = [{ ...docs[0], signed: true }, { ...docs[1], layers: true }, docs[2], docs[3], docs[4]];
+    const rows = buildPlanRows(marked, plan);
+    expect(rows[1][9]).toBe("firma digital invalidada al unir");
+    expect(rows[2][9]).toBe("solo lectura (se une igualmente) · capas perdidas al unir (las ocultas pasan a verse)");
+    expect(rows[3][9]).toBe("excede el límite");
+  });
+});

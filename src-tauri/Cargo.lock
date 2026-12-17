@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "image",
+ "miniz_oxide 0.9.1",
  "pdfium-render",
  "serde",
  "serde_json",

@@ -808,6 +808,36 @@
             "text": "Cada lote muestra un candado si salió cifrado y una insignia con lo que se verificó. Si verificaste más allá de «Rápida», el reporte CSV añade al final la columna «verificacion» (estandar, completa, parcial o fallo con el motivo) y el resumen indica el cifrado y el nivel."
           }
         }
+      },
+      "conservar": {
+        "title": "Firmas, XFA y capas",
+        "lead": "Qué conserva la unión de un PDF firmado, de un formulario XFA o de uno con capas, y cómo te avisa la aplicación antes de unir.",
+        "points": {
+          "i01": {
+            "title": "Cómo se avisa",
+            "text": "Al leer los documentos se detecta si están firmados, si son formularios XFA o si tienen capas. Cada uno lleva una insignia en la lista y en las miniaturas («Firmado», «XFA», «Capas») con la explicación al pasar el ratón o al enfocarla con el teclado, y sobre la lista aparece un aviso con cuántos hay y qué perderá cada caso. El documento se une igualmente: solo se avisa."
+          },
+          "i02": {
+            "title": "Firma digital",
+            "text": "Una firma digital protege los bytes exactos del archivo que se firmó. Unirlo crea un PDF nuevo: la firma se copia, pero deja de ser válida y un lector de PDF la mostrará como no válida o como documento modificado. Si necesitas la firma, conserva el original firmado (por ejemplo, con «Dejarlos donde están» o «Copiarlos a una carpeta» en «Qué hacer con los originales»)."
+          },
+          "i03": {
+            "title": "Formularios XFA",
+            "text": "Un formulario XFA (de Adobe LiveCycle o Designer) guarda su diseño dinámico aparte de las páginas. La unión descarta esa parte: el formulario dinámico deja de funcionar y queda lo que muestran sus páginas y sus campos normales de respaldo con sus valores, si el formulario los tenía. Un XFA sin páginas de respaldo puede quedar con el mensaje «Espere…» del propio formulario."
+          },
+          "i04": {
+            "title": "Capas",
+            "text": "Las capas (contenido opcional) permiten mostrar u ocultar partes de una página, como cotas en un plano. La unión pierde la configuración de capas: en el PDF unido todo se ve, también lo que estaba oculto, y ya no se puede encender ni apagar. El contenido no se borra."
+          },
+          "i05": {
+            "title": "En el reporte",
+            "text": "En el CSV del reporte, la columna «nota» de esos documentos dice qué se perdió: «firma digital invalidada al unir», «formulario XFA descartado al unir» o «capas perdidas al unir (las ocultas pasan a verse)». Solo aparece si el lote se unió."
+          },
+          "i06": {
+            "title": "Lo que no cambia",
+            "text": "Las páginas, su texto, las imágenes, los enlaces internos y los campos de formulario normales (AcroForm) con sus valores se conservan. Los originales nunca se modifican: la firma, el XFA y las capas siguen intactos en ellos."
+          }
+        }
       }
     }
   }

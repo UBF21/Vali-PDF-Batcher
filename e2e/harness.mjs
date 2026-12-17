@@ -62,11 +62,33 @@ export async function waitFor(fn, what, ms = 20000) {
 // PDFs de prueba (mismos que genera el motor: válidos para qpdf y PDFium)
 // ---------------------------------------------------------------------------------------------
 
+/** Un flujo sin filtro con su `/Length`. */
+const rawStream = (data) => `<< /Length ${Buffer.byteLength(data)} >>\nstream\n${data}\nendstream`;
+
+/**
+ * Lo que la unión no conserva (spec §17 R2), como lo detecta el motor: `signed` (campo `/FT /Sig` con `/V` → `/Sig` con `/ByteRange` y
+ * `/Contents`, sin criptografía real), `xfa` (`/AcroForm /XFA` con dos paquetes) o `layers` (`/OCProperties` con una capa oculta).
+ * Devuelve lo que se añade al catálogo y los objetos nuevos, numerados desde `first`.
+ */
+function exoticParts(kind, first) {
+  if (kind === "signed") {
+    const sig = `<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 100 400 200] /Contents <3082${"0".repeat(256)}> /M (D:20261217120000Z) >>`;
+    return { catalog: ` /AcroForm << /Fields [${first} 0 R] /SigFlags 3 >>`, objs: [[first, `<< /FT /Sig /T (Firma1) /V ${first + 1} 0 R >>`], [first + 1, sig]] };
+  }
+  if (kind === "xfa") {
+    const template = rawStream('<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="f"/></template>');
+    return { catalog: ` /AcroForm << /Fields [] /XFA [(template) ${first} 0 R (datasets) ${first + 1} 0 R] >>`, objs: [[first, template], [first + 1, rawStream("<xfa:datasets/>")]] };
+  }
+  if (kind === "layers") return { catalog: ` /OCProperties << /OCGs [${first} 0 R] /D << /OFF [${first} 0 R] >> >>`, objs: [[first, "<< /Type /OCG /Name (Oculta) >>"]] };
+  return { catalog: "", objs: [] };
+}
+
 /**
  * `opts` (spec C, páginas en blanco; números de página desde 1): `blank` = sin ningún objeto, `link` = en blanco pero con una anotación
  * de enlace, `faint` = solo una marca diminuta de tinta, `solid` = páginas con un bloque de tinta
  * grande (una factura de verdad no es una etiqueta de 24 pt: con solo eso saldría «casi en blanco»).
  * Spec F (tamaño de página): `size` = [ancho, alto] en pt de la MediaBox (595×842 por defecto) y `rotate` = /Rotate de cada página.
+ * Spec §17 R2: `exotic` = "signed" | "xfa" | "layers" (ver `exoticParts`).
  */
 export function buildPdf(label, pages, opts = {}) {
   const blank = new Set(opts.blank ?? []);
@@ -94,6 +116,10 @@ export function buildPdf(label, pages, opts = {}) {
   for (let i = 0; i < pages; i++) {
     if (withLink.has(i + 1)) objs.push([linkId(i), "<< /Type /Annot /Subtype /Link /Rect [60 60 200 100] /Border [0 0 0] >>"]);
   }
+  // Numerados tras los demás, para que la tabla de referencias (que asume números seguidos) siga siendo exacta.
+  const exotic = exoticParts(opts.exotic, objs.length + 1);
+  objs[0][1] = `<< /Type /Catalog /Pages 2 0 R${exotic.catalog} >>`;
+  objs.push(...exotic.objs);
   let out = "%PDF-1.4\n";
   const offsets = [];
   for (const [id, body] of objs) {
@@ -121,8 +147,8 @@ function writeEncrypted(dir, name, bytes, password) {
   return target;
 }
 
-function writeSpec(dir, { name, pages, encrypt, damage, blank, link, faint, solid, size, rotate }) {
-  const bytes = buildPdf(name.replace(/.pdf$/i, ""), pages, { blank, link, faint, size, rotate, solid: solid ?? !!(blank || link || faint) });
+function writeSpec(dir, { name, pages, encrypt, damage, blank, link, faint, solid, size, rotate, exotic }) {
+  const bytes = buildPdf(name.replace(/.pdf$/i, ""), pages, { blank, link, faint, size, rotate, exotic, solid: solid ?? !!(blank || link || faint) });
   if (encrypt) return writeEncrypted(dir, name, bytes, encrypt);
   const target = path.join(dir, name);
   fs.writeFileSync(target, damage ? bytes.subarray(0, Math.floor(bytes.length / 2)) : bytes);

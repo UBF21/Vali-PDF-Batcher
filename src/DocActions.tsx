@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { BlankBadge } from "./BlankBadge";
+import { MergeLossBadges } from "./MergeLossBadges";
 import type { TFunction } from "i18next";
 import { ArrowDown, ArrowUp, CircleAlert, Copy, CornerRightUp, Eye, FolderSearch, Info, Scissors, Trash2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -147,7 +148,7 @@ export function PendingStatus({ doc }: { doc: DocInfo }) {
   );
 }
 
-/** Avisos de un documento que sí se une: restricciones de permisos y copia de otro anterior. */
+/** Avisos de un documento que sí se une: restricciones de permisos, lo que la unión no conserva (firma, XFA, capas) y copia de otro anterior. */
 export function DocFlags({ doc, duplicate, onShowDuplicates, advancedFrom }: { doc: DocInfo; duplicate: boolean; onShowDuplicates?: (path: string) => void; advancedFrom?: number }) {
   const { t } = useTranslation();
   return (
@@ -170,6 +171,7 @@ export function DocFlags({ doc, duplicate, onShowDuplicates, advancedFrom }: { d
           {t("row.readOnly")}
         </TextTip>
       )}
+      <MergeLossBadges doc={doc} />
       {duplicate && !onShowDuplicates && (
         <TextTip tip={t("dupes.badgeTitle")} className="flex items-center gap-1 text-xs text-muted-foreground">
           <Copy className="size-3.5" aria-hidden />

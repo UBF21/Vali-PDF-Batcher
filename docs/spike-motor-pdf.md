@@ -344,7 +344,32 @@ Desviaciones frente a lo pedido: ninguna prueba abre las salidas en Acrobat ni E
 - Anotaciones con la bandera `NoRotate` en páginas con giro: se dejan como estaban y no se compararon contra un visor.
 - Un mismo `/AP` compartido por anotaciones de páginas con giros distintos: cada anotación recibe su propio envoltorio (probado en unitaria), no se renderizó.
 - Discos lentos o de red.
-- La unión descarta las capas opcionales (hallazgo arriba) y el XFA; no se corrigió porque es del paso de unir, no de normalizar.
+- La unión descarta las capas opcionales (hallazgo arriba) y el XFA; no se corrigió porque es del paso de unir, no de normalizar. Desde el lote 3d se detecta y se avisa (ver la sección siguiente).
+
+## Lote 3d: firma digital, XFA y capas (spec §17 R2)
+
+Prueba: `cargo test --test avisos_firma_xfa_capas_real -- --nocapture` (PDFium 160.0.8193.0 y qpdf 12.4.3 reales; PDFs fabricados en `tests/common/exotic.rs`). Sin criptografía real: la firma es un campo `/FT /Sig` con `/V` → `/Sig` con `/ByteRange [0 100 400 200]` y `/Contents`.
+
+### Qué hace de verdad la unión (`qpdf --pages`, sin normalizar)
+
+| Caso | Medido en el PDF unido | Texto del aviso |
+|---|---|---|
+| Firma digital | El campo `/Sig` se copia CON su `/V` y su `/ByteRange` antiguo (el unido pesa 1 828 B; el rango describe 700 B del original); `/AcroForm /SigFlags` desaparece. PDFium sigue viéndolo «firmado». La firma no puede validar: los bytes que cubría ya no existen así. | «firma digital invalidada al unir»; en la fila, «la firma se copia pero deja de ser válida». No se dice que se borre, porque no se borra. |
+| XFA | `/AcroForm /XFA` desaparece; queda el campo AcroForm de respaldo (1) con su valor. PDFium ya no ve XFA. | «formulario XFA descartado al unir»; en la fila, «el formulario dinámico deja de funcionar y queda lo que muestran sus páginas y sus campos normales de respaldo, si los tiene». |
+| Capas | `/OCProperties` desaparece del catálogo; la marca de la capa oculta por defecto (`/D /OFF`) se dibuja tras unir (PDFium). El contenido no se borra. | «capas perdidas al unir (las ocultas pasan a verse)». |
+
+### Cómo se detecta y cuánto cuesta
+
+- **Firma y XFA: PDFium, en la misma apertura que cuenta las páginas** (`inspect_full`). `FPDF_GetFormType` da XFA aunque esta PDFium no ejecute XFA. **Hallazgo:** `FPDF_GetSignatureCount` cuenta TODOS los campos `/FT /Sig`, también uno vacío (un formulario que espera firma); por eso «firmado» exige además que `/Contents` o `/ByteRange` (que PDFium lee del `/V`) no estén vacíos. Caso negativo probado.
+- **Capas: PDFium no las expone. Firmas anidadas: PDFium no las cuenta** (un campo `/FT /Sig` colgado de `/Kids` de otro campo: medido, `signed` salía `false`). Filtro en Rust (`engine/features.rs`): si `/OCProperties` (capas) o `/ByteRange` (todo valor de firma) no aparecen en los bytes del archivo ni en sus flujos de objetos (`/ObjStm`, inflados con `miniz_oxide`), se descartan y no se lanza nada. Si aparecen, o un flujo de objetos no se puede inflar (cifrado), o el archivo pasa de 64 MiB, confirma UNA llamada a qpdf (`--json=2 --json-key=qpdf --json-key=acroform`, contraseña en archivo de argumentos): el catálogo vigente debe tener `/OCProperties` con algún `/OCGs`, y algún campo con `fieldtype` `/Sig` (qpdf lo resuelve aunque se herede del padre) debe tener valor.
+- **Variantes probadas** para los seis casos (firmado, firma anidada, XFA, capas, campo de firma vacío, normal): tal cual, reescritos con `--object-streams=generate` (el catálogo deja de estar a la vista) y además cifrados AES-256 con contraseña de apertura y desbloqueados. Sin contraseña, un cifrado queda «necesita contraseña» y no avisa de nada.
+- **500 documentos** (`inspect_all`, build de depuración, en caliente, dos corridas): solo PDFium 277 ms; con toda la detección y ningún documento con capas 0,9 a 1,0 s (+0,6 a 0,75 s: lectura del archivo y filtros); con 50 documentos con capas en flujos de objetos 4,4 a 4,7 s (cada uno con capas paga una confirmación con qpdf, ~65 ms). La memoria por documento es la del archivo (tope 64 MiB; por encima confirma qpdf sin leerlo).
+
+### No verificado (lote 3d)
+
+- Firmas digitales REALES (PKCS#7/CAdES) y cómo las muestra Adobe tras unir; XFA REALES (LiveCycle/Designer), en particular un XFA dinámico sin páginas de respaldo; capas REALES (AutoCAD, Illustrator). Guía manual 7.17.
+- Una firma cuyo campo no tiene anotación en ninguna página (qpdf solo lista los campos con widget) y que además PDFium no ve por estar anidada: no se detectaría. No se conoce un generador que lo haga.
+- Un `/OCProperties` escrito con escapes de nombre (`/OCPropert#69es`) en un PDF sin flujos de objetos lo descartaría el filtro; ningún generador conocido lo hace.
 
 ## Resultado del spike E-V1: clave de desinstalación del instalador NSIS (cierre total, 0-S3)
 

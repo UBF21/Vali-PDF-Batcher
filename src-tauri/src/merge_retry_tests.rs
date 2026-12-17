@@ -8,7 +8,7 @@ use tempfile::tempdir;
 fn job(n: u32, pages: u32) -> LotJob {
     LotJob {
         n,
-        inputs: vec![MergeInput { path: format!("d{n}.pdf").into(), password: None, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() }],
+        inputs: vec![MergeInput { path: format!("d{n}.pdf").into(), password: None, pages, size: None, modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() }],
         first: format!("d{n}"),
         last: format!("d{n}"),
         folder: String::new(),

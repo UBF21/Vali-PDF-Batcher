@@ -17,6 +17,8 @@ strip = true
 [dependencies]
 chrono = "0.4.45"
 image = { version = "0.25", default-features = false, features = ["png"] }
+# Ya venía en el árbol (png/flate2): descomprime los flujos de objetos (`/ObjStm`) para buscar `/OCProperties` sin lanzar qpdf (engine/features.rs).
+miniz_oxide = "0.9"
 pdfium-render = "0.9.7"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"

@@ -1,4 +1,4 @@
-use crate::engine::{EngineError, PdfReader, Secret};
+use crate::engine::{DocFeatures, EngineError, PdfReader, Secret};
 use crate::models::{DocInfo, DocStatus};
 use crate::retry::{self, WaitBudget};
 use std::fs;
@@ -26,26 +26,30 @@ pub fn inspect_one_with(reader: &dyn PdfReader, path: &str, password: Option<&st
         .map_or(0, |d| d.as_secs() as i64);
     // Un archivo solo en la nube no se abre: PDFium lo descargaría entero (spec §13).
     if crate::cloud::is_cloud_only(p) {
-        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::CloudOnly, modified, created, read_only: false, piece: None, omit_pages: Vec::new() };
+        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::CloudOnly, modified, created, read_only: false, piece: None, omit_pages: Vec::new(), features: DocFeatures::default() };
     }
     // Archivo abierto por otro programa (escáner, Word, antivirus): se reintenta la lectura 3 veces y, si no cede, queda «en uso».
     if meta.is_some() && retry::open_read(p, None, Some(budget)).is_err_and(|e| retry::is_transient_lock_for(&e, p)) {
-        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::InUse, modified, created, read_only: false, piece: None, omit_pages: Vec::new() };
+        return DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages: None, status: DocStatus::InUse, modified, created, read_only: false, piece: None, omit_pages: Vec::new(), features: DocFeatures::default() };
     }
-    let (status, pages) = match reader.inspect(p, password) {
-        Ok(i) if i.pages == 0 => (DocStatus::ZeroPages, Some(0)),
-        Ok(i) => (DocStatus::Ok, Some(i.pages)),
-        // PDFium usa el mismo error para «falta clave» y «clave mala»: lo distingue haber dado clave.
-        Err(EngineError::NeedsPassword | EngineError::WrongPassword) => (
-            if password.is_some() { DocStatus::WrongPassword } else { DocStatus::NeedsPassword },
-            None,
-        ),
-        Err(e) if e.is_lock() => (DocStatus::InUse, None),
-        Err(EngineError::Io(_)) => (DocStatus::Unreadable, None),
-        Err(_) => (DocStatus::Corrupt, None),
+    let (status, pages, features) = match reader.inspect_full(p, password) {
+        Ok((i, _)) if i.pages == 0 => (DocStatus::ZeroPages, Some(0), DocFeatures::default()),
+        Ok((i, f)) => (DocStatus::Ok, Some(i.pages), f),
+        Err(e) => (failed_status(&e, password.is_some()), None, DocFeatures::default()),
     };
     let read_only = status == DocStatus::Ok && reader.is_restricted(p);
-    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified, created, read_only, piece: None, omit_pages: Vec::new() }
+    DocInfo { path: path.into(), name, size: meta.map_or(0, |m| m.len()), pages, status, modified, created, read_only, piece: None, omit_pages: Vec::new(), features }
+}
+
+/// Estado de un documento que no se pudo abrir. PDFium usa el mismo error para «falta clave» y «clave mala»: lo distingue haber dado clave.
+fn failed_status(e: &EngineError, gave_password: bool) -> DocStatus {
+    match e {
+        EngineError::NeedsPassword | EngineError::WrongPassword if gave_password => DocStatus::WrongPassword,
+        EngineError::NeedsPassword | EngineError::WrongPassword => DocStatus::NeedsPassword,
+        e if e.is_lock() => DocStatus::InUse,
+        EngineError::Io(_) => DocStatus::Unreadable,
+        _ => DocStatus::Corrupt,
+    }
 }
 
 /// Analiza todas las rutas, avisando tras cada una con (hechos, total).
@@ -137,7 +141,7 @@ mod tests {
         // Escanear la carpeta lo incluye (por su extensión) sin leerlo.
         assert_eq!(crate::scan::expand_paths(&[t.path().to_string_lossy().into_owned()]), vec![p.clone()]);
         // Si se cuela en un lote, se excluye con aviso en vez de descargarlo.
-        let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() };
+        let input = crate::engine::MergeInput { path: p.clone().into(), password: None, pages: 1, size: Some(8), modified: None, ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() };
         assert!(crate::merge::changed_since_analysis(&input).is_some_and(|m| m.contains("nube")));
     }
 
@@ -212,6 +216,38 @@ mod tests {
         assert_eq!(inspect_one(&LockedInside, &file(t.path(), "x.pdf"), None).status, DocStatus::InUse);
         // Un Io cualquiera sigue siendo «no se pudo abrir».
         assert_eq!(inspect_one(&Fake, &file(t.path(), "y.pdf"), None).status, DocStatus::Unreadable);
+    }
+
+    /// Lector que detecta firma, XFA y capas en todo lo que abre (o 0 páginas en `cero.pdf`).
+    struct Exotic;
+    impl PdfReader for Exotic {
+        fn inspect(&self, path: &Path, password: Option<&str>) -> Result<Inspected, EngineError> {
+            self.inspect_full(path, password).map(|(i, _)| i)
+        }
+        fn inspect_full(&self, path: &Path, _: Option<&str>) -> Result<(Inspected, DocFeatures), EngineError> {
+            let pages = if path.ends_with("cero.pdf") { 0 } else { 3 };
+            Ok((Inspected { pages }, DocFeatures { signed: true, xfa: true, layers: true }))
+        }
+    }
+
+    #[test]
+    fn the_features_the_union_loses_travel_with_the_document() {
+        let t = tempfile::tempdir().unwrap();
+        let d = inspect_one(&Exotic, &file(t.path(), "firmado.pdf"), None);
+        assert_eq!((d.status, d.features), (DocStatus::Ok, DocFeatures { signed: true, xfa: true, layers: true }));
+        // Un documento que no entra en la unión no avisa de lo que la unión perdería.
+        assert!(!inspect_one(&Exotic, &file(t.path(), "cero.pdf"), None).features.any());
+        // Un lector sin detección (los dobles de siempre) no inventa nada.
+        assert!(!inspect_one(&Fake, &file(t.path(), "ok.pdf"), None).features.any());
+        // Viajan al nivel del documento como `signed`, `xfa` y `layers`; un documento guardado sin ellos los lee como `false`.
+        let json = serde_json::to_value(&d).unwrap();
+        assert_eq!((json["signed"].clone(), json["xfa"].clone(), json["layers"].clone()), (true.into(), true.into(), true.into()));
+        let mut old = json.as_object().unwrap().clone();
+        for k in ["signed", "xfa", "layers"] {
+            old.remove(k);
+        }
+        let back: DocInfo = serde_json::from_value(serde_json::Value::Object(old)).unwrap();
+        assert!(!back.features.any());
     }
 
     #[test]

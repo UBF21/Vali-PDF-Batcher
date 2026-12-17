@@ -51,7 +51,7 @@ fn probe_fixture_folder() {
                         password: if docs[*i].name == "cifrado_con_clave.pdf" { pass.as_deref().map(Into::into) } else { None },
                         pages: docs[*i].pages.unwrap_or(0),
                         size: Some(docs[*i].size),
-                        modified: Some(docs[*i].modified), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new() })
+                        modified: Some(docs[*i].modified), ranges: Vec::new(), piece: None, from_pos: None, blank_marked: Vec::new(), features: Default::default() })
                     .collect(),
                 first: docs[l.docs[0]].name.clone(),
                 last: docs[*l.docs.last().unwrap_or(&l.docs[0])].name.clone(),

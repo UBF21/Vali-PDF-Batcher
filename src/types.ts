@@ -39,6 +39,18 @@ export interface DocInfo {
   piece?: PieceInfo | null;
   /** Páginas del archivo que se dejan fuera de la unión por estar en blanco (spec C), desde 1 y ordenadas. Ausente = ninguna. */
   omitPages?: number[];
+  /** Firma digital con valor: la unión la copia pero la invalida (spec §17 R2). Ausente (historial antiguo) = no. */
+  signed?: boolean;
+  /** Formulario XFA: la unión descarta la parte XFA. */
+  xfa?: boolean;
+  /** Capas (contenido opcional): la unión pierde su configuración y las ocultas pasan a verse. */
+  layers?: boolean;
+}
+/** Lo que la unión no conserva de un documento (firma, XFA, capas): el motor lo recibe y lo devuelve con este nombre. */
+export interface DocFeatures {
+  signed?: boolean;
+  xfa?: boolean;
+  layers?: boolean;
 }
 export interface PlanConfig {
   maxPages: number | null;
@@ -96,6 +108,8 @@ export interface MergeInput {
   fromPos?: number | null;
   /** Páginas detectadas en blanco que NO se omiten (acción «Marcar»): solo para la nota del reporte. */
   blankMarked?: number[];
+  /** Firma, XFA o capas detectadas: solo para la nota del reporte. */
+  features?: DocFeatures;
 }
 export interface LotJob {
   n: number;
@@ -297,6 +311,8 @@ export interface LotDoc {
   omitted?: number[];
   /** Páginas detectadas en blanco que no se omitieron. */
   blankMarked?: number[];
+  /** Firma, XFA o capas del original, que la unión no conserva. */
+  features?: DocFeatures;
   size: number | null;
   /** Huella SHA-256 (hex) del contenido; solo si «Verificar duplicados» estaba activo. */
   sha256?: string | null;
