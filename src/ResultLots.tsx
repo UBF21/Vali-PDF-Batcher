@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FileText, FolderSearch, Lock, Scissors, ShieldCheck } from "lucide-react";
+import { FileText, FolderSearch, Lock, RefreshCcw, Scissors, ShieldCheck } from "lucide-react";
 import { useLocale } from "./i18n/useLocale";
 import { errorReason, fileLabel, lotLabel, partsList, recutGroups, techDetail, verifiedKey, warningText, type RecutGroup } from "./recut";
 import { TechDetail } from "./TechDetail";
@@ -100,6 +100,12 @@ export function ResultLots({ results, onReveal, onOpen }: Props) {
               <Badge variant={sealed ? (warning ? "outline" : "secondary") : "destructive"}>
                 {sealed ? (warning ? t("result.badge.warn") : t("result.badge.sealed")) : t("result.badge.failed")}
               </Badge>
+              {r.retried && (
+                <Badge variant="outline" data-testid="retried-badge" className="gap-1">
+                  <RefreshCcw className="size-3" aria-hidden />
+                  {t("result.retried")}
+                </Badge>
+              )}
               {sealed && r.encrypted && (
                 <Hint label={t("result.encrypted")}>
                   <Badge variant="outline" data-testid="encrypted-badge" className="gap-1">

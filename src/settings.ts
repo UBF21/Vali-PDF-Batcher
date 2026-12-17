@@ -45,6 +45,8 @@ export function sanitizeSettings(loaded: Partial<Settings> | null | undefined): 
     // Un valor desconocido nunca activa copiar o mover: se vuelve a dejar los originales como están.
     originals: ORIGINALS_MODES.includes(merged.originals) ? merged.originals : DEFAULT_SETTINGS.originals,
     originalsDir: typeof merged.originalsDir === "string" ? merged.originalsDir : DEFAULT_SETTINGS.originalsDir,
+    // Una ruta local guardada como texto; cualquier otra cosa (número, objeto) se descarta.
+    lastDestination: typeof merged.lastDestination === "string" ? merged.lastDestination : DEFAULT_SETTINGS.lastDestination,
     bookmarks: typeof merged.bookmarks === "boolean" ? merged.bookmarks : DEFAULT_SETTINGS.bookmarks,
     // Una vista desconocida vuelve a la lista.
     view: VIEW_MODES.includes(merged.view) ? merged.view : DEFAULT_SETTINGS.view,

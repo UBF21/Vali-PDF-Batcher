@@ -67,6 +67,8 @@ export interface HistoryEntry {
   reports: { kind: ReportKind; path: string }[];
   originals: { mode: OriginalsMode; dir: string } | null;
   note: string | null;
+  /** Reintentos de lotes fallidos hechos sobre esta corrida (la entrada se actualiza, no se duplica). Ausente = ninguno. */
+  retries?: number;
 }
 
 export interface RunContext {
@@ -76,6 +78,8 @@ export interface RunContext {
   settings: Settings;
   profile: { id: string | null; name: string | null; modified: boolean };
   leftOut: LeftOut[];
+  /** Reintentos de lotes fallidos ya fundidos en este resultado (P4). */
+  retries?: number;
 }
 
 const OUTCOME_OF = { error: "failed", cancelled: "cancelled", warnings: "warnings", empty: "failed", success: "ok" } as const;
@@ -129,11 +133,19 @@ export function buildEntry(f: Finished, ctx: RunContext): HistoryEntry {
     reports: f.reports?.files.map((x) => ({ kind: x.kind, path: x.path })) ?? [],
     originals: f.originals ? { mode: f.originals.mode, dir: f.originals.dir } : null,
     note: noteOf(f, outcome),
+    ...(ctx.retries ? { retries: ctx.retries } : {}),
   };
 }
 
 /** La entrada nueva va primero; pasado el límite se recortan las más antiguas. */
 export const addEntry = (entries: HistoryEntry[], entry: HistoryEntry, limit: number): HistoryEntry[] => [entry, ...entries].slice(0, limit);
+
+/**
+ * Una corrida reintentada deja UNA entrada con el estado final por lote: reemplaza a la suya en su sitio (conserva el orden). Si ya no
+ * está (la persona la borró o el límite la recortó), se agrega como nueva.
+ */
+export const upsertEntry = (entries: HistoryEntry[], entry: HistoryEntry, limit: number): HistoryEntry[] =>
+  entries.some((e) => e.id === entry.id) ? entries.map((e) => (e.id === entry.id ? entry : e)) : addEntry(entries, entry, limit);
 
 // --- Lectura tolerante -------------------------------------------------------------------------
 
@@ -225,6 +237,7 @@ function sanitizeEntry(raw: unknown): HistoryEntry | null {
     reports: list(raw.reports).flatMap((l) => sanitizeReport(l) ?? []),
     originals: sanitizeOriginals(raw.originals),
     note: nullableString(raw.note),
+    ...(count(raw.retries) > 0 ? { retries: count(raw.retries) } : {}),
   };
 }
 

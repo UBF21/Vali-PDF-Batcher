@@ -248,6 +248,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
     onPreview: openPreview,
     passwordFor,
     onMove: settings.order === "manual" ? batch.movePath : undefined,
+    onMoveTo: settings.order === "manual" ? batch.moveTo : undefined,
     onShowDuplicates: dupes && settings.checkDuplicates ? dupes.show : undefined,
     flash,
     anchor,
@@ -310,7 +311,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
           )}
         </div>
       )}
-      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={plan} docs={docs} onCancel={batch.cancel} onPause={batch.pause} originalsMode={settings.originals} />}
+      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={batch.runPlan} docs={docs} onCancel={batch.cancel} onPause={batch.pause} originalsMode={settings.originals} />}
       {phase === "finished" && batch.finished && (
         <ResultBanner
           finished={batch.finished}
@@ -318,6 +319,9 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
           onNew={batch.reset}
           leftOut={batch.leftOut}
           onRetryPending={batch.retryPending}
+          onRetryFailed={batch.canRetryFailed ? () => void batch.retryFailed() : undefined}
+          retryAttempts={batch.retryAttempts}
+          retryError={batch.retryError}
           originalsMode={settings.originals}
         />
       )}

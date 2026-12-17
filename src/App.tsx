@@ -10,7 +10,8 @@ import { OverwriteDialog } from "./OverwriteDialog";
 import { SpaceDialog } from "./SpaceDialog";
 import { EncryptDialog } from "./EncryptDialog";
 import { useLinksNotice } from "./useLinksNotice";
-import { defaultDestination } from "./destination";
+import { DestinationHintContext } from "./destinationHint";
+import { useDefaultDestination } from "./useDefaultDestination";
 import { useBatch } from "./hooks";
 import { MenuButton } from "./MenuButton";
 import { shortcutsFor } from "./navigation";
@@ -91,9 +92,11 @@ export default function App() {
   const onRunFinished = useCallback(
     (f: Finished, run: RunInfo) => {
       record(f, run);
+      // Una corrida que selló al menos un lote deja su carpeta como la última usada (P2).
+      if (f.results.some((r) => r.status === "sealed") && run.settings.destination) patch({ lastDestination: run.settings.destination });
       void notifyFinished(f, { enabled: settingsRef.current.notifyOnFinish, focused: document.hasFocus(), leftOutCount: run.leftOut.length });
     },
-    [record],
+    [record, patch],
   );
   const batch = useBatch(settings, onRunFinished);
   const hideToTray = useTraySync(ready, settings.keepInTray, locale);
@@ -121,12 +124,8 @@ export default function App() {
   const { setTheme } = useTheme();
   const clearLegacyTheme = useCallback(() => patch({ theme: "system" }), [patch]);
   useLegacyThemeMigration(settings.theme, ready, clearLegacyTheme);
-  // Sin carpeta de destino elegida, se propone «Unidos» junto a los PDFs cargados (spec §5.4).
-  useEffect(() => {
-    if (!ready || settings.destination || batch.paths.length === 0) return;
-    const dir = defaultDestination(batch.paths);
-    if (dir) patch({ destination: dir });
-  }, [ready, settings.destination, batch.paths, patch]);
+  // Sin carpeta de destino elegida, se propone una (spec §5.4 y spec I §3.2): «Unidos» junto a los PDFs, la última carpeta usada o el ancestro común.
+  const destinationHint = useDefaultDestination({ ready, destination: settings.destination, lastDestination: settings.lastDestination, paths: batch.paths, patch });
   const rules = useMemo(() => rulesOf(settings), [settings]);
   const panelProfiles: PanelProfiles = {
     options: profiles.all.map((p) => ({ id: p.id, name: p.name })),
@@ -139,7 +138,7 @@ export default function App() {
   if (!ready) return null;
   const pickDestination = async () => {
     const dir = await pickFolder();
-    if (dir) patch({ destination: dir });
+    if (dir) patch({ destination: dir, lastDestination: dir });
   };
   return (
     <SidebarProvider open={sidebarOpen} onOpenChange={changeSidebar} data-settled={settled ? "" : undefined} className="h-svh min-h-0">
@@ -150,6 +149,7 @@ export default function App() {
           key={view}
           className={`flex min-h-0 flex-1 flex-col overflow-hidden ${settled ? "animate-fade-in motion-reduce:animate-none" : ""}`}
         >
+          <DestinationHintContext.Provider value={destinationHint}>
           <ViewSwitch
             view={view}
             batch={batch}
@@ -166,6 +166,7 @@ export default function App() {
             onTrySample={trySample}
             dupes={dupes}
           />
+          </DestinationHintContext.Provider>
         </div>
       </SidebarInset>
       <ConfirmDialog

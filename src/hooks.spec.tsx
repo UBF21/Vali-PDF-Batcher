@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, onAnalyzeProgress, onFinished, onProgress } from "./api";
 import { useBatch } from "./hooks";
+import { resetMemoryForTests } from "./memoryStore";
 import { DEFAULT_SETTINGS, type DocInfo, type Finished, type OrderedPlan, type Progress, type Settings } from "./types";
 
 vi.mock("./api", () => ({
@@ -17,6 +18,8 @@ vi.mock("./api", () => ({
     findDuplicates: vi.fn(),
     listConflicts: vi.fn(),
     estimateSpace: vi.fn(),
+    loadStore: vi.fn(),
+    saveStore: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -47,6 +50,9 @@ const unlistenAnalyze = vi.fn();
 
 beforeEach(() => {
   vi.resetAllMocks();
+  resetMemoryForTests();
+  mocked.loadStore.mockResolvedValue(null);
+  mocked.saveStore.mockResolvedValue(undefined);
   mocked.expandPaths.mockImplementation(async (p) => p.filter((x) => x.endsWith(".pdf")));
   mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => doc(p.split("/").pop()!)));
   mocked.planLots.mockImplementation(async (docs) => orderedOf(docs));
@@ -247,6 +253,34 @@ describe("useBatch: orden manual (spec §5.2)", () => {
     });
     expect(ok).toBe(false);
     expect(other.result.current.paths).toEqual(["C:/in/a.pdf", "C:/in/b.pdf"]);
+  });
+  it("moveTo mueve un bloque delante de otro documento (o al final) y lo recuerda; soltar sobre sí mismo no hace nada", async () => {
+    const h = await loadedManual();
+    act(() => h.result.current.moveTo(["C:/in/c.pdf"], "C:/in/a.pdf"));
+    expect(h.result.current.paths).toEqual(["C:/in/c.pdf", "C:/in/a.pdf", "C:/in/b.pdf"]);
+    act(() => h.result.current.moveTo(["C:/in/c.pdf", "C:/in/a.pdf"], null));
+    expect(h.result.current.paths).toEqual(["C:/in/b.pdf", "C:/in/c.pdf", "C:/in/a.pdf"]);
+    await waitFor(() => expect(mocked.saveStore).toHaveBeenCalledTimes(2));
+    expect(mocked.saveStore).toHaveBeenLastCalledWith("memory", { schemaVersion: 1, manualOrder: { "c:/in/b.pdf": 0, "c:/in/c.pdf": 1, "c:/in/a.pdf": 2 } });
+    act(() => h.result.current.moveTo(["C:/in/a.pdf"], "C:/in/a.pdf"));
+    act(() => h.result.current.moveTo(["C:/in/a.pdf"], "C:/in/zzz.pdf"));
+    expect(h.result.current.paths).toEqual(["C:/in/b.pdf", "C:/in/c.pdf", "C:/in/a.pdf"]);
+    expect(mocked.saveStore).toHaveBeenCalledTimes(2);
+  });
+  it("al añadir los mismos archivos otra vez con el orden manual, entran en el orden recordado y los nuevos al final", async () => {
+    mocked.loadStore.mockResolvedValue({ schemaVersion: 1, manualOrder: { "c:/in/c.pdf": 0, "c:/in/a.pdf": 1 } });
+    const h = setup(manual);
+    await act(() => h.result.current.addPaths(["C:/in/a.pdf", "C:/in/n.pdf", "C:/in/c.pdf"]));
+    expect(h.result.current.paths).toEqual(["C:/in/c.pdf", "C:/in/a.pdf", "C:/in/n.pdf"]);
+    expect(mocked.saveStore).not.toHaveBeenCalled();
+  });
+  it("con otro criterio de orden no se consulta la memoria ni se guarda nada", async () => {
+    const h = await loaded(["C:/in/b.pdf", "C:/in/a.pdf"]);
+    expect(h.result.current.paths).toEqual(["C:/in/b.pdf", "C:/in/a.pdf"]);
+    act(() => h.result.current.moveTo(["C:/in/a.pdf"], "C:/in/b.pdf"));
+    expect(h.result.current.paths).toEqual(["C:/in/b.pdf", "C:/in/a.pdf"]);
+    expect(mocked.loadStore).not.toHaveBeenCalled();
+    expect(mocked.saveStore).not.toHaveBeenCalled();
   });
   it("con otro criterio de orden, movePath no hace nada", async () => {
     const h = await loaded(["C:/in/a.pdf", "C:/in/b.pdf"]);

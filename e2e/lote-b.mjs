@@ -75,12 +75,13 @@ export function parseCsv(file) {
 
 /**
  * Otro programa tiene el archivo abierto SIN permitir borrarlo (lectura compartida): se puede leer y copiar, pero no
- * retirar. Un PowerShell real lo sostiene hasta `release()`.
+ * retirar. Un PowerShell real lo sostiene hasta `release()`. Con `share = "None"` ni siquiera se puede leer (como un editor que lo
+ * bloquea en exclusiva): qpdf no lo abre y el lote falla con «en uso por otro programa».
  */
-export async function holdOpen(file) {
+export async function holdOpen(file, share = "Read") {
   const marker = path.join(WORK, `bloqueado-${++seq}.listo`);
   const quote = (p) => `'${p.replace(/'/g, "''")}'`;
-  const script = `$f=[IO.File]::Open(${quote(file)},'Open','Read','Read'); New-Item -ItemType File -Path ${quote(marker)} | Out-Null; Start-Sleep -Seconds 180`;
+  const script = `$f=[IO.File]::Open(${quote(file)},'Open','Read',${quote(share)});New-Item -ItemType File -Path ${quote(marker)} | Out-Null; Start-Sleep -Seconds 180`;
   const ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio: "ignore" });
   await waitFor(() => fs.existsSync(marker), "el archivo queda abierto por otro programa", 30000);
   return {

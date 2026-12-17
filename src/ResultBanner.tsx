@@ -11,6 +11,7 @@ import { ResultHeader } from "./ResultHeader";
 import { ResultLots } from "./ResultLots";
 import { ResultSide, hasSideContent } from "./ResultSide";
 import { bannerState, exportReport } from "./report";
+import { retryView } from "./resultRetry";
 import type { Finished, LeftOut, OriginalsMode } from "./types";
 
 interface ResultBannerProps {
@@ -23,6 +24,11 @@ interface ResultBannerProps {
   onRetryPending?: () => void;
   /** Opción de originales con la que se lanzó la unión: permite avisar de que una cancelación no tocó nada. */
   originalsMode?: OriginalsMode;
+  /** Reintenta solo los lotes fallidos con su identidad (P4); sin esto el resultado no ofrece el botón. */
+  onRetryFailed?: () => void;
+  /** Reintentos ya hechos sobre esta corrida y por qué no se pudo lanzar el último. */
+  retryAttempts?: number;
+  retryError?: string | null;
 }
 
 /** Texto del botón de reintento según lo que vuelve a la revisión. */
@@ -32,7 +38,7 @@ function retryLabel(t: TFunction, pending: number, failedLots: number): string {
 }
 
 /** Pantalla de «terminado»: cabecera con estadísticas, lotes generados, rutas/avisos/pendientes y acciones. */
-export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPending, originalsMode = "keep" }: ResultBannerProps) {
+export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPending, originalsMode = "keep", onRetryFailed, retryAttempts = 0, retryError = null }: ResultBannerProps) {
   const { t } = useTranslation();
   const [actionError, setActionError] = useState<string | null>(null);
   const run = async (task: () => Promise<unknown>, message: string) => {
@@ -43,6 +49,7 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
       setActionError(message);
     }
   };
+  const again = retryView(t, finished, retryAttempts, onRetryFailed, retryError);
   const state = bannerState(finished, leftOut.length);
   const failedLots = finished.results.filter((r) => r.status === "failed" && (r.docs?.length ?? 0) > 0).length;
   const hasResults = finished.results.length > 0;
@@ -61,6 +68,11 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
             {hasResults && (
               <div className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-sm font-semibold">{t("result.generated")}</h3>
+                {again.summary && (
+                  <p data-testid="retry-summary" className="text-xs text-muted-foreground">
+                    {again.summary}
+                  </p>
+                )}
                 <ResultLots results={finished.results} onReveal={reveal} onOpen={(p) => void run(() => api.openDocument(p), t("ctx.err.openOutput"))} />
               </div>
             )}
@@ -81,7 +93,8 @@ export function ResultBanner({ finished, dest, onNew, leftOut = [], onRetryPendi
         )}
         <Separator />
         <ResultActions
-          actionError={actionError}
+          actionError={actionError ?? again.error ?? again.note}
+          failedRetry={again.button}
           hasResults={hasResults}
           canRetry={(leftOut.length > 0 || failedLots > 0) && onRetryPending != null}
           retryLabel={retryLabel(t, leftOut.length, failedLots)}

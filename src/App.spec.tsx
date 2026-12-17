@@ -23,6 +23,7 @@ vi.mock("./api", () => ({
     startMerge: vi.fn(),
     openPath: vi.fn(),
     revealPath: vi.fn(),
+    dirStatus: vi.fn(),
   },
   onProgress: vi.fn(),
   onFinished: vi.fn(),
@@ -173,16 +174,17 @@ const sealed1: Finished = {
   error: null,
 };
 
-async function loadDocs() {
+async function loadDocs(dropped = ["C:/in/a.pdf"], enabled = true) {
   mocked.expandPaths.mockImplementation(async (p) => p);
-  mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => doc(p.split("/").pop()!)));
+  mocked.analyzePdfs.mockImplementation(async (paths) => paths.map((p) => ({ ...doc(p.split("/").pop()!), path: p })));
   mocked.planLots.mockImplementation(async (docs) => planOf(docs));
   await screen.findByRole("heading", { name: "Nuevo lote" });
   await waitFor(() => expect(dnd.handler).not.toBeNull());
-  act(() => dnd.handler!({ payload: { type: "drop", paths: ["C:/in/a.pdf"] } }));
+  act(() => dnd.handler!({ payload: { type: "drop", paths: dropped } }));
   // Con todo el conjunto de pruebas en paralelo la CPU va justa: más margen que el 1 s por defecto.
   await screen.findByRole("button", { name: /^Unir/ }, { timeout: 5000 });
-  await waitFor(() => expect((screen.getByRole("button", { name: /^Unir/ }) as HTMLButtonElement).disabled).toBe(false));
+  // Sin destino propuesto, «Unir» sigue deshabilitado: la persona tiene que elegir carpeta.
+  if (enabled) await waitFor(() => expect((screen.getByRole("button", { name: /^Unir/ }) as HTMLButtonElement).disabled).toBe(false));
 }
 const limitField = () => screen.getByRole("textbox", { name: "Máx. páginas por lote" }) as HTMLInputElement;
 
@@ -192,6 +194,51 @@ describe("App: destino por defecto y tema", () => {
     renderApp();
     await loadDocs();
     await waitFor(() => expect(mocked.saveStore).toHaveBeenCalledWith("settings", expect.objectContaining({ destination: "C:/in/Unidos" })));
+  });
+  it("con varios orígenes propone la última carpeta usada si sigue existiendo y lo explica (spec I §3.2)", async () => {
+    stored({ onboarded: true, destination: "", lastDestination: "D:/Salida" });
+    mocked.dirStatus.mockResolvedValue({ exists: true, writable: true, local: true });
+    renderApp();
+    await loadDocs(["C:/in/a.pdf", "C:/otra/b.pdf"]);
+    await waitFor(() => expect(mocked.saveStore).toHaveBeenCalledWith("settings", expect.objectContaining({ destination: "D:/Salida" })));
+    expect(mocked.dirStatus).toHaveBeenCalledWith("D:/Salida");
+    expect((await screen.findByTestId("dest-hint")).textContent).toBe("Sugerido: la última carpeta que usaste.");
+  });
+  it("con varios orígenes y la última carpeta ya inexistente no la usa: queda el ancestro común o «elige»", async () => {
+    stored({ onboarded: true, destination: "", lastDestination: "E:/Desconectada" });
+    mocked.dirStatus.mockResolvedValue({ exists: false, writable: false, local: true });
+    renderApp();
+    await loadDocs(["C:/in/a.pdf", "C:/otra/b.pdf"], false);
+    expect((await screen.findByTestId("dest-hint")).textContent).toBe("Elige dónde guardar los lotes.");
+    expect(mocked.saveStore).not.toHaveBeenCalledWith("settings", expect.objectContaining({ destination: "E:/Desconectada" }));
+  });
+  it("tras una unión que selló lotes, su carpeta pasa a ser la última usada; al elegir carpeta a mano también", async () => {
+    stored({ onboarded: true, destination: "C:/out" });
+    const user = userEvent.setup();
+    renderApp();
+    await loadDocs();
+    await user.click(screen.getByRole("button", { name: /^Unir/ }));
+    act(() => emitFinished(sealed1));
+    await waitFor(() => expect(lastSaved("settings")).toMatchObject({ destination: "C:/out", lastDestination: "C:/out" }));
+  });
+  it("una unión sin ningún lote sellado no cambia la última carpeta", async () => {
+    stored({ onboarded: true, destination: "C:/out", lastDestination: "D:/Antes" });
+    const user = userEvent.setup();
+    renderApp();
+    await loadDocs();
+    await user.click(screen.getByRole("button", { name: /^Unir/ }));
+    act(() => emitFinished({ results: [{ ...sealed1.results[0], status: "failed", file: null, error: "No se pudo" }], cancelled: false, error: null }));
+    await screen.findByRole("heading", { name: /La unión no se pudo completar|Unión terminada con avisos/ });
+    expect(mocked.saveStore).not.toHaveBeenCalledWith("settings", expect.objectContaining({ lastDestination: "C:/out" }));
+  });
+  it("al elegir la carpeta en «Guardar en» queda como la última usada", async () => {
+    stored({ onboarded: true, destination: "C:/out" });
+    vi.mocked(pickFolder).mockResolvedValue("E:/Nueva");
+    const user = userEvent.setup();
+    renderApp();
+    await loadDocs();
+    await user.click(screen.getByRole("button", { name: /Guardar en/ }));
+    await waitFor(() => expect(lastSaved("settings")).toMatchObject({ destination: "E:/Nueva", lastDestination: "E:/Nueva" }));
   });
   it("con un destino ya elegido no lo cambia", async () => {
     stored({ onboarded: true, destination: "D:/mio" });

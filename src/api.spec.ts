@@ -42,3 +42,17 @@ describe("tamaños de página", () => {
     ]);
   });
 });
+
+describe("almacenes JSON", () => {
+  beforeEach(() => invoke.mockClear());
+
+  it("la memoria del orden manual usa el almacén «memory» con los comandos de siempre", async () => {
+    invoke.mockResolvedValueOnce({ schemaVersion: 1, manualOrder: { "c:/a.pdf": 0 } });
+    expect(await api.loadStore("memory")).toEqual({ schemaVersion: 1, manualOrder: { "c:/a.pdf": 0 } });
+    await api.saveStore("memory", { schemaVersion: 1, manualOrder: {} });
+    expect(invoke.mock.calls).toEqual([
+      ["load_store", { name: "memory" }],
+      ["save_store", { name: "memory", data: { schemaVersion: 1, manualOrder: {} } }],
+    ]);
+  });
+});

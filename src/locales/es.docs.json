@@ -16,7 +16,7 @@
           },
           "i03": {
             "title": "Une",
-            "text": "Elige la carpeta en «Guardar en» (si no eliges ninguna y tus PDFs vienen de una misma carpeta, se propone una carpeta «Unidos» junto a ellos) y pulsa «Unir». Verás el avance y, al final, un resumen con acceso a la carpeta y a un reporte."
+            "text": "Elige la carpeta en «Guardar en» (si no eliges ninguna se propone una: una carpeta «Unidos» junto a tus PDFs si vienen de una misma carpeta; si vienen de varias, la última carpeta que usaste mientras siga existiendo y se pueda escribir en ella, o la carpeta común de todos ellos; la pista bajo la barra te dice de dónde sale y siempre puedes cambiarla) y pulsa «Unir». Verás el avance y, al final, un resumen con acceso a la carpeta y a un reporte."
           }
         },
         "shortcuts": {
@@ -280,7 +280,7 @@
           },
           "i05": {
             "title": "Manual",
-            "text": "Tú decides el orden: cada documento de un lote muestra «Subir» y «Bajar» (también con Alt + ↑ y Alt + ↓ con la fila enfocada). Los pendientes no se ordenan. El perfil guarda solo el criterio «Manual», no la lista."
+            "text": "Tú decides el orden: cada documento de un lote muestra «Subir» y «Bajar» (también con Alt + ↑ y Alt + ↓ con la fila enfocada). Con el asa de cada fila también puedes arrastrarla (con el ratón o el dedo) o, con el teclado, levantarla con Espacio, moverla con las flechas y soltarla con Espacio o Intro (Esc cancela); si hay documentos seleccionados, se mueven todos juntos. La app recuerda en este equipo (archivo memory.json: solo rutas y posiciones) el orden que diste, para colocar igual esos archivos si los vuelves a añadir; se olvida desde Ajustes. Los pendientes no se ordenan. El perfil guarda solo el criterio «Manual», no la lista."
           },
           "i06": {
             "title": "Optimizar relleno",
@@ -760,6 +760,10 @@
           "i09": {
             "title": "Un error de qpdf o del lector de PDF",
             "text": "Cuando un lote falla, el motivo sale en español y a nivel de error (por ejemplo «el archivo no es un PDF válido», «la contraseña falta o no es correcta» o «no hay espacio suficiente en el disco»), no con el mensaje en inglés de la herramienta. Debajo, el control «Detalle técnico» se abre con Intro o Espacio y muestra el texto original tal cual lo devolvió qpdf, PDFium o Windows, para poder seleccionarlo o copiarlo con su botón y enviarlo a soporte. Los errores de Windows se reconocen por su código numérico, no por su texto. Si el error no es uno de los conocidos, se muestra el texto original como siempre."
+          },
+          "i10": {
+            "title": "Reintentar solo los lotes fallidos",
+            "text": "Si un lote falló al escribirse (por ejemplo, un original que otro programa cambió de sitio), el resultado ofrece «Reintentar N lotes fallidos»: repite solo esos lotes, con el mismo número y el mismo nombre de archivo, sin volver a la revisión y sin tocar los que ya se sellaron. Arregla la causa antes de pulsarlo. El resultado dice «Reintento: X de N lotes sellados.», marca cada lote «(reintentado)» y se escribe un reporte nuevo, Reporte_…_reintentoN.csv, junto al original (que no se reescribe). El historial conserva una sola entrada con el estado final. Se puede reintentar hasta 5 veces cada unión; si los lotes se cifraban, se vuelve a pedir la contraseña, que nunca se guarda."
           }
         }
       },

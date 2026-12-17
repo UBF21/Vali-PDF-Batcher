@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { AnalyzeProgress, BlankResult, BlankSensitivity, ConflictFile, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet, TrayStatus } from "./types";
+import type { AnalyzeProgress, BlankResult, BlankSensitivity, ConflictFile, DirStatus, SpaceCheck, DocInfo, DocumentDetails, Finished, MergeRequest, OrderedPlan, OrderKey, PlanConfig, Progress, SampleSet, TrayStatus } from "./types";
 
 export const api = {
   /** `recursive` = false: de una carpeta solo se toman los PDF que están directamente en ella (spec §5.1). */
@@ -50,6 +50,8 @@ export const api = {
   documentDetails: (path: string, password?: string) => invoke<DocumentDetails>("document_details", { path, password: password ?? null }),
   /** Tamaño visible (ancho, alto en pt) de cada página, solo lectura: para contar cuántas páginas cambiaría «Tamaño de página». */
   pageSizes: (path: string, password?: string) => invoke<[number, number][]>("page_sizes", { path, password: password ?? null }),
+  /** ¿Existe esta carpeta, es local y se puede escribir en ella? Solo mira; no crea nada (P2). */
+  dirStatus: (path: string) => invoke<DirStatus>("dir_status", { path }),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
   saveStore: (name: string, data: unknown) => invoke<void>("save_store", { name, data }),
 };

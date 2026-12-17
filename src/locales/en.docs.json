@@ -16,7 +16,7 @@
           },
           "i03": {
             "title": "Merge",
-            "text": "Choose the folder in “Save to” (if you choose none and your PDFs come from a single folder, a “Unidos” folder next to them is suggested) and click “Merge”. You will see the progress and, at the end, a summary with access to the folder and to a report."
+            "text": "Choose the folder in “Save to” (if you choose none, one is suggested: a “Unidos” folder next to your PDFs when they come from a single folder; when they come from several, the last folder you used as long as it still exists and is writable, or the folder they all share; the hint under the bar says where it comes from and you can always change it) and click “Merge”. You will see the progress and, at the end, a summary with access to the folder and to a report."
           }
         },
         "shortcuts": {
@@ -280,7 +280,7 @@
           },
           "i05": {
             "title": "Manual",
-            "text": "You decide the order: each document in a batch shows “Move up” and “Move down” (also with Alt + ↑ and Alt + ↓ with the row focused). Pending items are not sorted. The profile only saves the “Manual” criterion, not the list."
+            "text": "You decide the order: each document in a batch shows “Move up” and “Move down” (also with Alt + ↑ and Alt + ↓ with the row focused). You can also drag each row by its handle (with the mouse or a finger) or, with the keyboard, lift it with Space, move it with the arrow keys and drop it with Space or Enter (Esc cancels); if documents are selected, they all move together. The app remembers the order you gave on this computer (memory.json file: only paths and positions) so it can place those files the same way if you add them again; you can forget it in Settings. Pending items are not sorted. The profile only saves the “Manual” criterion, not the list."
           },
           "i06": {
             "title": "Optimize fill",
@@ -760,6 +760,10 @@
           "i09": {
             "title": "An error from qpdf or the PDF reader",
             "text": "When a batch fails, the reason is shown translated and at error level (for example “the file is not a valid PDF”, “the password is missing or incorrect” or “there is not enough space on the disk”), not with the tool’s English message. Below it, the “Technical detail” control opens with Enter or Space and shows the original text exactly as qpdf, PDFium or Windows returned it, so you can select it or copy it with its button and send it to support. Windows errors are recognised by their numeric code, not by their text. If the error is not one of the known ones, the original text is shown as before."
+          },
+          "i10": {
+            "title": "Retry only the failed batches",
+            "text": "If a batch failed to be written (for example, an original that another program moved), the result offers “Retry N failed batches”: it repeats only those batches, with the same number and the same file name, without going back to the review and without touching the ones already sealed. Fix the cause before clicking it. The result says “Retry: X of N batches sealed.”, marks each batch “(retried)” and a new report, Reporte_…_reintentoN.csv, is written next to the original (which is never rewritten). The history keeps a single entry with the final state. Each merge can be retried up to 5 times; if the batches were encrypted, the password is asked for again and is never stored."
           }
         }
       },

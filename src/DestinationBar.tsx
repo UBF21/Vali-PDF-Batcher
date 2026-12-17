@@ -1,7 +1,8 @@
-import { FolderOpen, FolderSearch, SlidersHorizontal, Tag } from "lucide-react";
+import { FolderOpen, FolderSearch, Lightbulb, SlidersHorizontal, Tag } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, pickFolder } from "./api";
 import { describeError } from "./errors";
+import { useDestinationHint } from "./destinationHint";
 import type { Settings } from "./types";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/Hint";
@@ -26,7 +27,8 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
   const empty = settings.destination.trim() === "";
   const choose = async () => {
     const dir = await pickFolder();
-    if (dir) onSettings({ ...settings, destination: dir });
+    // Elegir la carpeta a mano también la recuerda como la última usada (P2).
+    if (dir) onSettings({ ...settings, destination: dir, lastDestination: dir });
   };
   return (
     <Hint label={settings.destination || undefined}>
@@ -58,6 +60,7 @@ function DestinationButton({ settings, onSettings, disabled }: Pick<Props, "sett
 export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onToggleRules, onEditName, onError }: Props) {
   const { t } = useTranslation();
   const hasDest = settings.destination.trim() !== "";
+  const hint = useDestinationHint();
   const openDest = () => api.openPath(settings.destination).catch((e) => onError?.(t("dest.openFailed", { error: describeError(e) })));
   const editName = () => {
     onSettings({ ...settings, rulesPanelOpen: true, rulesOpen: ["output"] });
@@ -96,6 +99,12 @@ export function DestinationBar({ settings, onSettings, disabled, rulesOpen, onTo
         </TooltipTrigger>
         <TooltipContent>{rulesOpen ? t("dest.hideRules") : t("dest.showRules")}</TooltipContent>
       </Tooltip>
+      {hint && (
+        <p data-testid="dest-hint" data-hint={hint} className="flex basis-full items-center gap-1.5 text-xs text-muted-foreground">
+          <Lightbulb className="size-3.5 shrink-0" aria-hidden />
+          {t(`dest.suggested.${hint}`)}
+        </p>
+      )}
     </div>
   );
 }

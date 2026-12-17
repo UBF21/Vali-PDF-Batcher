@@ -565,3 +565,37 @@ fn the_summary_says_which_size_was_asked_for_in_each_language_and_only_when_aske
     r.post.normalize = Some(NormalizeSpec { target: PageTarget::Custom { w: 300.0, h: 400.5 }, mode: FitMode::Fit, keep_orientation: true });
     assert_eq!(get(&summary_rows_l(Locale::Es, &r, &sealed_one(), Duration::from_secs(1), &now()), "tamano_pagina").as_deref(), Some("300 × 400.5 pt (ajustar)"));
 }
+
+#[test]
+fn a_retry_writes_its_own_report_next_to_the_original_and_never_rewrites_it() {
+    let t = tempfile::tempdir().unwrap();
+    let first = write_reports(&request(t.path()), &sealed_one(), Duration::ZERO, &now()).unwrap();
+    let original = fs::read(&first.files[0].path).unwrap();
+    assert!(first.files[0].path.ends_with("Reporte_2026-12-08_09-05.csv"));
+
+    let mut req = request(t.path());
+    // El reintento ocurre horas después, pero el reporte lleva el reloj de la corrida original y el sufijo del intento.
+    let later = chrono::Local.with_ymd_and_hms(2026, 12, 8, 17, 40, 0).unwrap();
+    req.extras.retry = Some(RetryInfo { of: "corrida".into(), attempt: 1, total_lots: 3, stamp: now().to_rfc3339() });
+    let again = write_reports(&req, &[lot(2, LotStatus::Sealed, vec![doc("c.pdf", 1, 4)])], Duration::ZERO, &later).unwrap();
+    assert!(again.files[0].path.ends_with("Reporte_2026-12-08_09-05_reintento1.csv"), "{:?}", again.files);
+    assert_eq!(fs::read(&first.files[0].path).unwrap(), original, "el reporte original no se reescribe");
+    let rows = report_rows(&[lot(2, LotStatus::Sealed, vec![doc("c.pdf", 1, 4)])], &[]);
+    assert_eq!((rows.len(), rows[1][0].as_str()), (2, "2"), "solo el lote reintentado, con su número");
+}
+
+#[test]
+fn the_retry_attempt_is_part_of_the_file_name_and_the_summary_names_it() {
+    let t = tempfile::tempdir().unwrap();
+    let mut req = request(t.path());
+    req.extras.summary = true;
+    req.extras.retry = Some(RetryInfo { of: "corrida".into(), attempt: 3, total_lots: 0, stamp: String::new() });
+    let r = write_reports(&req, &sealed_one(), Duration::ZERO, &now()).unwrap();
+    let names: Vec<String> = r.files.iter().map(|f| Path::new(&f.path).file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["Reporte_2026-12-08_09-05_reintento3.csv", "Resumen_2026-12-08_09-05_reintento3.csv"], "sin reloj original usa el de ahora");
+    let get = |req: &MergeRequest, l: Locale, k: &str| summary_rows_l(l, req, &sealed_one(), Duration::ZERO, &now()).into_iter().find(|x| x[0] == k).map(|x| x[1].clone());
+    assert_eq!(get(&req, Locale::Es, "reintento").as_deref(), Some("reintento 3"));
+    assert_eq!(get(&req, Locale::En, "reintento").as_deref(), Some("retry 3"));
+    req.extras.retry = None;
+    assert!(get(&req, Locale::Es, "reintento").is_none(), "sin reintento el resumen es el de siempre");
+}

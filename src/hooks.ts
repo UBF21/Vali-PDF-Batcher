@@ -7,7 +7,10 @@ import { buildMergeRequest, canStart, type EncryptSecret } from "./lots";
 import { effectiveLookahead } from "./settings";
 import { useBlankPages } from "./hooks/useBlankPages";
 import { useProgressDwell } from "./hooks/useProgressDwell";
-import { moveInOrder, moveToLot as moveToLotOrder } from "./manualOrder";
+import { useRetryFailed } from "./hooks/useRetryFailed";
+import { newId } from "./versioned";
+import { moveBlock, moveInOrder, moveToLot as moveToLotOrder, rankOrder } from "./manualOrder";
+import { recalledRanks, rememberOrder } from "./memoryStore";
 import type { AnalyzeProgress, ConflictFile, DocInfo, DocStatus, Finished, LeftOut, OrderedPlan, PlanConfig, Settings, SpaceCheck } from "./types";
 
 /** Valida la plantilla de nombre en el backend (con debounce); devuelve el motivo si no es válida. */
@@ -34,11 +37,20 @@ export function useTemplateCheck(template: string, overwrite: boolean): string |
 
 /** Avisa al historial de la unión que acaba de terminar; lo que falle aquí no afecta a la unión. */
 /** Una corrida de esta ventana: su identidad es la que el motor repite en cada evento. */
-interface OwnRun {
+export interface OwnRun {
+  /** Inicio de la corrida (en un reintento, el de la ORIGINAL: una sola entrada de historial). */
   startedAt: number;
+  /** Cuándo empezó esta ejecución concreta; sin él vale `startedAt`. */
+  began?: number;
+  /** Tiempo ya gastado por las ejecuciones anteriores de la misma corrida (reintentos). */
+  priorMs?: number;
   settings: Settings;
   leftOut: LeftOut[];
   runId: string;
+  /** Identidad de la entrada del historial: la misma para la corrida y sus reintentos. */
+  entryId: string;
+  /** Presente solo en un reintento de lotes fallidos: el resultado al que se funde y qué intento es. */
+  retry?: { base: Finished; attempt: number; requested: number };
 }
 
 /**
@@ -50,12 +62,11 @@ export function isOwnEvent(eventRunId: string | undefined, own: { runId: string 
   return eventRunId === undefined || eventRunId === own.runId;
 }
 
-function reportRun(f: Finished, runRef: { current: OwnRun | null }, cb?: (f: Finished, run: RunInfo) => void) {
-  const run = runRef.current;
-  runRef.current = null;
+function reportRun(f: Finished, run: OwnRun | null, cb?: (f: Finished, run: RunInfo) => void) {
   if (!cb || !run) return;
   try {
-    cb(f, { ...run, durationMs: Math.max(0, Date.now() - run.startedAt) });
+    const durationMs = (run.priorMs ?? 0) + Math.max(0, Date.now() - (run.began ?? run.startedAt));
+    cb(f, { startedAt: run.startedAt, durationMs, settings: run.settings, leftOut: run.leftOut, entryId: run.entryId, retries: run.retry?.attempt ?? 0 });
   } catch {
     // El registro es accesorio: no debe tumbar el resultado de la unión.
   }
@@ -76,6 +87,12 @@ interface Planned {
   ordered: OrderedPlan;
 }
 export type Batch = ReturnType<typeof useBatch>;
+
+/** El plan de la escena de progreso: el completo, o solo los lotes que se reintentan. */
+const runPlanOf = (plan: OrderedPlan["plan"] | null, only: number[] | null) => (plan && only ? { ...plan, lots: plan.lots.filter((l) => only.includes(l.n)) } : plan);
+
+/** Rutas de los documentos que van en algún lote (las únicas que el orden manual puede mover; los pendientes quedan donde están). */
+const movableOf = (o: OrderedPlan): Set<string> => new Set(o.plan.lots.flatMap((l) => l.docs.map((i) => o.docs[i].path)));
 
 /** Lo que hace falta para deshacer un quitado de documentos de la lista. */
 export interface RemovalSnapshot {
@@ -100,6 +117,10 @@ export interface RunInfo {
   durationMs: number;
   settings: Settings;
   leftOut: LeftOut[];
+  /** Identidad de la entrada del historial (la corrida y sus reintentos comparten una). */
+  entryId?: string;
+  /** Reintentos de lotes fallidos hechos sobre esta corrida; 0 = es la corrida original. */
+  retries?: number;
 }
 
 /** `onRunFinished` se llama una vez por unión terminada (también con avisos, fallo o cancelación); un fallo suyo nunca rompe la unión. */
@@ -129,6 +150,24 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const runRef = useRef<OwnRun | null>(null);
   const onRunRef = useRef(onRunFinished);
   onRunRef.current = onRunFinished;
+  // Archivos del destino que «Sobrescribir» reemplazaría: mientras no sea `null` se espera la decisión de la persona.
+  const [overwriteAsk, setOverwriteAsk] = useState<ConflictFile[] | null>(null);
+  // Falta pedir la clave del cifrado de salida: mientras sea `true` la interfaz muestra el diálogo. La clave NO se guarda aquí.
+  const [encryptAsk, setEncryptAsk] = useState(false);
+  // Reintento verificable de lotes fallidos (P4): re-ejecuta solo esos lotes con su identidad y funde el resultado.
+  const failedRetry = useRetryFailed({
+    phase,
+    finished,
+    runningRef,
+    runRef,
+    onStart: () => {
+      setProgress(null);
+      setPhase("running");
+    },
+    onStartFailed: () => setPhase("finished"),
+    askKey: () => setEncryptAsk(true),
+    askOverwrite: setOverwriteAsk,
+  });
   // Documentos ya analizados por ruta: quitar un archivo no obliga a reanalizar los demás.
   const docCache = useRef(new Map<string, DocInfo>());
   // Grupos de duplicados por conjunto de rutas: no se repite la llamada si la lista no cambió.
@@ -289,9 +328,13 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
       onFinished((f) => {
         if (cancelled || !isOwnEvent(f.runId, runRef.current)) return;
         runningRef.current = false;
-        reportRun(f, runRef, onRunRef.current);
-        setFinished(f);
-        if (f.error) setError(f.error);
+        const own = runRef.current;
+        runRef.current = null;
+        // Un reintento de lotes fallidos se funde con el resultado anterior: lo que se muestra y se registra es el estado final por lote.
+        const shown = failedRetry.settle(f, own);
+        reportRun(shown, own, onRunRef.current);
+        setFinished(shown);
+        if (shown.error) setError(shown.error);
         setPhase("finished");
       }),
     );
@@ -323,8 +366,9 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     setFinished(null);
     setLeftOut([]);
     setError(null);
+    failedRetry.forget();
     setPhase("idle");
-  }, []);
+  }, [failedRetry.forget]);
 
   const addPaths = useCallback(
     async (raw: string[]) => {
@@ -337,12 +381,14 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
         }
         setError(null);
         if (phase === "finished") reset();
-        setPaths((prev) => Array.from(new Set([...prev, ...pdfs])));
+        // Con el orden manual los archivos conocidos entran en el orden que se les dio antes y los nuevos al final (spec I §3.1).
+        const placed = settings.order === "manual" ? rankOrder(pdfs, await recalledRanks()) : pdfs;
+        setPaths((prev) => Array.from(new Set([...prev, ...placed])));
       } catch (e) {
         setError(describeError(e));
       }
     },
-    [phase, reset, settings.includeSubfolders],
+    [phase, reset, settings.includeSubfolders, settings.order],
   );
 
   const removePaths = useCallback((gone: string[]) => {
@@ -384,14 +430,32 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     setPasswords((pw) => ({ ...snapshot.passwords, ...pw }));
   }, []);
 
+  /** Fija un nuevo orden manual hecho por la persona: lo aplica y lo recuerda entre sesiones. Si no cambió nada, no hace nada. */
+  const applyOrder = useCallback((next: string[]) => {
+    if (next === latestPaths.current) return;
+    latestPaths.current = next;
+    setPaths(next);
+    void rememberOrder(next);
+  }, []);
+
   /** Orden manual (spec §5.2): sube (-1) o baja (+1) un documento entre los que van en los lotes. Solo con el criterio «manual». */
   const movePath = useCallback(
     (path: string, delta: -1 | 1) => {
       if (settings.order !== "manual" || !ordered) return;
-      const movable = new Set(ordered.plan.lots.flatMap((l) => l.docs.map((i) => ordered.docs[i].path)));
-      setPaths((p) => moveInOrder(p, path, delta, movable));
+      applyOrder(moveInOrder(latestPaths.current, path, delta, movableOf(ordered)));
     },
-    [settings.order, ordered],
+    [settings.order, ordered, applyOrder],
+  );
+
+  /** Orden manual (arrastre): mueve `paths` como bloque delante de `before` (null = al final). Solo documentos que van en lotes. */
+  const moveTo = useCallback(
+    (moved: string[], before: string | null) => {
+      if (settings.order !== "manual" || !ordered) return;
+      const at = before === null ? latestPaths.current.length : latestPaths.current.indexOf(before);
+      if (at < 0) return;
+      applyOrder(moveBlock(latestPaths.current, moved, at, movableOf(ordered)));
+    },
+    [settings.order, ordered, applyOrder],
   );
 
   /** Orden manual: reubica documentos junto a un lote (el plan, secuencial, decide en cuál acaban). Devuelve false si no se puede. */
@@ -399,10 +463,10 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     (moved: string[], toLot: number): boolean => {
       if (settings.order !== "manual" || !ordered) return false;
       const lots = ordered.plan.lots.map((l) => l.docs.map((i) => ordered.docs[i].path));
-      setPaths((p) => moveToLotOrder(p, moved, toLot, lots));
+      applyOrder(moveToLotOrder(latestPaths.current, moved, toLot, lots));
       return true;
     },
-    [settings.order, ordered],
+    [settings.order, ordered, applyOrder],
   );
 
   /** Guarda en la caché los documentos que ahora abren y recuerda su contraseña; devuelve cuántos. */
@@ -479,15 +543,10 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     [ordered, passwords],
   );
 
-  // Archivos del destino que «Sobrescribir» reemplazaría: mientras no sea `null` se espera la decisión de la persona.
-  const [overwriteAsk, setOverwriteAsk] = useState<ConflictFile[] | null>(null);
   // La unión no cabe en el disco: mientras no sea `null` se espera la decisión (solo se ofrece seguir si no es crítico).
   const [spaceAsk, setSpaceAsk] = useState<SpaceCheck | null>(null);
   // Hay una consulta de conflictos en vuelo: un segundo clic no lanza otra.
   const checkingRef = useRef(false);
-
-  // Falta pedir la clave del cifrado de salida: mientras sea `true` la interfaz muestra el diálogo. La clave NO se guarda aquí.
-  const [encryptAsk, setEncryptAsk] = useState(false);
 
   const launch = useCallback((secret?: EncryptSecret) => {
     if (runningRef.current || !ordered || !settings.destination) return;
@@ -501,20 +560,24 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     runningRef.current = true;
     const left = o.plan.pending.map((i) => ({ path: o.docs[i].path, name: o.docs[i].name, status: o.docs[i].status }));
     const runId = crypto.randomUUID();
-    runRef.current = { startedAt: Date.now(), settings, leftOut: left, runId };
+    const own: OwnRun = { startedAt: Date.now(), settings, leftOut: left, runId, entryId: newId() };
+    runRef.current = own;
     setLeftOut(left);
     setError(null);
     setStartError(null);
     setProgress(null);
     setFinished(null);
     setPhase("running");
-    api.startMerge({ ...buildMergeRequest(o.docs, o.plan, settings, passwords, blank.marked, secret), runId }).catch((e) => {
+    const request = { ...buildMergeRequest(o.docs, o.plan, settings, passwords, blank.marked, secret), runId };
+    // La petición se guarda (sin la clave de cifrado) para poder reintentar solo los lotes que fallen.
+    failedRetry.remember(request, own);
+    api.startMerge(request).catch((e) => {
       runningRef.current = false;
       runRef.current = null;
       setStartError(describeError(e));
       setPhase("idle");
     });
-  }, [settings, ordered, ready, phase, previewing, passwords, blank.marked]);
+  }, [settings, ordered, ready, phase, previewing, passwords, blank.marked, failedRetry]);
 
   /**
    * Inicia la unión. Con la política «sobrescribir» primero pregunta al motor qué archivos del destino se reemplazarían y,
@@ -555,9 +618,14 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
 
   const confirmOverwrite = useCallback(() => {
     setOverwriteAsk(null);
-    void checkSpaceThenLaunch();
-  }, [checkSpaceThenLaunch]);
-  const cancelOverwrite = useCallback(() => setOverwriteAsk(null), []);
+    // Si la confirmación era de un reintento de lotes fallidos, se sigue con él; si no, con la unión de siempre.
+    if (failedRetry.waitingFor() === "overwrite") failedRetry.resume();
+    else void checkSpaceThenLaunch();
+  }, [checkSpaceThenLaunch, failedRetry]);
+  const cancelOverwrite = useCallback(() => {
+    failedRetry.discard();
+    setOverwriteAsk(null);
+  }, [failedRetry]);
   const confirmSpace = useCallback(() => {
     // «Unir de todos modos»: nunca con un faltante crítico.
     if (spaceAsk?.critical) return;
@@ -569,11 +637,16 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
   const confirmEncrypt = useCallback(
     (secret: EncryptSecret) => {
       setEncryptAsk(false);
-      launch(secret);
+      // La clave pedida para reintentar lotes fallidos solo pasa por aquí, directo a la petición: no se guarda.
+      if (failedRetry.waitingFor() === "key") void failedRetry.retryFailed(secret);
+      else launch(secret);
     },
-    [launch],
+    [launch, failedRetry],
   );
-  const cancelEncrypt = useCallback(() => setEncryptAsk(false), []);
+  const cancelEncrypt = useCallback(() => {
+    failedRetry.discard();
+    setEncryptAsk(false);
+  }, [failedRetry]);
 
   /** Vuelve a leer los documentos que otro programa tenía abiertos (sin tocar el resto de la lista). */
   const retryInUse = useCallback(async () => {
@@ -631,8 +704,9 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     setLeftOut([]);
     setError(null);
     setAnalysisFailed(false);
+    failedRetry.forget();
     setPhase("idle");
-  }, [phase, leftOut, finished]);
+  }, [phase, leftOut, finished, failedRetry]);
 
   const removeDuplicates = useCallback(() => setPaths((p) => p.filter((x) => !duplicates.has(x))), [duplicates]);
 
@@ -645,6 +719,8 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     paths,
     docs: ordered?.docs ?? [],
     plan: ordered?.plan ?? null,
+    /** El plan que muestra la escena de progreso: durante un reintento de lotes fallidos, solo esos lotes. */
+    runPlan: runPlanOf(ordered?.plan ?? null, failedRetry.active),
     phase,
     progress,
     finished,
@@ -660,6 +736,7 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     addPaths,
     removePath,
     movePath,
+    moveTo,
     moveToLot,
     removePaths,
     removeWithUndo,
@@ -689,6 +766,12 @@ export function useBatch(settings: Settings, onRunFinished?: (f: Finished, run: 
     confirmEncrypt,
     cancelEncrypt,
     retryInUse,
+    /** Reintentar solo los lotes fallidos de la última corrida (P4); con cifrado, abre el diálogo de la clave. */
+    retryFailed: failedRetry.retryFailed,
+    /** Reintentos ya hechos sobre esta corrida (máximo 5) y el último error al intentar lanzarlo. */
+    retryAttempts: failedRetry.attempts,
+    retryError: failedRetry.error,
+    canRetryFailed: phase === "finished" && failedRetry.hasLast(),
     cancel,
     pause,
     reset,

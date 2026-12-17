@@ -739,6 +739,15 @@ struct LotTarget {
     shortened: Option<(String, String)>,
 }
 
+/// Lotes del plan para `{total}` en los nombres: los de la petición, o los del plan original si es un reintento de lotes fallidos (P4),
+/// para que el lote reintentado se llame igual que si nunca hubiera fallado.
+pub fn plan_total(req: &MergeRequest) -> u32 {
+    match &req.extras.retry {
+        Some(r) if r.total_lots > 0 => r.total_lots,
+        _ => req.lots.len() as u32,
+    }
+}
+
 /// Carpeta y archivo de destino de un lote (o de su parte `part`) según la plantilla, la disposición y el reloj. Sin escribir nada.
 fn lot_target(req: &MergeRequest, job: &LotJob, part: u32, total: u32, now: &chrono::DateTime<chrono::Local>) -> Result<LotTarget, Msg> {
     let pages: u32 = job.inputs.iter().map(MergeInput::selected_pages).sum();
@@ -809,7 +818,7 @@ fn fs_long(p: &Path) -> PathBuf {
 /// límite de peso y re-corte, el de sus posibles partes extra (`b`, `c`…). Sin repetidos y en el orden de los lotes. No escribe nada.
 /// Un nombre que repiten dos lotes de la misma corrida no cuenta dos veces: el segundo recibe un sufijo, no sobrescribe.
 pub fn overwrite_targets(req: &MergeRequest, now: &chrono::DateTime<chrono::Local>) -> Result<Vec<PathBuf>, Msg> {
-    let total = req.lots.len() as u32;
+    let total = plan_total(req);
     let parts = if req.extras.rules.max_bytes.is_some() && req.extras.rules.recut_by_weight { 1 + MAX_RETRIES } else { 1 };
     let mut found: Vec<PathBuf> = Vec::new();
     for job in &req.lots {
@@ -1481,7 +1490,7 @@ fn run_phases(
 
     // Agrupar: los nombres de salida de todos los lotes se fijan ya, y lo que no se puede escribir se sabe antes de crear nada.
     on(tally.progress("group", 0));
-    let grouped = group_lots(req, &verified.jobs, tally.total, &now);
+    let grouped = group_lots(req, &verified.jobs, plan_total(req), &now);
     for job in &verified.jobs {
         tally.lot_name = grouped.names.get(&job.n).cloned();
         on(tally.progress("group", job.n));
@@ -1509,7 +1518,7 @@ fn run_phases(
         lock_retries: 0,
         out_of_space: None,
         locale,
-        total: tally.total,
+        total: plan_total(req),
         // Archivos sellados por esta corrida: un lote posterior no los trata como «ya existentes».
         sealed_now: HashSet::new(),
         recut_left: 2 * tally.total,
@@ -1585,6 +1594,10 @@ fn run_phases(
     }
     true
 }
+
+#[cfg(test)]
+#[path = "merge_retry_tests.rs"]
+mod retry_tests;
 
 #[cfg(test)]
 mod tests {

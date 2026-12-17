@@ -246,6 +246,8 @@ export async function resetApp(settings = {}) {
   writeStore("settings", { ...BASE_SETTINGS, ...settings });
   writeStore("profiles", []);
   writeStore("history", []);
+  // La memoria del orden manual acumula rutas entre sesiones (tope LRU de 5 000): cada prueba empieza sin la de las anteriores.
+  fs.rmSync(path.join(APPDATA, "memory.json"), { force: true });
   await page.reload();
   await page.getByText(/Arrastra tus PDFs o una carpeta|Drag your PDFs or a folder here/).first().waitFor({ timeout: 60000 });
 }

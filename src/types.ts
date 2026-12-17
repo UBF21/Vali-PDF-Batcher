@@ -203,6 +203,19 @@ export interface RunExtras {
     /** Páginas en blanco (spec C): solo se declara cuando está encendida. */
     blankAction?: "mark" | "omit";
   };
+  /** Esta corrida repite lotes fallidos de otra (P4). Solo existe en un reintento. */
+  retry?: RetryRef;
+}
+/** Identidad de un reintento de lotes fallidos: espejo de `report::RetryInfo` del motor. */
+export interface RetryRef {
+  /** `runId` de la corrida original. */
+  of: string;
+  /** 1 a 5. */
+  attempt: number;
+  /** Lotes del plan original: `{total}` de la plantilla. */
+  totalLots: number;
+  /** Inicio de la corrida original (RFC 3339): el reloj con el que se nombraron los lotes. */
+  stamp: string;
 }
 export interface AnalyzeProgress {
   done: number;
@@ -331,6 +344,17 @@ export interface LotResult {
   encrypted?: boolean;
   /** Qué se verificó de verdad; ausente con el nivel rápido. */
   verified?: LotVerified | null;
+  /** Este lote se volvió a intentar tras fallar (P4). Solo lo pone la interfaz al fusionar un reintento; el motor no lo envía. */
+  retried?: boolean;
+}
+/** Lo que dice un resultado fusionado sobre el último reintento (P4): qué se repitió y cuántos lotes quedaron sellados. */
+export interface RetrySummary {
+  /** Reintentos hechos sobre esta corrida (el último incluido). */
+  attempts: number;
+  /** Lotes que se volvieron a intentar en el último. */
+  requested: number;
+  /** De ellos, los que quedaron sellados. */
+  sealed: number;
 }
 export interface Finished {
   results: LotResult[];
@@ -342,6 +366,10 @@ export interface Finished {
   reports?: AutoReports | null;
   /** Corrida a la que pertenece el resultado (ausente en eventos antiguos). */
   runId?: string;
+  /** Reloj con el que el motor nombró los lotes (RFC 3339); un reintento lo repite para conservar `{fecha}` y `{hora}`. */
+  startedAt?: string;
+  /** Presente solo en un resultado fusionado tras reintentar lotes fallidos; lo pone la interfaz. */
+  retry?: RetrySummary;
 }
 export type ReportKind = "report" | "pending" | "summary";
 export interface AutoReports {
@@ -389,6 +417,8 @@ export interface Settings {
   conflict: Conflict;
   template: string;
   destination: string;
+  /** Última carpeta de destino usada (P2): solo una ruta local, sin secretos; no entra en los perfiles. */
+  lastDestination: string;
   checkDuplicates: boolean;
   originals: OriginalsMode;
   originalsDir: string;
@@ -469,6 +499,7 @@ export const DEFAULT_SETTINGS: Settings = {
   conflict: "rename",
   template: "Lote_{n:3}_p{paginas}",
   destination: "",
+  lastDestination: "",
   checkDuplicates: false,
   originals: "keep",
   originalsDir: "",
@@ -508,6 +539,13 @@ export const DEFAULT_SETTINGS: Settings = {
   rulesPanelOpen: true,
   rulesPanelSize: 28,
 };
+
+/** Estado de una carpeta para sugerirla como destino (`dir_status`): existe, se puede escribir y es local. */
+export interface DirStatus {
+  exists: boolean;
+  writable: boolean;
+  local: boolean;
+}
 
 /** Estado de la bandeja del sistema que expone Rust (`set_tray_prefs` / `tray_status`). */
 export interface TrayStatus {

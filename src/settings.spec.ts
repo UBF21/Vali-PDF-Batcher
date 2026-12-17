@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applySettingsEdit, hasLimit, limitsFromText, parseSlack, sanitizeSettings } from "./settings";
 import { DEFAULT_SETTINGS, type Settings } from "./types";
+import { rulesOf } from "./profiles";
 
 const base: Settings = { ...DEFAULT_SETTINGS, maxPages: 30, maxBytes: null };
 
@@ -275,5 +276,13 @@ describe("sanitizeSettings · idioma y re-corte", () => {
     expect(sanitizeSettings({}).recutByWeight).toBe(true);
     expect(sanitizeSettings({ recutByWeight: "no" as never }).recutByWeight).toBe(true);
     expect(sanitizeSettings({ recutByWeight: false }).recutByWeight).toBe(false);
+  });
+  it("la última carpeta de destino es solo un texto: lo demás se descarta y no entra en los perfiles", () => {
+    expect(DEFAULT_SETTINGS.lastDestination).toBe("");
+    expect(sanitizeSettings({}).lastDestination).toBe("");
+    expect(sanitizeSettings({ lastDestination: "D:/Salida" }).lastDestination).toBe("D:/Salida");
+    expect(sanitizeSettings({ lastDestination: 7 as never }).lastDestination).toBe("");
+    expect(sanitizeSettings({ lastDestination: { dir: "D:/x" } as never }).lastDestination).toBe("");
+    expect(JSON.stringify(rulesOf({ ...DEFAULT_SETTINGS, lastDestination: "D:/Salida" }))).not.toContain("Salida");
   });
 });

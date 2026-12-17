@@ -42,6 +42,36 @@ pub struct Extras {
     /// Reglas de armado de lotes (el motor de unión solo conoce las de salida).
     #[serde(default)]
     pub rules: Rules,
+    /// Esta corrida repite lotes fallidos de otra (P4): su identidad, el intento y el reloj original.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry: Option<RetryInfo>,
+}
+
+/// Máximo de reintentos manuales de una misma corrida (spec I §3.4).
+pub const MAX_RETRY_ATTEMPTS: u32 = 5;
+
+/// Identidad de un reintento de lotes fallidos: qué corrida repite, qué intento es y con qué reloj y total se nombró el plan original,
+/// para que `{n}`, `{total}`, `{fecha}` y `{hora}` den el mismo nombre de archivo que habría tenido el lote.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetryInfo {
+    /// `run_id` de la corrida original.
+    pub of: String,
+    /// 1.. (máximo `MAX_RETRY_ATTEMPTS`).
+    pub attempt: u32,
+    /// Lotes del plan original (0 = los de esta petición): `{total}` de la plantilla.
+    #[serde(default)]
+    pub total_lots: u32,
+    /// Inicio de la corrida original (RFC 3339); vacío o ilegible = el reloj de ahora.
+    #[serde(default)]
+    pub stamp: String,
+}
+
+impl RetryInfo {
+    /// El reloj de la corrida original, en hora local; `None` si no se puede leer.
+    pub fn clock(&self) -> Option<chrono::DateTime<chrono::Local>> {
+        chrono::DateTime::parse_from_rfc3339(&self.stamp).ok().map(|d| d.with_timezone(&chrono::Local))
+    }
 }
 
 impl Default for Extras {
@@ -55,6 +85,7 @@ impl Default for Extras {
             left_out: Vec::new(),
             exceeds: Vec::new(),
             rules: Rules::default(),
+            retry: None,
         }
     }
 }
@@ -493,6 +524,9 @@ pub fn summary_rows_l(l: Locale, req: &MergeRequest, results: &[LotResult], elap
         rows.push(kv("paginas_en_blanco", tr(l, key, &[])));
         rows.push(kv("paginas_omitidas", omitted.to_string()));
     }
+    if let Some(r) = &req.extras.retry {
+        rows.push(kv("reintento", tr(l, "engine.report.retry", &[("n", r.attempt.to_string())])));
+    }
     // Solo con la función encendida: «A4 (ajustar)», «Carta (rellenar)»…
     if let Some(spec) = &req.post.normalize {
         rows.push(kv("tamano_pagina", page_size_label(l, spec)));
@@ -565,7 +599,10 @@ pub fn write_reports(req: &MergeRequest, results: &[LotResult], elapsed: Duratio
     if !results.iter().any(|r| r.status == LotStatus::Sealed) {
         return None;
     }
-    let stamp = now.format("%Y-%m-%d_%H-%M");
+    // Un reintento se nombra con el reloj de la corrida original y el sufijo `_reintentoN`: queda junto al reporte que no se reescribe.
+    let retry = req.extras.retry.as_ref();
+    let clock = retry.and_then(RetryInfo::clock).unwrap_or(*now).format("%Y-%m-%d_%H-%M");
+    let stamp = retry.map_or_else(|| clock.to_string(), |r| format!("{clock}_reintento{}", r.attempt));
     let left_out = &req.extras.left_out;
     let l = Locale::parse(&req.extras.locale);
     let mut plan = vec![(ReportKind::Report, format!("Reporte_{stamp}.csv"), report_rows_l(l, results, left_out))];

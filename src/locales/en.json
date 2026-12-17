@@ -39,6 +39,22 @@
       "label": "Merge log",
       "help": "How many runs are kept in “History”. Clearing it doesn’t touch your files."
     },
+    "memory": {
+      "group": "Memory",
+      "manualOrder": "Remembered manual order",
+      "manualOrderHelp": "This computer remembers which documents you placed before others.",
+      "manualOrderForget": "Forget the manual order",
+      "loading": "Reading the memory…",
+      "empty": "Nothing is remembered yet.",
+      "count_one": "The position of {{count}} document is remembered.",
+      "count_other": "The position of {{count}} documents is remembered.",
+      "corrupt": "The memory file was damaged and could not be read. You can forget it to start from scratch.",
+      "future": "The memory was saved by a newer version of the app: it cannot be changed from this one.",
+      "forgetTitle": "Forget the manual order?",
+      "forgetDesc": "Documents you add again will come in the usual order. Your files are not touched.",
+      "forgetKeep": "Keep",
+      "forgetConfirm": "Forget"
+    },
     "help": {
       "group": "Help",
       "label": "Welcome tour",
@@ -409,6 +425,13 @@
       "both": "Retry failed and pending",
       "failed": "Retry failed batches"
     },
+    "retryFailed_one": "Retry {{count}} failed batch",
+    "retryFailed_other": "Retry {{count}} failed batches",
+    "retrying": "Retrying…",
+    "retried": "(retried)",
+    "retrySummary": "Retry: {{ok}} of {{total}} batches sealed.",
+    "retryLimit": "You have already retried this run {{count}} times. Check the cause or start again.",
+    "retryAttempts": "Retries: {{count}} of {{max}}",
     "act": {
       "report": "Report",
       "openFolder": "Open folder",
@@ -418,7 +441,8 @@
       "openLocation": "Could not open the location.",
       "copyPath": "Could not copy the path.",
       "saveReport": "Could not save the report.",
-      "openFolder": "Could not open the folder."
+      "openFolder": "Could not open the folder.",
+      "retry": "Could not retry: {{error}}"
     },
     "encrypted": "Encrypted (AES-256)",
     "verified": {
@@ -488,6 +512,7 @@
       "originalNotMoved": "Original not moved: {{error}}",
       "recutNote": "re-cut by weight: batch {{from}} → {{parts}} (first attempt {{first, bytes}} > limit {{limit, bytes}}; this part {{part, bytes}})",
       "notJoined": "{{reason}}: not merged",
+      "retry": "retry {{n}}",
       "reason": {
         "pending": "Pending",
         "protected": "Protected",
@@ -606,6 +631,7 @@
       "originalsDir": "Originals folder: {{detail}}",
       "missingQpdf": "qpdf is missing: see docs/spike-motor-pdf.md",
       "mergeRunning": "A merge is already in progress",
+      "retryInvalid": "The retry is not valid: failed batches can be retried up to 5 times.",
       "exportRemote": "You can only save the report to a local folder.",
       "exportCsv": "The report must be saved as a .csv file.",
       "openRemote": "Only local paths can be opened",
@@ -1064,6 +1090,7 @@
       "pending": "Pending"
     },
     "storeHistory": "the history",
+    "storeMemory": "the remembered order",
     "cancelled": "Cancelled",
     "demo": {
       "templateEmpty": "The template cannot be empty.",
@@ -1559,6 +1586,11 @@
     "reveal": "Open location of {{name}}",
     "remove": "Remove {{name}}",
     "up": "Move {{name}} up",
+    "dragHandle": "Drag to reorder “{{name}}”",
+    "dragRole": "draggable item",
+    "dragLift": "“{{name}}” lifted. Use the arrow keys to move it and Space to drop it.",
+    "dragMoved": "“{{name}}” moved to position {{pos}} of {{total}}.",
+    "dragCancel": "Move cancelled.",
     "upTitle": "Move {{name}} up (Alt + ↑)",
     "down": "Move {{name}} down",
     "downTitle": "Move {{name}} down (Alt + ↓)",
@@ -1605,7 +1637,13 @@
     "rules": "Rules",
     "rulesAria": "Show or hide the rules",
     "hideRules": "Hide the rules",
-    "showRules": "Show the rules"
+    "showRules": "Show the rules",
+    "suggested": {
+      "last": "Suggested: the last folder you used.",
+      "near": "Suggested: next to your files.",
+      "common": "Suggested: the folder that holds your files.",
+      "none": "Choose where to save the batches."
+    }
   },
   "drop": {
     "over": "Drop to add",

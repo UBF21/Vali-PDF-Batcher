@@ -1,6 +1,7 @@
 pub mod analyze;
 pub mod blank;
 pub mod cloud;
+pub mod dirstatus;
 pub mod dupes;
 pub mod encrypt;
 pub mod engine;
@@ -63,7 +64,7 @@ struct Runner {
     running: Arc<AtomicBool>,
 }
 
-const STORES: [&str; 3] = ["history", "profiles", "settings"];
+const STORES: [&str; 4] = ["history", "memory", "profiles", "settings"];
 
 fn store_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     if !STORES.contains(&name) {
@@ -334,6 +335,9 @@ struct Finished {
     /// Identidad de la corrida (la de `MergeRequest.run_id`); la interfaz ignora los finales que no son de su corrida.
     #[serde(skip_serializing_if = "Option::is_none")]
     run_id: Option<String>,
+    /// Reloj con el que se nombraron los lotes (RFC 3339): el de esta corrida o, en un reintento, el de la original (P4).
+    /// La interfaz lo guarda para que un reintento repita `{fecha}` y `{hora}` y el lote conserve su nombre.
+    started_at: String,
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -364,10 +368,12 @@ fn run_guarded_at(
     now: chrono::DateTime<chrono::Local>,
 ) -> Finished {
     let started = std::time::Instant::now();
+    // Un reintento de lotes fallidos nombra con el reloj de la corrida original (P4); los reportes y el resumen, con el de ahora.
+    let naming_now = request.extras.retry.as_ref().and_then(report::RetryInfo::clock).unwrap_or(now);
     // Los resultados se acumulan fuera de `catch_unwind`: un pánico no pierde los lotes ya sellados.
     let mut results = Vec::new();
     let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-        merge::run_merge_opts(request, merger, cancel, pause, &mut *on, now, &mut results, &merge::RunOpts::from_env())
+        merge::run_merge_opts(request, merger, cancel, pause, &mut *on, naming_now, &mut results, &merge::RunOpts::from_env())
     }));
     let (cancelled, error, touch_originals) = match outcome {
         // Si se pidió cancelar pero ya estaban todos los lotes, no se canceló nada.
@@ -415,7 +421,7 @@ fn run_guarded_at(
     }
     let reports = std::panic::catch_unwind(AssertUnwindSafe(|| report::write_reports(request, &results, elapsed, &now)))
         .unwrap_or_else(|_| Some(report::Reports { errors: vec![Msg::new("engine.cmd.reportsInternal").render(Locale::parse(&request.extras.locale))], ..Default::default() }));
-    Finished { results, cancelled, error, originals, reports, run_id: request.run_id.clone() }
+    Finished { results, cancelled, error, originals, reports, run_id: request.run_id.clone(), started_at: naming_now.to_rfc3339() }
 }
 
 /// La carpeta de destino debe ser una ruta absoluta no vacía.
@@ -469,6 +475,12 @@ fn check_request(req: &MergeRequest) -> Result<(), String> {
     // La carpeta de originales solo importa si se van a copiar o mover.
     if req.originals != merge::OriginalsMode::Keep && !req.originals_dir.trim().is_empty() {
         check_dest(Path::new(req.originals_dir.trim())).map_err(|e| Msg::new("engine.cmd.originalsDir").with("detail", e.render(l)).to_ipc(l))?;
+    }
+    // Un reintento de lotes fallidos: intento dentro del tope y plan original coherente con los lotes que se repiten (P4).
+    if let Some(r) = &req.extras.retry {
+        if r.attempt == 0 || r.attempt > report::MAX_RETRY_ATTEMPTS {
+            return Err(Msg::new("engine.cmd.retryInvalid").to_ipc(l));
+        }
     }
     // El cifrado de salida pide al menos una clave válida (spec D); el error nunca cita la clave.
     if let Some(spec) = &req.post.encrypt {
@@ -569,9 +581,19 @@ fn conflicts_of(request: &MergeRequest, now: &chrono::DateTime<chrono::Local>) -
 
 #[tauri::command]
 async fn list_conflicts(request: MergeRequest) -> Result<Vec<ConflictFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || conflicts_of(&request, &chrono::Local::now()))
+    tauri::async_runtime::spawn_blocking(move || {
+        // Un reintento de lotes fallidos se nombra con el reloj de la corrida original: los mismos archivos que la unión sobrescribiría.
+        let now = request.extras.retry.as_ref().and_then(report::RetryInfo::clock).unwrap_or_else(chrono::Local::now);
+        conflicts_of(&request, &now)
+    })
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// ¿Existe esta carpeta, es local y se puede escribir en ella? La interfaz lo consulta para sugerir la última carpeta usada (P2).
+#[tauri::command]
+async fn dir_status(path: String) -> dirstatus::DirStatus {
+    tauri::async_runtime::spawn_blocking(move || dirstatus::dir_status(&path)).await.unwrap_or_default()
 }
 
 #[tauri::command]
@@ -786,7 +808,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
             open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, page_sizes, thumb_stats, detect_blank_pages, cancel_blank, render_page,
-            set_tray_prefs, tray_status, tray_activate,
+            set_tray_prefs, tray_status, tray_activate, dir_status,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| eprintln!("error al iniciar la aplicación: {e}"));
@@ -1535,3 +1557,7 @@ mod tests {
         assert!(!serde_json::to_string(&r).unwrap().contains("clave-e2e"), "la petición no se serializa de vuelta con la clave");
     }
 }
+
+#[cfg(test)]
+#[path = "lib_retry_tests.rs"]
+mod retry_tests;

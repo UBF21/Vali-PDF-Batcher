@@ -93,4 +93,12 @@ describe("useHistory", () => {
     act(() => result.current.add(entry("b")));
     expect(mocked.saveStore).not.toHaveBeenCalled();
   });
+
+  it("actualizar la entrada de una corrida reintentada la reemplaza en su sitio; si ya no está, la agrega", async () => {
+    const { result } = await setup({ schemaVersion: 1, limit: 200, entries: [entry("c"), entry("b"), entry("a")] });
+    act(() => result.current.upsert({ ...entry("b"), retries: 1 }));
+    expect(saved().entries.map((e) => [e.id, e.retries])).toEqual([["c", undefined], ["b", 1], ["a", undefined]]);
+    act(() => result.current.upsert({ ...entry("z"), retries: 2 }));
+    expect(saved().entries.map((e) => e.id)).toEqual(["z", "c", "b", "a"]);
+  });
 });

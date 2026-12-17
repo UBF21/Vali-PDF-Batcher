@@ -39,6 +39,22 @@
       "label": "Registro de uniones",
       "help": "Cuántas ejecuciones se conservan en «Historial». Vaciarlo no toca tus archivos."
     },
+    "memory": {
+      "group": "Memoria",
+      "manualOrder": "Orden manual recordado",
+      "manualOrderHelp": "Se recuerda en este equipo qué documentos pusiste antes que otros.",
+      "manualOrderForget": "Olvidar el orden manual",
+      "loading": "Leyendo la memoria…",
+      "empty": "No hay nada recordado todavía.",
+      "count_one": "Se recuerda la posición de {{count}} documento.",
+      "count_other": "Se recuerda la posición de {{count}} documentos.",
+      "corrupt": "El archivo de la memoria estaba dañado y no se pudo leer. Puedes olvidarlo para empezar de cero.",
+      "future": "La memoria la guardó una versión más nueva de la aplicación: no se puede cambiar desde esta.",
+      "forgetTitle": "¿Olvidar el orden manual?",
+      "forgetDesc": "Los documentos que vuelvas a añadir entrarán en el orden de siempre. Tus archivos no se tocan.",
+      "forgetKeep": "Conservar",
+      "forgetConfirm": "Olvidar"
+    },
     "help": {
       "group": "Ayuda",
       "label": "Bienvenida",
@@ -409,6 +425,13 @@
       "both": "Reintentar fallidos y pendientes",
       "failed": "Reintentar lotes fallidos"
     },
+    "retryFailed_one": "Reintentar {{count}} lote fallido",
+    "retryFailed_other": "Reintentar {{count}} lotes fallidos",
+    "retrying": "Reintentando…",
+    "retried": "(reintentado)",
+    "retrySummary": "Reintento: {{ok}} de {{total}} lotes sellados.",
+    "retryLimit": "Ya reintentaste esta corrida {{count}} veces. Revisa la causa o vuelve a empezar.",
+    "retryAttempts": "Reintentos: {{count}} de {{max}}",
     "act": {
       "report": "Reporte",
       "openFolder": "Abrir carpeta",
@@ -418,7 +441,8 @@
       "openLocation": "No se pudo abrir la ubicación.",
       "copyPath": "No se pudo copiar la ruta.",
       "saveReport": "No se pudo guardar el reporte.",
-      "openFolder": "No se pudo abrir la carpeta."
+      "openFolder": "No se pudo abrir la carpeta.",
+      "retry": "No se pudo reintentar: {{error}}"
     },
     "encrypted": "Cifrado (AES-256)",
     "verified": {
@@ -488,6 +512,7 @@
       "originalNotMoved": "Original no movido: {{error}}",
       "recutNote": "re-cortado por peso: lote {{from}} → {{parts}} (primer intento {{first, bytes}} > límite {{limit, bytes}}; esta parte {{part, bytes}})",
       "notJoined": "{{reason}}: no se unió",
+      "retry": "reintento {{n}}",
       "reason": {
         "pending": "Pendiente",
         "protected": "Protegido",
@@ -606,6 +631,7 @@
       "originalsDir": "Carpeta de originales: {{detail}}",
       "missingQpdf": "Falta qpdf: consulta docs/spike-motor-pdf.md",
       "mergeRunning": "Ya hay una unión en curso",
+      "retryInvalid": "El reintento no es válido: se pueden reintentar los lotes fallidos hasta 5 veces.",
       "exportRemote": "Solo se puede guardar el reporte en una carpeta local.",
       "exportCsv": "El reporte debe guardarse como archivo .csv.",
       "openRemote": "Solo se pueden abrir rutas locales",
@@ -1064,6 +1090,7 @@
       "pending": "Pendiente"
     },
     "storeHistory": "el historial",
+    "storeMemory": "el orden recordado",
     "cancelled": "Cancelada",
     "demo": {
       "templateEmpty": "La plantilla no puede estar vacía.",
@@ -1558,6 +1585,11 @@
     "readOnlyTitle": "Tiene restricciones de permisos; se unirá igualmente",
     "reveal": "Abrir ubicación de {{name}}",
     "remove": "Quitar {{name}}",
+    "dragHandle": "Arrastrar para reordenar «{{name}}»",
+    "dragRole": "elemento arrastrable",
+    "dragLift": "«{{name}}» levantado. Usa las flechas para moverlo y Espacio para soltarlo.",
+    "dragMoved": "«{{name}}» movido a la posición {{pos}} de {{total}}.",
+    "dragCancel": "Movimiento cancelado.",
     "up": "Subir {{name}}",
     "upTitle": "Subir {{name}} (Alt + ↑)",
     "down": "Bajar {{name}}",
@@ -1605,7 +1637,13 @@
     "rules": "Reglas",
     "rulesAria": "Mostrar u ocultar las reglas",
     "hideRules": "Ocultar las reglas",
-    "showRules": "Mostrar las reglas"
+    "showRules": "Mostrar las reglas",
+    "suggested": {
+      "last": "Sugerido: la última carpeta que usaste.",
+      "near": "Sugerido: junto a tus archivos.",
+      "common": "Sugerido: la carpeta que reúne tus archivos.",
+      "none": "Elige dónde guardar los lotes."
+    }
   },
   "drop": {
     "over": "Suelta para agregar",

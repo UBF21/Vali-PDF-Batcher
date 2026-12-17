@@ -58,7 +58,7 @@ export const TOPIC_SHAPES: readonly TopicShape[] = [
   { id: "cifrado", icon: ShieldCheck, points: 9 },
   { id: "cancelar", icon: PauseCircle, points: 5 },
   { id: "bandeja", icon: MonitorDown, points: 5 },
-  { id: "problemas", icon: LifeBuoy, points: 9 },
+  { id: "problemas", icon: LifeBuoy, points: 10 },
 ];
 
 const pad = (i: number): string => String(i + 1).padStart(2, "0");
