@@ -1,6 +1,7 @@
 import { Ban, Pause, Play } from "lucide-react";
 import { useLocale } from "./i18n/useLocale";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { OriginalsMode } from "./types";
 
 const ORIGINALS_NOTE = {
@@ -19,13 +20,15 @@ interface Props {
   stalled: boolean;
   onPause: () => void;
   onCancel: () => void;
+  /** Durante el cierre la unión ya terminó: el pie se ve atenuado y no responde (no hay nada que pausar ni cancelar). */
+  inert?: boolean;
 }
 
 /** Pie de la unión: texto tranquilizador y las acciones «Pausar»/«Reanudar» y «Cancelar». */
-export function RunActions({ originals, paused, pausingNow = false, cancelling, pausing, stalled, onPause, onCancel }: Props) {
+export function RunActions({ originals, paused, pausingNow = false, cancelling, pausing, stalled, onPause, onCancel, inert = false }: Props) {
   const { t } = useLocale();
   return (
-    <footer className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4 max-[900px]:px-4">
+    <footer inert={inert || undefined} className={cn("flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4 transition-opacity duration-200 max-[900px]:px-4", inert && "opacity-50")}>
       <div className="min-w-[14rem] flex-1 text-sm text-muted-foreground">
         <p>
           <span className="font-medium text-foreground">{t("run.keepSealed")}</span> {t(ORIGINALS_NOTE[originals])}

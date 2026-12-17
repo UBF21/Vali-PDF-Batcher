@@ -1,12 +1,32 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { RunLotCard } from "./RunLotCard";
+import { RunLotCard, sheetOffsets } from "./RunLotCard";
 import type { RunLotView, RunModel } from "./runModel";
 
 afterEach(cleanup);
 const lot: RunLotView = { n: 2, pages: 30, docs: 3, bytes: 0, status: "active" };
 const base: RunModel = { lots: [lot], current: lot, docsInLot: 0, pagesInLot: 0, totalDocs: 3, totalPages: 30, sealed: 0, failed: 0, skipped: 0, sealing: false, docsDone: 0, docsJoined: 0, pagesJoined: 0, pending: 0, stage: "merge", phase: "merge" };
+
+describe("sheetOffsets (montón de la referencia 02)", () => {
+  it("la primera hoja va a 6 px y cada una sube max(4, páginas / 6), con tope de 24 px", () => {
+    expect(sheetOffsets([12, 48, 6, 90, 3])).toEqual([6, 10, 18, 22, 30]);
+  });
+  it("sin páginas conocidas sube 4 px por hoja", () => {
+    expect(sheetOffsets([undefined, undefined, undefined])).toEqual([6, 10, 14]);
+  });
+});
+
+describe("RunLotCard · medidas de la referencia", () => {
+  it("hojas de 72×90 en un montón de 112 px, colocadas alternando 12 y 18 px", () => {
+    render(<RunLotCard model={{ ...base, docsInLot: 2, current: { ...lot, docPages: [12, 48, 6] } }} />);
+    const [a, b] = screen.getAllByTestId("run-sheet");
+    expect(a.className).toMatch(/h-\[90px\] w-\[72px\]/);
+    expect([a.style.left, a.style.bottom, b.style.left, b.style.bottom]).toEqual(["12px", "6px", "18px", "10px"]);
+    expect(screen.getByTestId("run-stack").className).toMatch(/size-28/);
+    expect(screen.getByTestId("run-card").className).toMatch(/w-\[min\(360px/);
+  });
+});
 
 describe("RunLotCard", () => {
   it("con el lote en marcha y nada unido aún, el montón muestra un hueco por cada PDF que espera", () => {

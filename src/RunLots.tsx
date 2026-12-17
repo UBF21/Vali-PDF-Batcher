@@ -1,12 +1,16 @@
 import { CircleCheck, CircleX, Clock, Loader, Pause, SkipForward } from "lucide-react";
 import i18next from "i18next";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { useLocale } from "./i18n/useLocale";
 import { formatBytes, formatPages } from "./format";
+import { activityOrder, lotKey } from "./runActivity";
 import type { RunLotStatus, RunLotView } from "./runModel";
+import { RUN_TIMING } from "./runPace";
+import { useFlip } from "./useFlip";
+import { useReducedMotion } from "./useReducedMotion";
 
 const LOOK: Record<RunLotStatus, { variant: "outline" | "default" | "secondary" | "destructive"; box: string }> = {
   pending: { variant: "outline", box: "bg-muted text-muted-foreground" },
@@ -63,6 +67,7 @@ function LotCard({ lot, pagesInLot, innerRef }: CardProps) {
   return (
     <li
       ref={innerRef}
+      data-key={lotKey(lot)}
       data-status={lot.status}
       className={cn(
         "flex min-w-0 flex-col gap-2 rounded-lg border bg-background/60 px-3 py-2.5",
@@ -85,29 +90,38 @@ function LotCard({ lot, pagesInLot, innerRef }: CardProps) {
   );
 }
 
-/** Lotes del plan como tarjetas con su estado en vivo. Scroll propio; el lote en curso se mantiene a la vista. */
+/**
+ * Lotes del plan como lista de actividad (panel «Salida» de la referencia 02): el lote en curso arriba, luego los terminados del
+ * más reciente al más antiguo y al final los pendientes; al cambiar el orden las tarjetas se desplazan con FLIP. Scroll propio;
+ * el lote en curso se mantiene a la vista.
+ */
 export function RunLots({ lots, pagesInLot }: { lots: RunLotView[]; pagesInLot: number }) {
   const { t } = useLocale();
+  const reduced = useReducedMotion();
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const rows = useMemo(() => activityOrder(lots), [lots]);
+  useFlip(listRef, rows.map(lotKey).join(","), reduced, RUN_TIMING.flip);
   const activeRef = useRef<HTMLLIElement | null>(null);
   const active = lots.find((l) => isLive(l.status));
-  const activeN = active ? `${active.n}-${active.part ?? 1}` : undefined;
+  const activeN = active ? lotKey(active) : undefined;
   useEffect(() => {
-    // Solo desplaza la propia lista (scrollIntoView arrastraría también el cuerpo de la unión).
+    // Solo desplaza la propia lista (scrollIntoView arrastraría también el cuerpo de la unión). Se mide con offsetTop, que no
+    // ve la traslación del FLIP en curso: con getBoundingClientRect la tarjeta parecía estar donde venía y la lista bajaba.
     const el = activeRef.current;
     const vp = el?.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
     if (!el || !vp) return;
-    const e = el.getBoundingClientRect();
-    const v = vp.getBoundingClientRect();
-    if (e.top < v.top) vp.scrollTop += e.top - v.top;
-    else if (e.bottom > v.bottom) vp.scrollTop += e.bottom - v.bottom;
+    const top = el.offsetTop;
+    const bottom = top + el.offsetHeight;
+    if (top < vp.scrollTop) vp.scrollTop = top;
+    else if (bottom > vp.scrollTop + vp.clientHeight) vp.scrollTop = bottom - vp.clientHeight;
   }, [activeN]);
   if (lots.length === 0) return null;
   return (
     <ScrollArea className="min-h-0">
-    <ul data-slot="run-lots" aria-label={t("run.lotsAria")} className="relative flex flex-col gap-2 pr-3">
-      {lots.map((l) => (
+    <ul ref={listRef} data-slot="run-lots" aria-label={t("run.lotsAria")} className="relative flex flex-col gap-2 pr-3">
+      {rows.map((l) => (
         <LotCard
-          key={`${l.n}-${l.part ?? 1}`}
+          key={lotKey(l)}
           lot={l}
           pagesInLot={pagesInLot}
           innerRef={isLive(l.status) ? (el) => void (activeRef.current = el) : undefined}

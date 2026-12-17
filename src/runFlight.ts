@@ -36,6 +36,8 @@ export interface FlightOptions {
   rot: number;
   /** Texto de la pieza (pie de la hoja o nombre del cuadernillo). */
   label?: string;
+  /** Retraso entre la pieza y cada copia de su estela (26 ms en la referencia, menos con el ritmo acelerado). */
+  stagger?: number;
 }
 
 /** Lanza la pieza y sus tres copias de estela desde `from` hasta `to`; `live` cuenta los vuelos en curso del contenedor. */
@@ -58,7 +60,7 @@ export function flyTrail(overlay: HTMLElement, o: FlightOptions): Promise<void> 
         { transform: `translate(${dx * 0.5}px,${dy * 0.5 - o.lift}px) rotate(${o.rot}deg) scale(${(o.s0 + o.s1) / 2 + 0.08})`, opacity: op, offset: 0.5 }, // i18n-ignore: expresión de estilo, no texto
         { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${o.s1})`, opacity: g ? 0 : 1 },
       ],
-      { duration: o.dur, delay: g * 26, easing: EASE, fill: "both" },
+      { duration: o.dur, delay: g * (o.stagger ?? 26), easing: EASE, fill: "both" },
     );
     a.onfinish = () => e.remove();
     a.oncancel = () => e.remove();

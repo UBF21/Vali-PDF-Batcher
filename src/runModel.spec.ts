@@ -35,6 +35,16 @@ describe("deriveRun", () => {
     expect(m.docsJoined).toBe(3);
     expect(m.pagesJoined).toBe(35);
   });
+  it("cada lote con desenlace lleva el orden en que terminó (doneAt); los demás no", () => {
+    const m = deriveRun(prog({ phase: "merge", lot: 2, outcomes: [failed(3), sealed(1)] }), plan, false);
+    expect(m.lots.map((l) => l.doneAt)).toEqual([1, undefined, 0]);
+  });
+  it("el ritmo de la escena acelera con el lote en curso: ×1 en el primero, ×1,7 en el último", () => {
+    expect(deriveRun(null, plan, false).pace).toBe(1);
+    expect(deriveRun(prog({ lot: 1 }), plan, false).pace).toBe(1);
+    expect(deriveRun(prog({ lot: 2 }), plan, false).pace).toBeCloseTo(1.35, 10);
+    expect(deriveRun(prog({ lot: 3 }), plan, false).pace).toBeCloseTo(1.7, 10);
+  });
   it("en pausa el lote en curso queda pausado", () => {
     expect(deriveRun(prog({ lot: 1 }), plan, true).lots[0].status).toBe("paused");
   });

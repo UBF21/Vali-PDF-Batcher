@@ -334,7 +334,34 @@
     "excluded_one": "{{count}} document changed since the analysis and was left out.",
     "excluded_other": "{{count}} documents changed since the analysis and were left out.",
     "verifying": "Verifying lot {{n}}…",
-    "encrypting": "Encrypting lot {{n}}…"
+    "encrypting": "Encrypting lot {{n}}…",
+    "save": {
+      "title": "Saving the results",
+      "lots": {
+        "bookmarks": "Bookmarks created in every batch",
+        "index": "Index sheet at the start of every batch",
+        "both": "Bookmarks and index sheet in every batch",
+        "plain": "Batches saved in the destination folder"
+      },
+      "originals": {
+        "keep": "Originals left untouched in their folder",
+        "copy": "Originals copied to the processed folder",
+        "move": "Originals moved to the processed folder"
+      },
+      "report": "Traceability report (CSV) saved",
+      "state": {
+        "pending": "pending",
+        "active": "in progress",
+        "done": "done"
+      }
+    },
+    "done": {
+      "title": "Merge complete",
+      "lots_one": "batch merged and saved in your destination folder",
+      "lots_other": "batches merged and saved in your destination folder",
+      "line_one": "{{count}} batch · {{pages}}",
+      "line_other": "{{count}} batches · {{pages}}"
+    }
   },
   "result": {
     "recut": {

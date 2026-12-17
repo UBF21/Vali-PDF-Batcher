@@ -72,7 +72,7 @@ describe("escena de «uniendo»", { skip }, () => {
     assert.ok((await count("[data-testid=run-rail] [data-status=sealed]")) >= 1, "hay lotes sellados en la franja");
     assert.equal(await page.locator("ol[aria-label='Fases de la unión'] [aria-current=step]").innerText(), "Unir");
     assert.ok((await page.evaluate(() => window.__flights)) >= 1, "al menos una hoja voló del muro al montón");
-    assert.equal(await stage().getAttribute("aria-hidden"), "true", "la escena es decorativa");
+    assert.equal(await page.getByTestId("run-scene-art").getAttribute("aria-hidden"), "true", "el muro y la tarjeta son decorativos");
     // El montón nunca queda vacío: cada PDF del lote que aún no se unió aparece como hueco punteado, y en pausa no gira el arco de trabajo.
     assert.ok((await count("[data-testid=run-card] [data-testid=run-sheet-pending]")) + (await count("[data-testid=run-card] [data-testid=run-sheet]")) >= 1, "el montón de la tarjeta muestra los PDFs del lote");
     assert.equal(await count("[data-testid=run-ring-work]"), 0, "en pausa no hay arco de trabajo");
@@ -198,8 +198,10 @@ describe("fases reales de la unión", { skip }, () => {
     await joinButton().click();
     await page.getByRole("button", { name: "Nuevo lote" }).waitFor({ timeout: 120000 });
     const steps = await page.evaluate(() => window.__steps);
-    const rank = (s) => [...s].reduce((a, c, k) => (c === "a" ? k : a), -1);
+    // «dddd» es el cierre de una unión completa (§11.2 punto 7): todas hechas, después de Guardar.
+    const rank = (s) => (s === "dddd" ? 4 : [...s].reduce((a, c, k) => (c === "a" ? k : a), -1));
     assert.ok(steps.length >= 2, `se observaron varias fases (${steps.join(" ")})`);
+    assert.equal(steps.at(-1), "dddd", `la unión completa termina con todas las fases hechas (${steps.join(" ")})`);
     const ranks = steps.map(rank);
     assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), `las fases nunca retroceden (${steps.join(" ")})`);
     assert.ok(steps.some((s) => s[2] === "a"), "Unir estuvo activa");

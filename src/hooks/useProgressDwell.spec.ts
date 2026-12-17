@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Progress } from "../types";
-import { announcesSeal, SEAL_DWELL_MS, useProgressDwell } from "./useProgressDwell";
+import { announcesSeal, SEAL_DWELL_MS, sealDwell, useProgressDwell } from "./useProgressDwell";
 
 const ev = (phase: string, lot: number, sealed = false): Progress =>
   ({ phase, lot, lotsTotal: 30, lotsSealed: sealed ? lot : lot - 1, pdfsDone: lot, pagesDone: lot, pct: lot / 30, outcomes: sealed ? [{ n: lot, status: "sealed" }] : [] }) as unknown as Progress;
@@ -20,6 +20,24 @@ describe("announcesSeal", () => {
     expect(announcesSeal(ev("merge", 2, true))).toBe(false);
     const failed = { ...ev("seal", 2), outcomes: [{ n: 2, status: "failed" }] } as unknown as Progress;
     expect(announcesSeal(failed)).toBe(false);
+  });
+});
+
+describe("sealDwell (ritmo progresivo)", () => {
+  it("el primer lote se mantiene 700 ms y el último 700 / 1,7 ≈ 412 ms", () => {
+    expect(sealDwell(ev("seal", 1, true))).toBe(SEAL_DWELL_MS);
+    expect(sealDwell(ev("seal", 30, true))).toBe(412);
+    expect(sealDwell(ev("seal", 15, true))).toBeLessThan(SEAL_DWELL_MS);
+    expect(sealDwell(ev("seal", 15, true))).toBeGreaterThan(412);
+  });
+  it("el hook aplica la pausa acortada en el último lote", () => {
+    const { result } = renderHook(() => useProgressDwell());
+    act(() => result.current[1](ev("seal", 30, true)));
+    act(() => result.current[1](ev("save", 30)));
+    act(() => void vi.advanceTimersByTime(411));
+    expect(result.current[0]?.phase).toBe("seal");
+    act(() => void vi.advanceTimersByTime(2));
+    expect(result.current[0]?.phase).toBe("save");
   });
 });
 

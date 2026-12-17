@@ -1,5 +1,6 @@
 import i18next from "i18next";
 import { lotLabel } from "./recut";
+import { runPace } from "./runPace";
 import type { DocInfo, Plan, Progress } from "./types";
 
 export type RunLotStatus = "pending" | "active" | "paused" | "sealed" | "skipped" | "failed";
@@ -20,6 +21,8 @@ export interface RunLotView {
   recutting?: boolean;
   /** Páginas de cada documento del lote, en orden (vacío si no se conocen). */
   docPages?: number[];
+  /** Orden en que el motor dio su desenlace (0 = el primero en terminar); sin desenlace, no hay. */
+  doneAt?: number;
 }
 
 /** Dónde está la unión según lo que el motor ha anunciado de verdad (`Progress.phase`). */
@@ -51,6 +54,8 @@ export interface RunModel {
   extraFrom?: number;
   /** Fase concreta anunciada por el motor (null sin progreso). */
   phase: string | null;
+  /** Ritmo de la escena para el lote en curso (`runPace`): 1 en el primero, 1,7 en el último. */
+  pace?: number;
 }
 
 const MERGING = new Set(["merge", "index", "recut", "encrypt", "verify"]);
@@ -98,7 +103,8 @@ function buildRows({ planLots, docs, progress, curN, merging, paused, phase }: R
     const group = parts.map((part): RunLotView => {
       const done = mark(l.n, part);
       const extra = part > 1;
-      return { n: l.n, pages: extra ? 0 : l.pages, docs: extra ? 0 : l.docs.length, bytes: extra ? 0 : l.estBytes, part, label: lotLabel(l.n, part), extra, recutting: false, status: done ?? "pending", docPages: extra ? undefined : docPages };
+      const at = marks.findIndex((o) => o.n === l.n && (o.part ?? 1) === part);
+      return { n: l.n, pages: extra ? 0 : l.pages, docs: extra ? 0 : l.docs.length, bytes: extra ? 0 : l.estBytes, part, label: lotLabel(l.n, part), extra, recutting: false, status: done ?? "pending", docPages: extra ? undefined : docPages, doneAt: at >= 0 ? at : undefined };
     });
     const open = group.find((g) => mark(g.n, g.part ?? 1) === undefined);
     if (open && l.n === curN && merging) {
@@ -164,6 +170,7 @@ export function deriveRun(progress: Progress | null, plan: Plan | null, paused: 
     sealing,
     stage,
     phase,
+    pace: runPace(progress?.lot ?? 1, progress?.lotsTotal ?? planLots.length),
   };
 }
 

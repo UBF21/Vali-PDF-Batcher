@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, onAnalyzeProgress, onFinished, onProgress, pickSavePath } from "./api";
@@ -43,6 +43,11 @@ vi.mock("@tauri-apps/api/webview", () => ({
     },
   }),
 }));
+
+// NumberFlow anima en un elemento propio que jsdom no completa: se sustituye por el número en texto (como en i18nAppEn.spec).
+vi.mock("@number-flow/react", () => ({ default: ({ value, suffix = "" }: { value: number; suffix?: string }) => <span>{`${value}${suffix}`}</span> }));
+// Una unión completa pasa por el cierre (≈ 1,7 s: `useRunClosing`) antes del resultado: las esperas de este archivo lo cubren.
+configure({ asyncUtilTimeout: 3000 });
 
 const mocked = vi.mocked(api);
 const settings: Settings = { ...DEFAULT_SETTINGS, destination: "C:/out" };
@@ -133,7 +138,24 @@ describe("BatchView", () => {
     await userEvent.click(unir);
     expect(await screen.findByText("Uniendo los lotes")).toBeTruthy();
     act(() => emitFinished({ results: [{ n: 1, file: "L.pdf", pages: 10, bytes: 1, status: "sealed", error: null }], cancelled: false, error: null }));
-    expect(await screen.findByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
+    // Unión completa: primero el cierre en el mismo panel (verificaciones hechas, luego la celebración) y después el resultado.
+    expect(screen.getByRole("list", { name: "Guardando resultados" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Nuevo lote" })).toBeNull();
+    expect(await screen.findByTestId("run-done", {}, { timeout: 2000 })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Nuevo lote" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Todo unido correctamente" })).toBeTruthy();
+    expect(screen.queryByTestId("run-panel")).toBeNull();
+  });
+  it("una unión cancelada va directa al resultado, sin cierre", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    const unir = await screen.findByRole("button", { name: /Unir/ });
+    await waitFor(() => expect((unir as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(unir);
+    await screen.findByText("Uniendo los lotes");
+    act(() => emitFinished({ results: [{ n: 1, file: "L.pdf", pages: 10, bytes: 1, status: "sealed", error: null }], cancelled: true, error: null }));
+    expect(screen.queryByTestId("run-panel")).toBeNull();
+    expect(screen.getByRole("button", { name: "Nuevo lote" })).toBeTruthy();
   });
   it("si cancelar falla, el botón se rehabilita y se ve el error", async () => {
     mocked.cancelMerge.mockRejectedValue(new Error("Error: no hay unión en curso"));

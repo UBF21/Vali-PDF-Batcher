@@ -44,6 +44,8 @@ vi.mock("./api", () => ({
   onLaunchRequest: vi.fn(),
   destroyWindow: vi.fn(),
 }));
+// NumberFlow anima con el DOM real del navegador y en jsdom falla al repintar el contador del cierre de la escena.
+vi.mock("@number-flow/react", () => ({ default: ({ value, suffix = "" }: { value: number; suffix?: string }) => <span>{`${value}${suffix}`}</span> }));
 vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 // El manejador de «soltar archivos» queda a mano para cargar documentos en las pruebas.
 const dnd = vi.hoisted(() => ({ handler: null as null | ((e: { payload: unknown }) => void) }));
@@ -377,7 +379,8 @@ describe("App: perfiles e historial", () => {
     await loadDocs();
     await user.click(screen.getByRole("button", { name: /^Unir/ }));
     act(() => emitFinished(sealed1));
-    expect(await screen.findByText("Todo unido correctamente")).toBeTruthy();
+    // El resultado llega tras el cierre animado de la escena (≈ 1,7 s).
+    expect(await screen.findByText("Todo unido correctamente", {}, { timeout: 4000 })).toBeTruthy();
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
 

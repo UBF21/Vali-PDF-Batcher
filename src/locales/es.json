@@ -334,7 +334,34 @@
     "excluded_one": "{{count}} documento cambió desde el análisis y quedó fuera.",
     "excluded_other": "{{count}} documentos cambiaron desde el análisis y quedaron fuera.",
     "verifying": "Verificando el lote {{n}}…",
-    "encrypting": "Cifrando el lote {{n}}…"
+    "encrypting": "Cifrando el lote {{n}}…",
+    "save": {
+      "title": "Guardando resultados",
+      "lots": {
+        "bookmarks": "Marcadores creados en cada lote",
+        "index": "Hoja índice al inicio de cada lote",
+        "both": "Marcadores y hoja índice en cada lote",
+        "plain": "Lotes guardados en la carpeta de destino"
+      },
+      "originals": {
+        "keep": "Originales intactos en su carpeta",
+        "copy": "Originales copiados a la carpeta de procesados",
+        "move": "Originales movidos a la carpeta de procesados"
+      },
+      "report": "Reporte de trazabilidad (CSV) guardado",
+      "state": {
+        "pending": "pendiente",
+        "active": "en curso",
+        "done": "hecho"
+      }
+    },
+    "done": {
+      "title": "Unión completada",
+      "lots_one": "lote unido y guardado en tu carpeta de destino",
+      "lots_other": "lotes unidos y guardados en tu carpeta de destino",
+      "line_one": "{{count}} lote · {{pages}}",
+      "line_other": "{{count}} lotes · {{pages}}"
+    }
   },
   "result": {
     "recut": {

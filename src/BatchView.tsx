@@ -26,6 +26,7 @@ import { BlankNotices } from "./BlankNotices";
 import { BlankDetectedContext } from "./BlankBadge";
 import { MergeLossNotice } from "./MergeLossBadges";
 import { ResultBanner } from "./ResultBanner";
+import { useRunClosing } from "./useRunClosing";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -122,6 +123,8 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
   const { t, fmt } = useLocale();
   const { phase, plan, docs } = batch;
   const [runKey, setRunKey] = useState(0);
+  // Tras una unión completa el panel sigue un momento con las verificaciones hechas y la celebración (§11.2 puntos 6 y 7).
+  const closing = useRunClosing(phase, batch.finished, batch.leftOut.length);
   const over = useDropTarget(batch.addPaths);
   usePastedPaths(batch.addPaths);
   const lots = plan?.lots.length ?? 0;
@@ -292,10 +295,12 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
   const busy = phase !== "idle";
   const showBanners = !!batch.error || phase === "running" || (phase === "finished" && !!batch.finished);
 
+  // Solo el aviso de error es región viva: el panel de la unión anuncia su estado por su propia línea (una vez por fase) y el
+  // resultado es `role=status`; envolverlos en otra región viva haría leer cada contador y cada segundo del reloj.
   const bannerNode = showBanners ? (
-    <div aria-live="polite" className={cn("flex flex-col gap-3", (phase === "running" || phase === "finished") && "min-h-0 flex-1")}>
+    <div className={cn("flex flex-col gap-3", (phase === "running" || phase === "finished") && "min-h-0 flex-1")}>
       {batch.error && !(phase === "finished" && batch.finished?.error === batch.error) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
+        <div aria-live="polite" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted px-4 py-2 text-sm">
           <p className="flex min-w-0 flex-1 items-start gap-2">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="break-words">{batch.error}</span>
@@ -312,8 +317,21 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
           )}
         </div>
       )}
-      {phase === "running" && <RunPanel key={runKey} progress={batch.progress} plan={batch.runPlan} docs={docs} onCancel={batch.cancel} onPause={batch.pause} originalsMode={settings.originals} control={batch.runControl} />}
-      {phase === "finished" && batch.finished && (
+      {(phase === "running" || closing) && (
+        <RunPanel
+          key={runKey}
+          progress={batch.progress}
+          plan={batch.runPlan}
+          docs={docs}
+          onCancel={batch.cancel}
+          onPause={batch.pause}
+          originalsMode={settings.originals}
+          control={batch.runControl}
+          outputs={{ bookmarks: settings.bookmarks, indexSheet: settings.indexSheet }}
+          closing={closing}
+        />
+      )}
+      {phase === "finished" && !closing && batch.finished && (
         <ResultBanner
           finished={batch.finished}
           dest={settings.destination}

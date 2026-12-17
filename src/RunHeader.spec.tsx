@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { RunHeader } from "./RunHeader";
+import { RunHeader, pctColor } from "./RunHeader";
 import { deriveRun } from "./runModel";
 import type { Plan, Progress } from "./types";
 
@@ -26,6 +26,19 @@ describe("RunHeader", () => {
     rerender(<RunHeader progress={progress} model={deriveRun(progress, plan, true)} paused pct={40} />);
     expect(screen.getByTestId("run-icon").className).not.toMatch(/animate-live/);
     expect(screen.getByRole("status").textContent).toMatch(/En pausa/);
+  });
+  it("el porcentaje se tiñe del acento al avanzar (hasta el 85 %) y es verde al cerrar", () => {
+    expect(pctColor(0, false)).toBe("color-mix(in srgb, var(--brand-text) 0%, var(--foreground))");
+    expect(pctColor(40, false)).toBe("color-mix(in srgb, var(--brand-text) 34%, var(--foreground))");
+    expect(pctColor(100, false)).toBe("color-mix(in srgb, var(--brand-text) 85%, var(--foreground))");
+    expect(pctColor(40, true)).toBe("var(--success)");
+  });
+  it("en el cierre: título propio (no el del resultado), resumen en la región viva, 100 % e icono de hecho sin animar", () => {
+    const sealed: Progress = { ...progress, phase: "reports", pagesDone: 50, lotsSealed: 1, pct: 0.98, outcomes: [{ n: 1, status: "sealed" }] };
+    render(<RunHeader progress={sealed} model={deriveRun(sealed, plan, false)} paused={false} pct={98} closing />);
+    expect(screen.getByRole("heading", { name: "Unión completada" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("1 lote · 50 págs");
+    expect(screen.getByTestId("run-icon").className).not.toMatch(/animate-live/);
   });
   it("sin progreso dice Preparando", () => {
     render(<RunHeader progress={null} model={deriveRun(null, plan, false)} paused={false} pct={0} />);

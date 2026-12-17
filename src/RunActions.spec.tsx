@@ -23,6 +23,14 @@ describe("RunActions", () => {
     expect(onPause).toHaveBeenCalledTimes(1);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+  it("durante el cierre el pie queda inerte y atenuado (la unión ya terminó)", () => {
+    const { container, rerender } = render(<RunActions {...base} />);
+    const footer = container.querySelector("footer") as HTMLElement;
+    expect(footer.hasAttribute("inert")).toBe(false);
+    rerender(<RunActions {...base} inert />);
+    expect(footer.hasAttribute("inert")).toBe(true);
+    expect(footer.className).toMatch(/opacity-50/);
+  });
   it("cancelando deshabilita ambos botones y el aviso de tardanza usa role=alert", () => {
     render(<RunActions {...base} cancelling stalled />);
     expect((screen.getByRole("button", { name: "Cancelando…" }) as HTMLButtonElement).disabled).toBe(true);

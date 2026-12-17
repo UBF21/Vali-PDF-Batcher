@@ -25,19 +25,71 @@
   }
 }
 
-/* La hoja nueva aparece en el montón justo cuando llega la que vuela desde el muro. */
+/*
+ * Duraciones de la referencia a ×1 divididas por el ritmo del lote (`--run-pace`, de 1 a 1,7: aceleración progresiva +70 %), que
+ * fija la escena una vez por lote. La hoja nueva aparece en el montón justo cuando llega la que vuela (180 ms a ×1).
+ */
 .run-sheet-in {
-  animation: run-layer 160ms ease-out 260ms both;
+  animation: run-layer 160ms ease-out calc(180ms / var(--run-pace, 1)) both;
 }
 .run-pop-in {
-  animation: run-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: run-pop calc(260ms / var(--run-pace, 1)) cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 .run-band-in {
   transform-origin: left;
-  animation: run-band 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: run-band calc(190ms / var(--run-pace, 1)) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .run-stamp {
-  animation: run-stamp 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: run-stamp calc(300ms / var(--run-pace, 1)) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Marca de comprobado que aparece (fase hecha, verificación de «Guardar» hecha): `popi` de la referencia, 250 ms. */
+@keyframes run-popi {
+  from {
+    transform: scale(0.6);
+  }
+}
+.run-popi {
+  animation: run-popi 250ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Cierre: insignia que estalla (450 ms) con dos anillos que se expanden (800 ms, a los 100 y 300 ms). */
+@keyframes run-ringout {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+.run-burst {
+  animation: run-pop 450ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.run-burst::before,
+.run-burst::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--success);
+  opacity: 0;
+  animation: run-ringout 800ms cubic-bezier(0.16, 1, 0.3, 1) 100ms;
+}
+.run-burst::before {
+  animation-delay: 300ms;
+}
+
+/* Ola de barras del cierre: cada barra sube 8 px y brilla, escalonada 24 ms (el retraso lo fija cada barra). */
+@keyframes run-wave {
+  40% {
+    transform: translateY(-8px);
+    filter: brightness(1.25);
+  }
+}
+.run-bar[data-wave] {
+  animation: run-wave 550ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Arco de trabajo del anillo: indica que el lote se está uniendo aunque todavía no haya páginas contadas. */
@@ -132,6 +184,11 @@
   .run-pop-in,
   .run-band-in,
   .run-stamp,
+  .run-popi,
+  .run-burst,
+  .run-burst::before,
+  .run-burst::after,
+  .run-bar[data-wave],
   .run-bar[data-status="sealed"] b::after {
     animation: none !important;
   }

@@ -45,6 +45,48 @@ describe("useRunFlights", () => {
     expect(getByTestId("overlay").querySelectorAll(".run-fly")).toHaveLength(1);
     expect(getByTestId("overlay").querySelectorAll(".run-trail")).toHaveLength(3);
   });
+  it("la hoja vuela 180 ms en el primer lote y 180 / 1,7 = 106 ms en el último (aceleración progresiva)", () => {
+    const durations: unknown[] = [];
+    Element.prototype.animate = vi.fn((_f: unknown, o: KeyframeAnimationOptions) => {
+      durations.push(o.duration);
+      return { finished: Promise.resolve(), onfinish: null, oncancel: null };
+    }) as never;
+    const first = render(<Harness model={{ ...base, pace: 1 }} reduced={false} />);
+    first.rerender(<Harness model={{ ...base, pace: 1, docsDone: 1 }} reduced={false} />);
+    expect(durations[0]).toBe(180);
+    first.unmount();
+    durations.length = 0;
+    const last = render(<Harness model={{ ...base, pace: 1.7 }} reduced={false} />);
+    last.rerender(<Harness model={{ ...base, pace: 1.7, docsDone: 1 }} reduced={false} />);
+    expect(durations[0]).toBe(106);
+  });
+  it("el cuadernillo sellado viaja 260 ms a ×1 y la onda de choque dura 520 ms", async () => {
+    const seen: { cls: string; d: unknown }[] = [];
+    Element.prototype.animate = vi.fn(function (this: Element, _f: unknown, o: KeyframeAnimationOptions | number) {
+      seen.push({ cls: this.className, d: typeof o === "number" ? o : o.duration });
+      return { finished: Promise.resolve(), onfinish: null, oncancel: null };
+    }) as never;
+    function Seal({ model }: { model: RunModel }) {
+      const root = useRef<HTMLDivElement | null>(null);
+      const overlay = useRef<HTMLDivElement | null>(null);
+      useRunFlights(root, overlay, model, false);
+      return (
+        <div ref={root}>
+          <div data-testid="run-card" />
+          <span data-testid="run-booklet" />
+          <div data-testid="run-rail">
+            <i data-lot="1" />
+          </div>
+          <div ref={overlay} />
+        </div>
+      );
+    }
+    const lot1 = { n: 1, pages: 3, docs: 1, bytes: 0, status: "sealed" as const };
+    const { rerender } = render(<Seal model={{ ...base, current: lot1, pace: 1 }} />);
+    rerender(<Seal model={{ ...base, current: lot1, sealed: 1, pace: 1 }} />);
+    expect(seen.find((s) => s.cls === "run-shock")?.d).toBe(520);
+    expect(seen.find((s) => s.cls === "run-flybk")?.d).toBe(260);
+  });
   it("con movimiento reducido no anima nada", () => {
     const animate = vi.fn();
     Element.prototype.animate = animate as never;

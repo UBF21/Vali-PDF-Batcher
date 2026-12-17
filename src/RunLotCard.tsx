@@ -10,29 +10,42 @@ import "./run-motion.css";
 const CIRC = 251.3;
 const MAX_SHEETS = 6;
 
-/** Una hoja del montón: cada PDF que entra al lote cae sobre las anteriores (con el pie de sus páginas si se conocen). */
-function Sheet({ i, fresh, pages }: { i: number; fresh: boolean; pages?: number }) {
+/**
+ * Altura de cada hoja del montón sobre el fondo (referencia 02: `bottom = 6 + off`, y `off` crece `max(4, páginas / 6)` por hoja
+ * hasta 24 px): un documento gordo levanta más el montón. Sin páginas conocidas, 4 px por hoja.
+ */
+export function sheetOffsets(pages: (number | undefined)[]): number[] {
+  let off = 0;
+  return pages.map((p) => {
+    const at = 6 + off;
+    off = Math.min(off + Math.max(4, Math.round((p ?? 0) / 6)), 24);
+    return at;
+  });
+}
+
+/** Una hoja del montón (72×90, como `.ly` de la referencia): cada PDF que entra al lote cae sobre las anteriores, con el pie de sus páginas. */
+function Sheet({ i, fresh, pages, bottom }: { i: number; fresh: boolean; pages?: number; bottom: number }) {
   return (
     <span
       data-testid="run-sheet"
-      className={cn("absolute h-[60px] w-12 overflow-hidden rounded-md border bg-card shadow-xs", fresh && "run-sheet-in")}
-      style={{ left: i % 2 ? 24 : 16, bottom: 4 + i * 5, zIndex: i + 1 }}
+      className={cn("absolute h-[90px] w-[72px] overflow-hidden rounded-md border bg-card shadow-xs", fresh && "run-sheet-in")}
+      style={{ left: i % 2 ? 18 : 12, bottom, zIndex: i + 1 }}
     >
-      <span className="absolute inset-x-2 top-2.5 h-1 w-1/2 rounded-sm bg-foreground/30" />
-      <span className="absolute inset-x-2 top-6 bottom-3 rounded-sm bg-[repeating-linear-gradient(to_bottom,var(--border)_0_3px,transparent_3px_8px)]" />
-      {pages ? <span className="absolute right-1 bottom-1 rounded bg-foreground px-1 text-[10px] leading-4 text-card tabular-nums">{pages}</span> : null}
+      <span className="absolute top-3 left-2.5 h-1.5 w-[30px] rounded-sm bg-foreground/30" />
+      <span className="absolute inset-x-2.5 top-7 bottom-[34px] bg-[repeating-linear-gradient(to_bottom,var(--border)_0_3px,transparent_3px_8px)]" />
+      {pages ? <span className="absolute right-[5px] bottom-[5px] rounded-md bg-foreground px-1.5 text-xs leading-[18px] text-card tabular-nums">{pages}</span> : null}
     </span>
   );
 }
 
 /** Hoja pendiente: marca el sitio de un PDF del lote que aún no se ha unido, para que el montón no parezca vacío. */
-function GhostSheet({ i }: { i: number }) {
+function GhostSheet({ i, bottom }: { i: number; bottom: number }) {
   return (
     <span
       data-testid="run-sheet-pending"
       aria-hidden
-      className="absolute h-[60px] w-12 rounded-md border border-dashed border-muted-foreground/40 bg-muted/30"
-      style={{ left: i % 2 ? 24 : 16, bottom: 4 + i * 5, zIndex: 0 }}
+      className="absolute h-[90px] w-[72px] rounded-md border border-dashed border-muted-foreground/40 bg-muted/30"
+      style={{ left: i % 2 ? 18 : 12, bottom, zIndex: 0 }}
     />
   );
 }
@@ -43,7 +56,7 @@ function Booklet({ lot }: { lot: RunLotView }) {
   return (
     <span
       data-testid="run-booklet"
-      className="run-pop-in absolute bottom-2 left-3 grid h-24 w-[72px] place-content-center rounded-l-sm rounded-r-xl bg-primary text-center text-primary-foreground shadow-md"
+      className="run-pop-in absolute bottom-1.5 left-5 grid h-24 w-[72px] place-content-center rounded-l-sm rounded-r-xl bg-primary text-center text-primary-foreground shadow-md"
     >
       <span className="absolute inset-y-0 left-0 w-2.5 rounded-l-sm bg-black/25" />
       <span className="run-band-in absolute inset-x-0 top-[44%] h-2.5 bg-success/90" />
@@ -106,12 +119,14 @@ export function RunLotCard({ model }: { model: RunModel }) {
   const shown = Math.min(docsInLot, MAX_SHEETS);
   // Los PDFs del lote que aún esperan, hasta completar el montón visible (solo con el lote en marcha).
   const pending = current?.status === "active" || current?.status === "paused" ? Math.max(0, Math.min((current?.docs ?? 0) - docsInLot, MAX_SHEETS - shown)) : 0;
+  const bottoms = sheetOffsets(Array.from({ length: shown + pending }, (_, i) => docPages[shownFrom + i]));
+  // Medidas de `.lotcard` de la referencia: 360 px de ancho, radio 16, relleno 12/16/16 y sombra 0 8px 24px.
   return (
     <div
       data-testid="run-card"
       data-sealed={sealing || undefined}
       className={cn(
-        "relative z-[1] mx-auto mt-2 mb-3 flex w-[min(380px,calc(100%-24px))] shrink-0 flex-col gap-1 rounded-xl border bg-card px-4 py-2 shadow-md transition-colors duration-200 @min-[860px]:m-auto @min-[860px]:mr-4 @min-[860px]:w-[340px] @min-[860px]:gap-2 @min-[860px]:py-4",
+        "relative z-[1] mx-auto mt-2 mb-3 flex w-[min(360px,calc(100%-24px))] shrink-0 flex-col gap-2 rounded-[16px] border bg-card px-4 pt-3 pb-4 shadow-[0_8px_24px_rgb(16_24_40/0.08)] transition-colors duration-200 @min-[860px]:m-auto @min-[860px]:mr-4",
         sealing && "border-success/50",
       )}
     >
@@ -129,13 +144,13 @@ export function RunLotCard({ model }: { model: RunModel }) {
       </p>
       <div className="flex items-center justify-between gap-4">
         <PageRing done={model.pagesJoined} total={model.totalPages} sealing={sealing} working={current?.status === "active" && !sealing} />
-        <div className="relative h-24 w-24 shrink-0" data-testid="run-stack">
+        <div className="relative size-28 shrink-0" data-testid="run-stack">
           {!sealing &&
-            Array.from({ length: pending }, (_, i) => <GhostSheet key={`${current?.n}-p${shown + i}`} i={shown + i} />)}
+            Array.from({ length: pending }, (_, i) => <GhostSheet key={`${current?.n}-p${shown + i}`} i={shown + i} bottom={bottoms[shown + i]} />)}
           {!sealing &&
             Array.from({ length: shown }, (_, i) => {
               const g = shownFrom + i;
-              return <Sheet key={`${current?.n}-${g}`} i={i} fresh={g === docsInLot - 1} pages={docPages[g]} />;
+              return <Sheet key={`${current?.n}-${g}`} i={i} fresh={g === docsInLot - 1} pages={docPages[g]} bottom={bottoms[i]} />;
             })}
           {sealing && current && <Booklet lot={current} />}
         </div>

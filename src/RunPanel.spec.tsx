@@ -150,17 +150,32 @@ describe("RunPanel · pantalla rediseñada", () => {
     expect(stats.textContent).toMatch(/Lotes listos/);
     expect(stats.textContent).toMatch(/Transcurrido/);
   });
-  it("lista los lotes con su estado: sellado, en curso y pendiente", () => {
+  it("lista los lotes con su estado como actividad: en curso arriba, luego el sellado y al final el pendiente", () => {
     const p3: Plan = { ...plan, lots: [...plan.lots, { n: 3, docs: [2], pages: 5, estBytes: 1, exceeds: false }] };
     render(<RunPanel progress={progress} plan={p3} onCancel={() => undefined} />);
     const items = within(screen.getByRole("list", { name: "Lotes de la unión" })).getAllByRole("listitem").map((li) => li.getAttribute("data-status"));
-    expect(items).toEqual(["sealed", "active", "pending"]);
+    expect(items).toEqual(["active", "sealed", "pending"]);
+  });
+  it("en el cierre: 100 %, todas las fases hechas, verificaciones marcadas y el pie inerte", () => {
+    render(<RunPanel progress={{ ...progress, phase: "reports" }} plan={plan} onCancel={() => undefined} closing="saved" />);
+    expect(screen.getByRole("heading", { name: "Unión completada" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Todo unido correctamente" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("1 lote · 10 págs");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
+    expect(screen.getAllByRole("listitem").filter((li) => li.closest("ol")).map((li) => li.getAttribute("data-state"))).toEqual(["done", "done", "done", "done"]);
+    expect(within(screen.getByRole("list", { name: "Guardando resultados" })).getAllByRole("listitem").every((li) => li.getAttribute("data-state") === "done")).toBe(true);
+    expect(screen.getByRole("button", { name: "Pausar" }).closest("footer")?.hasAttribute("inert")).toBe(true);
+  });
+  it("en la celebración las barras de la franja ondean", () => {
+    render(<RunPanel progress={{ ...progress, phase: "reports" }} plan={plan} onCancel={() => undefined} closing="done" />);
+    expect(screen.getByTestId("run-rail").querySelectorAll("[data-wave]").length).toBe(plan.lots.length);
+    expect(screen.getByTestId("run-done")).toBeTruthy();
   });
   it("al pausar el lote en curso figura como Pausado", async () => {
     render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} onPause={async () => true} />);
     await userEvent.click(screen.getByRole("button", { name: "Pausar" }));
     await screen.findByRole("button", { name: "Reanudar" });
-    expect(within(screen.getByRole("list", { name: "Lotes de la unión" })).getAllByRole("listitem").map((li) => li.getAttribute("data-status"))).toEqual(["sealed", "paused"]);
+    expect(within(screen.getByRole("list", { name: "Lotes de la unión" })).getAllByRole("listitem").map((li) => li.getAttribute("data-status"))).toEqual(["paused", "sealed"]);
   });
   it("tranquiliza sobre los originales según la opción", () => {
     const { rerender } = render(<RunPanel progress={progress} plan={plan} onCancel={() => undefined} />);

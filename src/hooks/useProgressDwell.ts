@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { paced, runPace } from "../runPace";
 import type { Progress } from "../types";
 
-/** Cuánto se mantiene a la vista un lote recién sellado antes de pasar a lo siguiente. */
+/** Cuánto se mantiene a la vista un lote recién sellado antes de pasar a lo siguiente (primer lote; ver `sealDwell`). */
 export const SEAL_DWELL_MS = 700;
 
 /** El evento anuncia un lote sellado (la misma condición con la que la escena dibuja el cuadernillo). */
 export function announcesSeal(p: Progress): boolean {
   return p.phase === "seal" && p.outcomes.some((o) => o.n === p.lot && o.status === "sealed");
+}
+
+/** Pausa tras sellar el lote de `p`: se acorta con el ritmo progresivo (700 ms en el primero, ≈ 412 ms en el último). */
+export function sealDwell(p: Progress): number {
+  return paced(SEAL_DWELL_MS, runPace(p.lot, p.lotsTotal));
 }
 
 /**
@@ -23,7 +29,7 @@ export function useProgressDwell(): [Progress | null, (p: Progress | null) => vo
 
   const show = useCallback((p: Progress | null) => {
     setShown(p);
-    holdUntil.current = p && announcesSeal(p) ? performance.now() + SEAL_DWELL_MS : 0;
+    holdUntil.current = p && announcesSeal(p) ? performance.now() + sealDwell(p) : 0;
   }, []);
 
   const push = useCallback(
