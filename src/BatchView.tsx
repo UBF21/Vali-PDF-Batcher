@@ -351,7 +351,8 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
   return (
     <TooltipProvider delayDuration={300}>
       <BlankDetectedContext.Provider value={detectedCounts}>
-      <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
+      {/* Con ventana muy baja (zoom alto) la cabecera, el destino y el pie ya llenan el alto: la vista entera desplaza en vez de recortar la franja. */}
+      <div data-testid="batch-root" className="flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto">
         <div className="px-6 pt-6 pb-4 max-[900px]:px-4 max-[900px]:pt-4 short:pt-3 short:pb-2">
           <PageHeader title={t("batch.title")} subtitle={t("batch.subtitle")} leading={menuButton}>
             <Steps phase={phase} hasRows={docs.length > 0} />
@@ -361,7 +362,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
         {!busy && (
           <DestinationBar settings={settings} onSettings={onSettings} disabled={false} rulesOpen={rulesOpen} onToggleRules={toggleRules} onEditName={() => setSheetOpen(true)} onError={setListError} />
         )}
-        <div data-testid="batch-layout" className="flex min-h-0 flex-1 border-t">
+        <div data-testid="batch-layout" className="flex min-h-56 flex-1 shrink-0 border-t">
         {busy ? (
           // La unión en curso y su resultado ocupan todo el alto disponible: solo su cuerpo desplaza si la ventana es muy baja
           // y las acciones (Nuevo lote, Reporte…) quedan siempre a la vista.
@@ -571,7 +572,7 @@ export function BatchView({ batch, settings, onSettings, menuButton, profiles, d
           </SheetContent>
         </Sheet>
         {phase === "idle" && plan && (
-          <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-card px-6 py-3 max-[900px]:px-4 short:py-2">
+          <footer className="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-card px-6 py-3 max-[900px]:px-4 short:py-2">
             <span className="text-sm text-muted-foreground tabular-nums">
               {lotsLabel(plan.stats.lots)} · {t("units.pages", { count: plan.stats.pages, num: fmt.int(plan.stats.pages) })}
               {plan.pending.length > 0 && ` · ${pendingLabel(plan.pending.length)}`}

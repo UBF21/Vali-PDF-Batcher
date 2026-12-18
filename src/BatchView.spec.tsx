@@ -794,3 +794,15 @@ describe("BatchView: plan exportable y archivos solo en la nube (lote F)", () =>
     expect(screen.queryByText(/En uso · no se unirá/)).toBeNull();
   });
 });
+
+describe("BatchView · ventana muy baja", () => {
+  it("la vista entera desplaza y el área central y el pie no se encogen hasta recortar la franja del gráfico", async () => {
+    render(<Harness />);
+    await drop("C:/in/a.pdf");
+    await screen.findByTestId("plan-chart");
+    expect(screen.getByTestId("batch-root").className).toMatch(/overflow-y-auto/);
+    expect(screen.getByTestId("batch-layout").className).toMatch(/min-h-56/);
+    expect(screen.getByTestId("batch-layout").className).toMatch(/shrink-0/);
+    expect(screen.getByRole("contentinfo").className).toMatch(/sticky/);
+  });
+});
