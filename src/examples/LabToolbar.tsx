@@ -65,7 +65,7 @@ function CapStepper({ def, data, onStepCap, onSetCap, t, locale }: StepperProps)
 
 function LookSwitch({ on, onLook, t }: { on: boolean; onLook: (on: boolean) => void; t: LabT }) {
   return (
-    <div className="flex items-center gap-3 border-l pl-4 max-[900px]:border-l-0 max-[900px]:pl-0">
+    <div className="flex items-center gap-3">
       <Switch id="lab-look" checked={on} onCheckedChange={onLook} aria-label={t("examples.look.aria")} />
       <Label htmlFor="lab-look" className="font-medium">
         {t("examples.look.label")}
