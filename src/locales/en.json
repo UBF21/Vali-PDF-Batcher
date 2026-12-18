@@ -2024,7 +2024,8 @@
       "nofit": "{{name}} ({{v, number}}) doesn't fit: {{acc, number}} + {{v, number}} > {{eff, number}}. Batch {{lot}} closes at {{acc, number}} and {{name}} opens the next one.",
       "before": "{{name}} is over the limit on its own, so batch {{lot}} closes here at {{acc, number}}.",
       "big": "{{name}} ({{v, number}} {{vu}}) exceeds the limit of {{cap, number}}: it goes alone in batch {{lot}} and is marked “Exceeds”.",
-      "last": "Last batch {{lot}} (only {{acc, number}} {{u}} left): it doesn't reach the limit of {{cap, number}} and that's normal, it's the remainder."
+      "last": "Last batch {{lot}} (only {{acc, number}} {{u}} left): it doesn't reach the limit of {{cap, number}} and that's normal, it's the remainder.",
+      "lastFull": "Last batch {{lot}}: it holds {{acc, number}} {{u}} of {{cap, number}}. No documents are left."
     },
     "stage": {
       "aria": "Stage: document queue and batches",

@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { TEST_PASSWORD, drop, interceptCommands, joinButton, makeInput, page, resetApp, useApp, waitFor } from "./harness.mjs";
+import { lab, scrollLab, segments, tab } from "./laboratorio-comun.mjs";
 import { closeRulesSheet } from "./ui-helpers.mjs";
 import { DIFF_DIR, compareShot, selected, updateRequested } from "./visual.mjs";
 
@@ -82,7 +83,7 @@ async function settle(dark) {
 
 /** Compara una pantalla en los dos temas y los dos tamaños. `prepare` (opcional) se repite tras cada cambio de tamaño. */
 async function captureAll(screen, opts = {}) {
-  for (const [w, h] of SIZES) {
+  for (const [w, h] of opts.sizes ?? SIZES) {
     for (const [label, scheme] of THEMES) {
       const name = `${screen}-${label}-${w}x${h}`;
       if (!selected(name)) continue;
@@ -187,6 +188,20 @@ describe("comparación visual de las pantallas canónicas (P11)", () => {
     await captureAll("ajustes");
     await view(2, "Ayuda");
     await captureAll("ayuda");
+    assertClean();
+  });
+
+  it("Ayuda: laboratorio de ejemplos, en el paso 5 y con el resultado final (1200×780)", async () => {
+    await resetApp({ theme: "system", destination: VISUAL_DEST });
+    await view(2, "Ayuda");
+    await page.getByRole("button", { name: /Ejemplos de lotes/ }).first().click();
+    await lab().waitFor();
+    // «Adelantar» a mitad (paso 5: un lote sellado y otro abierto con un adelantado) y al final (los tres lotes y el resumen).
+    await tab("adelantar").click();
+    await segments().nth(4).click();
+    await captureAll("ayuda-ejemplos-paso", { sizes: [SIZES[0]], prepare: () => scrollLab("start") });
+    await segments().last().click();
+    await captureAll("ayuda-ejemplos-final", { sizes: [SIZES[0]], prepare: () => scrollLab("end") });
     assertClean();
   });
 });

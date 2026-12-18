@@ -2024,7 +2024,8 @@
       "nofit": "{{name}} ({{v, number}}) no cabe: {{acc, number}} + {{v, number}} > {{eff, number}}. Se cierra el lote {{lot}} con {{acc, number}} y {{name}} abre el siguiente.",
       "before": "{{name}} pasa del tope por sí solo, así que el lote {{lot}} se cierra aquí con {{acc, number}}.",
       "big": "{{name}} ({{v, number}} {{vu}}) excede el tope de {{cap, number}}: va solo en el lote {{lot}} y se marca «Excede».",
-      "last": "Último lote {{lot}} (solo quedan {{acc, number}} {{u}}): no llega al tope de {{cap, number}} y es lo normal, es el resto."
+      "last": "Último lote {{lot}} (solo quedan {{acc, number}} {{u}}): no llega al tope de {{cap, number}} y es lo normal, es el resto.",
+      "lastFull": "Último lote {{lot}}: lleva {{acc, number}} {{u}} de {{cap, number}}. Ya no quedan más documentos."
     },
     "stage": {
       "aria": "Escenario: cola de documentos y lotes",

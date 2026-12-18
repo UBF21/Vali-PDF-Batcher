@@ -83,6 +83,16 @@ describe("LabCard en el lote", () => {
     expect(container.firstElementChild!.className).toContain("lab-shake");
   });
 
+  it("el chip «Adelantado» es solo un icono (texto para lectores): no deja el nombre en 0 px ni tapa el tamaño", () => {
+    for (const h of [84, 40]) {
+      const { unmount } = render(<LabCard {...inLot} h={h} advanced />);
+      expect(screen.getByText("Adelantado").className).toContain("sr-only");
+      expect(screen.getByText("A")).toBeTruthy();
+      expect(screen.getByText("10 pág.")).toBeTruthy();
+      unmount();
+    }
+  });
+
   it("anima solo propiedades de caja explícitas, nunca `transition: all`", () => {
     const { container } = render(<LabCard {...base} />);
     const cls = container.firstElementChild!.className;

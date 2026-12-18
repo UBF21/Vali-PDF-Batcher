@@ -11,7 +11,8 @@ export type NarrationKey =
   | "examples.say.nofit"
   | "examples.say.before"
   | "examples.say.big"
-  | "examples.say.last";
+  | "examples.say.last"
+  | "examples.say.lastFull";
 
 export type NarrationParams = Record<string, string | number>;
 
@@ -52,7 +53,9 @@ function sealSay(ctx: NarrationCtx, e: Extract<PlanEvent, { t: "seal" }>): Narra
   const d = e.doc === undefined ? undefined : ctx.docs[e.doc];
   const params: NarrationParams = { ...base(ctx, e), count: eventAcc(e, ctx.unit), eff: ctx.eff, ...(d ? { name: d.name, v: d.v } : {}) };
   const keys = { nofit: "examples.say.nofit", before: "examples.say.before", big: "examples.say.big", last: "examples.say.last" } as const;
-  return { key: keys[e.why], params: e.why === "big" && d ? { ...params, count: d.v } : params };
+  // El último lote solo es «el resto» si no llega al tope (efectivo); si lo llena, la frase es otra.
+  const full = e.why === "last" && eventAcc(e, ctx.unit) >= ctx.eff;
+  return { key: full ? "examples.say.lastFull" : keys[e.why], params: e.why === "big" && d ? { ...params, count: d.v } : params };
 }
 
 /** El texto del paso: `null` es el paso 0 (invitación); el resto se deriva SOLO del evento. */

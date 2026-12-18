@@ -59,11 +59,12 @@ function Paper({ color }: { color: string }) {
   );
 }
 
-function Chip({ children, icon }: { children: ReactNode; icon?: boolean }) {
+/** `iconOnly`: la tarjeta del lote mide 144 px y el texto del chip dejaba el nombre en 0 px (o tapaba el tamaño en la compacta): queda el icono y el texto solo para lectores. */
+function Chip({ children, icon, iconOnly }: { children: ReactNode; icon?: boolean; iconOnly?: boolean }) {
   return (
     <span className="inline-flex flex-none items-center gap-0.5 rounded-full bg-white/28 px-1.5 py-px text-[9.5px] font-bold tracking-wide uppercase">
       {icon && <ArrowUp aria-hidden className="size-2.5" />}
-      {children}
+      {iconOnly ? <span className="sr-only">{children}</span> : children}
     </span>
   );
 }
@@ -90,7 +91,7 @@ function Chips({ p }: { p: LabCardProps }) {
   const { t } = useLocale();
   return (
     <>
-      {p.advanced && <Chip icon>{t("examples.card.advanced")}</Chip>}
+      {p.advanced && <Chip icon iconOnly>{t("examples.card.advanced")}</Chip>}
       {p.exceeds && <Chip>{t("examples.lot.excess")}</Chip>}
     </>
   );

@@ -7,13 +7,14 @@
 // Pantallas: vacío, plan con Reglas (y «Más opciones»), lista con orden manual (asas), menú lateral alternado, menú contextual,
 // detalles del documento, rejilla, paleta, ejecución, resultado, historial y su detalle, perfiles (vacío y con un perfil), ajustes,
 // ayuda (índice y tema), vigilancia (configurada y activa, con el indicador de la barra lateral), pendientes, páginas en blanco
-// (aviso y hoja) y bienvenida.
+// (aviso y hoja), bienvenida y el laboratorio de ejemplos de la Ayuda (inicio, documento seleccionado, cada pestaña y resultado).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { choose, DEST, drop, joinButton, makeInput, page, resetApp, ROOT, shot, sleep, stubDialogs, useApp, waitFor, WORK, writeStore } from "./harness.mjs";
 import { closeRulesSheet, ensureRulesVisible, restoreViewport, viewport } from "./ui-helpers.mjs";
+import { lab, queueCard, tab, toEnd } from "./laboratorio-comun.mjs";
 import { collectTargets, findViolations, formatReport, INTERACTIVE, WHITELIST } from "./touch-measure.mjs";
 
 useApp();
@@ -239,6 +240,39 @@ describe("objetivo táctil >= 40 px en toda la interfaz (P10)", () => {
           fs.writeFileSync(path.join(ROOT, "e2e", "artifacts", `211-objetivo-tactil-${w}x${h}-${theme}.txt`), problems.slice(before).join("\n"), { flag: "w" });
         }
         assert.deepEqual(problems.slice(before), [], "0 incumplimientos de objetivo táctil (ver el informe)");
+      });
+    }
+  }
+});
+
+/** Laboratorio de ejemplos (Ayuda → «Ejemplos de lotes»): inicio, con un documento seleccionado, «Adelantar» y el resultado final. */
+async function labScenario(tag) {
+  await page.keyboard.press("Control+2");
+  await heading("Ayuda").waitFor();
+  await page.getByRole("button", { name: /Ejemplos de lotes/ }).first().click();
+  await lab().waitFor();
+  await measure(`${tag} · ejemplos (inicio)`);
+  await queueCard("A").click();
+  await measure(`${tag} · ejemplos (documento seleccionado)`);
+  await tab("adelantar").click();
+  await toEnd();
+  await measure(`${tag} · ejemplos (adelantar, resultado)`);
+  for (const id of ["peso", "grande", "ultimo"]) {
+    await tab(id).click();
+    await measure(`${tag} · ejemplos (${id})`);
+  }
+}
+
+describe("objetivo táctil >= 40 px en el laboratorio de ejemplos", () => {
+  for (const [w, h] of SIZES) {
+    for (const theme of THEMES) {
+      it(`${w}×${h} ${theme === "light" ? "claro" : "oscuro"}`, { timeout: 120000 }, async () => {
+        await viewport(w, h);
+        await page.evaluate((t) => localStorage.setItem("theme", t), theme);
+        await resetApp();
+        const before = problems.length;
+        await labScenario(`${w}×${h} ${theme}`);
+        assert.deepEqual(problems.slice(before), [], "0 incumplimientos de objetivo táctil en «ejemplos» (ver el informe)");
       });
     }
   }

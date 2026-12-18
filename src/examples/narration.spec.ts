@@ -37,6 +37,10 @@ describe("narrate", () => {
     const last = narrate(events.at(-1)!, ctx);
     expect(last).toMatchObject({ key: "examples.say.last", params: { lot: 3, acc: 13, cap: 20, count: 13 } });
   });
+  it("lastFull: si el último lote llega al tope no se dice que es «el resto»", () => {
+    const { ctx, events } = ctxOf("paginas");
+    expect(narrate(events.at(-1)!, ctx)).toMatchObject({ key: "examples.say.lastFull", params: { lot: 3, acc: 25, cap: 25 } });
+  });
   it("adelantado: la frase `jump` se añade con count = documentos saltados", () => {
     const { ctx, events } = ctxOf("adelantar");
     const jumped = events.find((e) => e.t === "place" && e.jump)!;
@@ -56,7 +60,7 @@ describe("narrate", () => {
     expect([unitKey("pages"), unitKey("mb")]).toEqual(["examples.unit.pages", "examples.unit.mb"]);
   });
   it("toda clave emitida existe en el catálogo y solo lleva parámetros primitivos", () => {
-    const known = new Set(["intro", "place", "jump", "nofit", "before", "big", "last"].map((k) => `examples.say.${k}`));
+    const known = new Set(["intro", "place", "jump", "nofit", "before", "big", "last", "lastFull"].map((k) => `examples.say.${k}`));
     for (const id of ["paginas", "peso", "adelantar", "grande", "ultimo"] as const) {
       const { ctx, events } = ctxOf(id);
       for (const n of [narrate(null, ctx), ...events.map((e) => narrate(e, ctx))]) {

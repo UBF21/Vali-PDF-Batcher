@@ -1,4 +1,4 @@
-// Línea de tiempo del reproductor: un segmento (botón de 40 px con una barra de 6 px) por evento del plan. Se colorea al llegar a él
+// Línea de tiempo del reproductor: un segmento (botón de 40 × 40 px con una barra de 6 px) por evento del plan. Se colorea al llegar a él
 // según lo que pasó; el actual crece en vertical. Presentacional: el paso y el salto los manda quien la monta.
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,7 +38,7 @@ const Segment = memo(function Segment({ tone, reached, current, label, onClick }
       aria-label={label}
       aria-current={current ? "step" : undefined}
       onClick={onClick}
-      className="h-10 min-w-2.5 max-w-11 flex-1 rounded-sm p-0 px-0.5 hover:bg-transparent"
+      className="h-10 max-w-11 min-w-10 flex-1 rounded-sm p-0 px-0.5 hover:bg-transparent"
     >
       <i
         data-reached={reached}
@@ -55,7 +55,7 @@ const Segment = memo(function Segment({ tone, reached, current, label, onClick }
 export function LabTimeline({ events, step, summaries, onGo }: TimelineProps) {
   const { t } = useTranslation();
   return (
-    <div role="group" aria-label={t("examples.steps")} className="flex min-w-0 flex-1 items-center px-3">
+    <div role="group" aria-label={t("examples.steps")} className="flex min-w-0 flex-1 basis-60 flex-wrap items-center px-3">
       {events.map((e, i) => (
         <Segment
           key={i}

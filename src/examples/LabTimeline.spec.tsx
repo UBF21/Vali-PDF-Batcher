@@ -18,6 +18,9 @@ describe("LabTimeline", () => {
     expect(buttons).toHaveLength(events.length);
     expect(buttons[0]!.getAttribute("aria-label")).toBe("Ir al paso 1: resumen 1");
     expect(buttons[0]!.className).toContain("h-10");
+    // Objetivo táctil: 40 px también de ancho (min-w-10) y la fila envuelve en vez de encoger los segmentos (medido en touch-targets).
+    expect(buttons[0]!.className).toContain("min-w-10");
+    expect(screen.getByRole("group", { name: /pasos|steps/i }).className).toContain("flex-wrap");
   });
   it("colorea lo alcanzado, deja lo pendiente apagado y agranda solo el actual", () => {
     render(<LabTimeline events={events} step={2} summaries={summaries} onGo={() => {}} />);
