@@ -1919,5 +1919,130 @@
       "failed": "The automatic merge could not be completed.",
       "paused": "Watching was paused: {{reason}}"
     }
+  },
+  "examples": {
+    "lab": {
+      "aria": "Batch examples lab. Space plays or pauses; the arrow keys step forward or back; Home and End jump to the start and the end.",
+      "loading": "Loading the examples lab"
+    },
+    "tabs": {
+      "aria": "Scenarios"
+    },
+    "tab": {
+      "paginas": "By pages",
+      "peso": "By size",
+      "adelantar": "Look ahead",
+      "grande": "Large document",
+      "ultimo": "Last batch"
+    },
+    "suggest": {
+      "lead": "Try this:",
+      "paginas": "Raise the limit to 30 and see what changes",
+      "peso": "Lower the limit to 8 MB",
+      "adelantar": "Turn off “Look ahead” and compare the fill",
+      "grande": "Set document B to 90 pages",
+      "ultimo": "Set the limit to 20"
+    },
+    "rule": {
+      "lead": "The rule.",
+      "paginas": "Documents go in the order of your list. If the next one does not fit, the batch is closed and that document starts the next one. A document is never split between two batches.",
+      "peso": "Same as by pages, but in MB. A batch closes when it reaches the limit minus a 5% margin (orange line). If an already sealed batch weighs too much, it is cut again.",
+      "adelantar": "If the next document does not fit, the app looks a few documents ahead and brings the first one that does. It fills better but changes the order: it is marked “Moved up”.",
+      "grande": "With “Split large documents”, a PDF over the limit is divided into balanced pieces (B_part1, B_part2…) that go to different batches.",
+      "ultimo": "When the total is not a multiple of the limit, the last batch is the remainder. It is normal for it to be shorter: nothing fills it."
+    },
+    "unit": {
+      "pages_one": "page",
+      "pages_other": "pages",
+      "mb_one": "MB",
+      "mb_other": "MB"
+    },
+    "cap": {
+      "pages": "Page limit",
+      "mb": "Size limit",
+      "less": "Lower the limit",
+      "more": "Raise the limit"
+    },
+    "preset": {
+      "pages_one": "{{count}} pg.",
+      "pages_other": "{{count}} pg.",
+      "mb_one": "{{count}} MB",
+      "mb_other": "{{count}} MB"
+    },
+    "look": {
+      "aria": "Look ahead",
+      "label": "Look ahead",
+      "k_one": "checks {{count}} document",
+      "k_other": "checks {{count}} documents"
+    },
+    "add": "Add",
+    "random": "Random",
+    "seed": "seed {{seed}}",
+    "reset": "Reset",
+    "doc": {
+      "hint": "Tap a document in the queue to change its size",
+      "group": "Document {{name}}",
+      "less": "Decrease document {{name}}",
+      "more": "Increase document {{name}}",
+      "remove": "Remove document {{name}}"
+    },
+    "steps": "Steps",
+    "goStep": "Go to step {{n}}: {{summary}}",
+    "speed": "Speed",
+    "speedHint": "Speed {{v, number}}×",
+    "speedValue": "{{v, number}}×",
+    "restart": "Restart",
+    "back": "Step back",
+    "forward": "Step forward",
+    "play": "Play",
+    "pause": "Pause",
+    "stepOf": "Step {{n}} / {{total}}",
+    "keySpace": "Space",
+    "result_one": "Result: {{count}} file",
+    "result_other": "Result: {{count}} files",
+    "lotBadge": "Batch {{n}} · {{v, number}} {{u}}",
+    "stats": {
+      "lots": "Batches",
+      "lotsHint_one": "documents merged into {{count}} file",
+      "lotsHint_other": "documents merged into {{count}} files",
+      "total": "Total",
+      "totalHint_one": "{{count}} document",
+      "totalHint_other": "{{count}} documents",
+      "fill": "Fill",
+      "fillHint": "of the batches' space",
+      "gain": "Improvement",
+      "gainHint": "fill without and with look-ahead",
+      "gainOff": "Look-ahead off",
+      "last": "Last batch",
+      "lastHint": "the remainder doesn't have to reach the limit"
+    },
+    "say": {
+      "intro": "Press Play to see how batches are built, or step with the arrow keys. You can tap a document to change its size.",
+      "place": "{{name}} ({{v, number}} {{vu}}) goes into batch {{lot}}: it holds {{acc, number}} of {{cap, number}}.",
+      "jump_one": "Look-ahead: skips {{count}} document because the one next in line didn't fit.",
+      "jump_other": "Look-ahead: skips {{count}} documents because the one next in line didn't fit.",
+      "nofit": "{{name}} ({{v, number}}) doesn't fit: {{acc, number}} + {{v, number}} > {{eff, number}}. Batch {{lot}} closes at {{acc, number}} and {{name}} opens the next one.",
+      "before": "{{name}} is over the limit on its own, so batch {{lot}} closes here at {{acc, number}}.",
+      "big": "{{name}} ({{v, number}} {{vu}}) exceeds the limit of {{cap, number}}: it goes alone in batch {{lot}} and is marked “Exceeds”.",
+      "last": "Last batch {{lot}} (only {{acc, number}} {{u}} left): it doesn't reach the limit of {{cap, number}} and that's normal, it's the remainder."
+    },
+    "stage": {
+      "aria": "Stage: document queue and batches",
+      "queue": "Queue · in the order of your list",
+      "lots": "Batches"
+    },
+    "card": {
+      "advanced": "Moved up",
+      "aria": "Document {{name}}, {{size}}",
+      "pagesLong_one": "{{count}} page",
+      "pagesLong_other": "{{count}} pages"
+    },
+    "lot": {
+      "title": "Batch {{n}}",
+      "of": "/ {{cap}} {{unit}}",
+      "open": "Open",
+      "sealed": "Sealed",
+      "excess": "Exceeds"
+    }
   }
 }

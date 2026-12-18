@@ -1919,5 +1919,130 @@
       "failed": "La unión automática no se pudo completar.",
       "paused": "La vigilancia se pausó: {{reason}}"
     }
+  },
+  "examples": {
+    "lab": {
+      "aria": "Laboratorio de ejemplos de lotes. Espacio reproduce o pausa; las flechas avanzan o retroceden un paso; Inicio y Fin van al principio y al final.",
+      "loading": "Cargando el laboratorio de ejemplos"
+    },
+    "tabs": {
+      "aria": "Escenarios"
+    },
+    "tab": {
+      "paginas": "Por páginas",
+      "peso": "Por peso",
+      "adelantar": "Adelantar",
+      "grande": "Documento grande",
+      "ultimo": "Último lote"
+    },
+    "suggest": {
+      "lead": "Prueba esto:",
+      "paginas": "Sube el tope a 30 y mira qué cambia",
+      "peso": "Baja el tope a 8 MB",
+      "adelantar": "Apaga «Adelantar» y compara el relleno",
+      "grande": "Pon el documento B en 90 páginas",
+      "ultimo": "Pon el tope en 20"
+    },
+    "rule": {
+      "lead": "La regla.",
+      "paginas": "Los documentos van en el orden de tu lista. Si el siguiente no cabe, el lote se cierra y ese documento abre el siguiente. Un documento nunca queda partido entre dos lotes.",
+      "peso": "Igual que por páginas, pero con MB. El lote se cierra al llegar al tope menos una holgura del 5 % (línea naranja). Si un lote ya sellado pesa de más, se vuelve a cortar.",
+      "adelantar": "Si el siguiente documento no cabe, la app mira unos cuantos más adelante y trae el primero que sí quepa. Rellena mejor, pero cambia el orden: queda marcado «Adelantado».",
+      "grande": "Con «Partir documentos grandes», un PDF que pasa del tope se reparte en piezas equilibradas (B_parte1, B_parte2…) que van a lotes distintos.",
+      "ultimo": "Cuando el total no es múltiplo del tope, el último lote es el resto. Es normal que quede más corto: no se rellena con nada."
+    },
+    "unit": {
+      "pages_one": "pág.",
+      "pages_other": "pág.",
+      "mb_one": "MB",
+      "mb_other": "MB"
+    },
+    "cap": {
+      "pages": "Tope de páginas",
+      "mb": "Tope de peso",
+      "less": "Bajar el tope",
+      "more": "Subir el tope"
+    },
+    "preset": {
+      "pages_one": "{{count}} pág.",
+      "pages_other": "{{count}} pág.",
+      "mb_one": "{{count}} MB",
+      "mb_other": "{{count}} MB"
+    },
+    "look": {
+      "aria": "Adelantar documentos",
+      "label": "Adelantar",
+      "k_one": "mira {{count}} documento",
+      "k_other": "mira {{count}} documentos"
+    },
+    "add": "Añadir",
+    "random": "Aleatorio",
+    "seed": "semilla {{seed}}",
+    "reset": "Restablecer",
+    "doc": {
+      "hint": "Toca un documento de la cola para cambiar su tamaño",
+      "group": "Documento {{name}}",
+      "less": "Menos en el documento {{name}}",
+      "more": "Más en el documento {{name}}",
+      "remove": "Quitar el documento {{name}}"
+    },
+    "steps": "Pasos",
+    "goStep": "Ir al paso {{n}}: {{summary}}",
+    "speed": "Velocidad",
+    "speedHint": "Velocidad {{v, number}}×",
+    "speedValue": "{{v, number}}×",
+    "restart": "Reiniciar",
+    "back": "Paso atrás",
+    "forward": "Paso adelante",
+    "play": "Reproducir",
+    "pause": "Pausar",
+    "stepOf": "Paso {{n}} / {{total}}",
+    "keySpace": "Espacio",
+    "result_one": "Resultado: {{count}} archivo",
+    "result_other": "Resultado: {{count}} archivos",
+    "lotBadge": "Lote {{n}} · {{v, number}} {{u}}",
+    "stats": {
+      "lots": "Lotes",
+      "lotsHint_one": "documentos unidos en {{count}} archivo",
+      "lotsHint_other": "documentos unidos en {{count}} archivos",
+      "total": "Total",
+      "totalHint_one": "{{count}} documento",
+      "totalHint_other": "{{count}} documentos",
+      "fill": "Relleno",
+      "fillHint": "del espacio de los lotes",
+      "gain": "Mejora",
+      "gainHint": "relleno sin adelantar y con adelantar",
+      "gainOff": "Adelantar apagado",
+      "last": "Último lote",
+      "lastHint": "el resto no tiene por qué llegar al tope"
+    },
+    "say": {
+      "intro": "Pulsa Reproducir para ver cómo se arman los lotes, o avanza con las flechas. Puedes tocar un documento para cambiar su tamaño.",
+      "place": "{{name}} ({{v, number}} {{vu}}) entra al lote {{lot}}: lleva {{acc, number}} de {{cap, number}}.",
+      "jump_one": "Adelantado: se salta {{count}} documento porque el que iba primero no cabía.",
+      "jump_other": "Adelantado: se salta {{count}} documentos porque el que iba primero no cabía.",
+      "nofit": "{{name}} ({{v, number}}) no cabe: {{acc, number}} + {{v, number}} > {{eff, number}}. Se cierra el lote {{lot}} con {{acc, number}} y {{name}} abre el siguiente.",
+      "before": "{{name}} pasa del tope por sí solo, así que el lote {{lot}} se cierra aquí con {{acc, number}}.",
+      "big": "{{name}} ({{v, number}} {{vu}}) excede el tope de {{cap, number}}: va solo en el lote {{lot}} y se marca «Excede».",
+      "last": "Último lote {{lot}} (solo quedan {{acc, number}} {{u}}): no llega al tope de {{cap, number}} y es lo normal, es el resto."
+    },
+    "stage": {
+      "aria": "Escenario: cola de documentos y lotes",
+      "queue": "Cola · en el orden de tu lista",
+      "lots": "Lotes"
+    },
+    "card": {
+      "advanced": "Adelantado",
+      "aria": "Documento {{name}}, {{size}}",
+      "pagesLong_one": "{{count}} página",
+      "pagesLong_other": "{{count}} páginas"
+    },
+    "lot": {
+      "title": "Lote {{n}}",
+      "of": "/ {{cap}} {{unit}}",
+      "open": "Abierto",
+      "sealed": "Sellado",
+      "excess": "Excede"
+    }
   }
 }

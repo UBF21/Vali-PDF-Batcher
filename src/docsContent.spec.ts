@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { FlaskConical } from "lucide-react";
 import { DOCS, searchTopics, topicById, type DocTopic } from "./docsContent";
 
 /** Variables que `naming::render` entiende; la prueba comprueba que siguen existiendo en el motor. */
@@ -18,7 +19,7 @@ const allText = (t: DocTopic): string[] => [
 
 describe("DOCS", () => {
   it("tiene los temas pedidos en este orden", () => {
-    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "conservar", "cancelar", "bandeja", "otraApp", "vigilancia", "problemas"]);
+    expect(DOCS.map((t) => t.id)).toEqual(["empezar", "agregar", "vistas", "menu", "limites", "ejemplos", "orden", "nombre", "originales", "reporte", "perfiles", "historial", "contrasenas", "duplicados", "blanco", "tamano", "cifrado", "conservar", "cancelar", "bandeja", "otraApp", "vigilancia", "problemas"]);
   });
 
   it("cada tema tiene id único, título, resumen y pasos o puntos no vacíos", () => {
@@ -27,12 +28,28 @@ describe("DOCS", () => {
     for (const t of DOCS) {
       expect(t.title.trim().length, t.id).toBeGreaterThan(0);
       expect(t.lead.trim().length, t.id).toBeGreaterThan(0);
+      // El tema `custom` (laboratorio de ejemplos) pinta su propio componente en lugar de pasos o puntos.
+      if (t.custom) continue;
       expect((t.steps?.length ?? 0) + (t.points?.length ?? 0), t.id).toBeGreaterThan(0);
       for (const i of [...(t.steps ?? []), ...(t.points ?? [])]) {
         expect(i.title.trim().length, t.id).toBeGreaterThan(0);
         expect(i.text.trim().length, t.id).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("tiene 23 temas y «Ejemplos de lotes» es el único `custom`, entre «Límites y lotes» y «Orden de los documentos»", () => {
+    expect(DOCS).toHaveLength(23);
+    expect(DOCS.filter((t) => t.custom).map((t) => t.id)).toEqual(["ejemplos"]);
+    const ids = DOCS.map((t) => t.id);
+    expect(ids.indexOf("ejemplos")).toBe(ids.indexOf("limites") + 1);
+    expect(ids.indexOf("orden")).toBe(ids.indexOf("ejemplos") + 1);
+    const t = topicById("ejemplos")!;
+    expect(t.title).toBe("Ejemplos de lotes");
+    expect(t.lead).toBe("Mira cómo la app reparte tus PDFs en lotes, con el mismo cálculo que usa al unir. Toca un documento, cambia el tope y observa qué pasa.");
+    expect(t.icon).toBe(FlaskConical);
+    expect(t.steps).toBeUndefined();
+    expect(t.points).toBeUndefined();
   });
 
   it("toda variable de nombre citada existe en naming.rs", () => {
@@ -146,6 +163,13 @@ describe("searchTopics", () => {
   it("ignora mayúsculas y acentos", () => {
     expect(searchTopics("CONTRASEÑA").map((t) => t.id)).toContain("contrasenas");
     expect(searchTopics("contrasena").map((t) => t.id)).toContain("contrasenas");
+  });
+  it("indexa título, introducción y la regla de cada escenario del tema de ejemplos", () => {
+    expect(searchTopics("Ejemplos de lotes").map((t) => t.id)).toContain("ejemplos");
+    expect(searchTopics("mismo calculo que usa al unir").map((t) => t.id)).toContain("ejemplos");
+    for (const rule of ["Si el siguiente no cabe, el lote se cierra", "holgura del 5 %", "unos cuantos más adelante", "piezas equilibradas", "es el resto"]) {
+      expect(searchTopics(rule).map((t) => t.id), rule).toContain("ejemplos");
+    }
   });
   it("sin coincidencias devuelve lista vacía", () => {
     expect(searchTopics("zzzzqq")).toEqual([]);

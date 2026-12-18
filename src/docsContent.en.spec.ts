@@ -59,6 +59,16 @@ describe("ayuda en inglés", () => {
     expect(text).toBeDefined();
   });
 
+  it("el tema de ejemplos está en inglés y su búsqueda indexa las reglas en inglés", () => {
+    changeLanguage("en");
+    const t = topicById("ejemplos")!;
+    expect(t.custom).toBe(true);
+    expect(t.title).toBe("Batch examples");
+    expect(t.lead).toContain("See how the app splits your PDFs into batches");
+    expect(searchTopics("batch examples").map((x) => x.id)).toContain("ejemplos");
+    expect(searchTopics("the last batch is the remainder").map((x) => x.id)).toContain("ejemplos");
+  });
+
   it("la búsqueda funciona en inglés", () => {
     changeLanguage("en");
     expect(searchTopics("duplicate").map((t) => t.id)).toContain("duplicados");

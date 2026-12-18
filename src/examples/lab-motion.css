@@ -1,0 +1,100 @@
+/*
+ * Movimiento del laboratorio de ejemplos (spec §7): solo lo que las utilidades de Tailwind no cubren (keyframes y el degradado de la
+ * cinta). Easing de la app (`--ease-out-expo`); nunca `transition: all`. El CSS global ya reduce las transiciones con
+ * `prefers-reduced-motion`; aquí además se retiran las animaciones, las partículas, la sacudida y la cinta.
+ */
+@keyframes lab-lot-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+    filter: blur(4px);
+  }
+}
+@keyframes lab-lot-seal {
+  40% {
+    transform: scale(1.03);
+  }
+}
+@keyframes lab-seal {
+  from {
+    opacity: 0;
+    transform: scale(0) rotate(-30deg);
+  }
+}
+@keyframes lab-spark {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+  }
+}
+@keyframes lab-shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(3px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-5px);
+  }
+  40%,
+  60% {
+    transform: translateX(5px);
+  }
+}
+@keyframes lab-belt {
+  to {
+    background-position-x: 16px;
+  }
+}
+
+/* Un lote aparece al abrirse: se atenúa y desenfoca desde 14 px más abajo (550 ms). */
+.lab-lot-in {
+  animation: lab-lot-in 550ms var(--ease-out-expo) both;
+}
+/* Pulso al cerrarse (650 ms). Cambiar de abierto a cerrado cambia la clase y lo reinicia. */
+.lab-lot-seal {
+  animation: lab-lot-seal 650ms var(--ease-out-expo);
+}
+/* Sello: gira y crece con resorte, 150 ms después del cierre (550 ms). */
+.lab-seal {
+  animation: lab-seal 550ms cubic-bezier(0.3, 1.6, 0.4, 1) 150ms both;
+}
+/* Partícula: sale radialmente (`--dx`/`--dy`) y se desvanece (950 ms; el retraso lo fija cada una con `--delay`). */
+.lab-spark {
+  opacity: 0;
+  animation: lab-spark 950ms cubic-bezier(0.1, 0.7, 0.3, 1) var(--delay, 0ms) both;
+}
+/* El documento que no cupo se sacude (500 ms). */
+.lab-shake {
+  animation: lab-shake 500ms cubic-bezier(0.36, 0.07, 0.19, 1) both;
+}
+/* Cinta de flujo: línea punteada; solo se mueve mientras se reproduce (`lab-belt-run`). */
+.lab-belt {
+  background-image: repeating-linear-gradient(90deg, var(--input) 0 8px, transparent 8px 16px);
+}
+.lab-belt-run {
+  animation: lab-belt 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-lot-in,
+  .lab-lot-seal,
+  .lab-seal,
+  .lab-shake,
+  .lab-belt-run {
+    animation: none !important;
+  }
+  .lab-spark,
+  .lab-belt {
+    display: none !important;
+  }
+}

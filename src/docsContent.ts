@@ -1,7 +1,8 @@
-import { ArrowDownUp, CopyCheck, Eye, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FolderInput, Expand, Gauge, History, Layers, LayoutGrid, LifeBuoy, Lightbulb, Lock, MonitorDown, PauseCircle, ShieldCheck, Tags, Terminal } from "lucide-react";
+import { ArrowDownUp, CopyCheck, Eye, FileMinus, MousePointerClick, FilePlus2, FileSignature, FileSpreadsheet, FlaskConical, FolderInput, Expand, Gauge, History, Layers, LayoutGrid, LifeBuoy, Lightbulb, Lock, MonitorDown, PauseCircle, ShieldCheck, Tags, Terminal } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import i18next from "i18next";
 import { docsLoaded } from "./i18n/docs";
+import { SCENARIO_ORDER } from "./examples/scenarios";
 
 export interface DocItem {
   title: string;
@@ -21,6 +22,8 @@ export interface DocTopic {
   example?: { from: string; to: string; note: string };
   tip?: string;
   shortcuts?: [keys: string, action: string][];
+  /** El contenido lo pinta un componente propio (el laboratorio de ejemplos) en lugar de pasos o puntos. */
+  custom?: true;
 }
 
 /** Forma de cada tema; el texto vive en el catálogo (`docs.topic.<id>.*`), en el idioma activo al construirlo. */
@@ -32,6 +35,7 @@ interface TopicShape {
   example?: true;
   tip?: true;
   shortcuts?: number;
+  custom?: true;
 }
 
 /**
@@ -45,6 +49,7 @@ export const TOPIC_SHAPES: readonly TopicShape[] = [
   { id: "vistas", icon: LayoutGrid, points: 12 },
   { id: "menu", icon: MousePointerClick, points: 9, shortcuts: 1 },
   { id: "limites", icon: Gauge, points: 9, example: true },
+  { id: "ejemplos", icon: FlaskConical, custom: true },
   { id: "orden", icon: ArrowDownUp, points: 6, tip: true },
   { id: "nombre", icon: FileSignature, points: 8, example: true },
   { id: "originales", icon: FolderInput, points: 9, tip: true },
@@ -78,6 +83,7 @@ function buildTopic(s: TopicShape): DocTopic {
   if (steps) topic.steps = steps;
   if (points) topic.points = points;
   if (s.example) topic.example = { from: tr(`${b}.example.from`), to: tr(`${b}.example.to`), note: tr(`${b}.example.note`) };
+  if (s.custom) topic.custom = true;
   if (s.tip) topic.tip = tr(`${b}.tip`);
   if (s.shortcuts) topic.shortcuts = Array.from({ length: s.shortcuts }, (_, i) => [tr(`${b}.shortcuts.k${pad(i)}.keys`), tr(`${b}.shortcuts.k${pad(i)}.action`)]);
   return topic;
@@ -107,6 +113,9 @@ export const DOCS: DocTopic[] = new Proxy([] as DocTopic[], {
 
 export const topicById = (id: string): DocTopic | undefined => getDocs().find((t) => t.id === id);
 
+/** La «regla» de cada escenario del laboratorio de ejemplos, en el idioma activo (texto buscable del tema `custom`). */
+const labRules = (): string[] => SCENARIO_ORDER.map((id) => tr(`examples.rule.${id}`));
+
 /** Temas que contienen el texto buscado (sin distinguir mayúsculas ni acentos); sin texto, todos. */
 export function searchTopics(query: string): DocTopic[] {
   const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -114,6 +123,6 @@ export function searchTopics(query: string): DocTopic[] {
   if (!q) return getDocs();
   return getDocs().filter((t) => {
     const items = [...(t.steps ?? []), ...(t.points ?? [])].flatMap((i) => [i.title, i.text]);
-    return norm([t.title, t.lead, t.tip ?? "", ...items].join(" ")).includes(q);
+    return norm([t.title, t.lead, t.tip ?? "", ...items, ...(t.custom ? labRules() : [])].join(" ")).includes(q);
   });
 }

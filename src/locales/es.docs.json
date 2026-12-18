@@ -261,6 +261,10 @@
           "note": "Si el documento siguiente tiene 10 páginas y el lote ya lleva 48, empieza un lote nuevo."
         }
       },
+      "ejemplos": {
+        "title": "Ejemplos de lotes",
+        "lead": "Mira cómo la app reparte tus PDFs en lotes, con el mismo cálculo que usa al unir. Toca un documento, cambia el tope y observa qué pasa."
+      },
       "orden": {
         "title": "Orden de los documentos",
         "lead": "El orden decide qué documentos quedan juntos y en qué posición dentro de cada lote.",

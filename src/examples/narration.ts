@@ -31,7 +31,7 @@ export interface NarrationCtx {
 }
 
 /** Clave de la unidad para `t(unitKey, {count})`: «pág.» / «MB». */
-export const unitKey = (unit: LabUnit): string => (unit === "pages" ? "examples.unit.pages" : "examples.unit.mb");
+export const unitKey = (unit: LabUnit): "examples.unit.pages" | "examples.unit.mb" => (unit === "pages" ? "examples.unit.pages" : "examples.unit.mb");
 
 const base = (ctx: NarrationCtx, e: PlanEvent): NarrationParams => ({
   lot: e.lot,

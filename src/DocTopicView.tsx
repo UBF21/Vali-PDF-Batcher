@@ -1,9 +1,13 @@
+import { lazy, Suspense } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Lightbulb } from "lucide-react";
 import type { DocItem, DocTopic } from "./docsContent";
 import { useLocale } from "./i18n/useLocale";
 import { stagger } from "./motion";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const ExamplesLab = lazy(() => import("./examples/ExamplesLab").then((m) => ({ default: m.ExamplesLab })));
 
 const RISE = "animate-rise motion-reduce:animate-none";
 
@@ -114,17 +118,46 @@ function Header({ topic }: { topic: DocTopic }) {
   );
 }
 
-/** Un tema de la ayuda: explicación, pasos, ejemplo y consejo. */
-export function DocTopicView({ topic, prev, next, onGo }: Props) {
-  useLocale();
+/** Esqueleto sobrio mientras se carga el laboratorio (misma tarjeta, sin movimiento brusco). */
+function LabSkeleton() {
+  const { t } = useLocale();
   return (
-    <article className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6 max-[900px]:p-4">
-      <Header topic={topic} />
+    <div role="status" aria-label={t("examples.lab.loading")} className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+      <Skeleton className="h-10 w-2/3" />
+      <Skeleton className="h-14 w-full" />
+      <Skeleton className="h-[480px] w-full rounded-xl" />
+      <Skeleton className="h-10 w-full" />
+    </div>
+  );
+}
+
+function Body({ topic }: { topic: DocTopic }) {
+  if (topic.custom) {
+    return (
+      <Suspense fallback={<LabSkeleton />}>
+        <ExamplesLab />
+      </Suspense>
+    );
+  }
+  return (
+    <>
       {topic.steps && <Steps items={topic.steps} />}
       {topic.example && <Example example={topic.example} />}
       {topic.points && <Points items={topic.points} />}
       {topic.shortcuts && <ShortcutTable rows={topic.shortcuts} />}
       {topic.tip && <Tip text={topic.tip} />}
+    </>
+  );
+}
+
+/** Un tema de la ayuda: explicación, pasos, ejemplo y consejo (o, en un tema `custom`, su componente propio, más ancho). */
+export function DocTopicView({ topic, prev, next, onGo }: Props) {
+  useLocale();
+  const width = topic.custom ? "max-w-5xl" : "max-w-3xl";
+  return (
+    <article className={`mx-auto flex w-full ${width} flex-col gap-5 p-6 max-[900px]:p-4`}>
+      <Header topic={topic} />
+      <Body topic={topic} />
       <Footer prev={prev} next={next} onGo={onGo} />
     </article>
   );

@@ -261,6 +261,10 @@
           "note": "If the next document has 10 pages and the batch already has 48, a new batch begins."
         }
       },
+      "ejemplos": {
+        "title": "Batch examples",
+        "lead": "See how the app splits your PDFs into batches, using the same calculation it uses when merging. Tap a document, change the limit and watch what happens."
+      },
       "orden": {
         "title": "Document order",
         "lead": "The order decides which documents end up together and in what position within each batch.",
