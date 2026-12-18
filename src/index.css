@@ -110,6 +110,14 @@
   --bar: #c8283c;
   --ok: #05714a;
   --warn: #9a4a07;
+  --lab-doc-1: #2f3b52;
+  --lab-doc-2: #05714a;
+  --lab-doc-3: #9a4a07;
+  --lab-doc-4: #566174;
+  --lab-doc-5: #c8283c;
+  --lab-doc-6: #3d5a80;
+  --lab-doc-7: #6b4a7a;
+  --lab-doc-8: #0f6b73;
 }
 
 .dark {
@@ -153,6 +161,14 @@
   --bar: #ef5a6c;
   --ok: #4ad08c;
   --warn: #f0a35a;
+  --lab-doc-1: #3b4a66;
+  --lab-doc-2: #098558;
+  --lab-doc-3: #b4600f;
+  --lab-doc-4: #6b778c;
+  --lab-doc-5: #d12f46;
+  --lab-doc-6: #4a6d9e;
+  --lab-doc-7: #855c96;
+  --lab-doc-8: #118089;
 }
 
 @layer base {
