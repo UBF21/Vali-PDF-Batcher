@@ -56,6 +56,14 @@ describe("variantes del resultado", { skip }, () => {
     await paths.waitFor();
     assert.ok((await paths.textContent()).includes(DEST), "la ruta completa del destino está en el texto accesible");
     for (const b of ["Nuevo lote", "Reporte", "Abrir carpeta"]) await page.getByRole("button", { name: b }).first().waitFor();
+    // Las dos columnas arrancan alineadas: mismo encabezado y tarjetas del mismo alto y a la misma altura.
+    const top = async (loc) => (await loc.boundingBox()).y;
+    const hLots = page.getByRole("heading", { name: "Lotes generados" });
+    const hPaths = page.getByRole("heading", { name: "Ubicaciones" });
+    assert.ok(Math.abs((await top(hLots)) - (await top(hPaths))) < 1, "los encabezados de ambas columnas están a la misma altura");
+    const card = (list) => list.locator("li").first();
+    assert.ok(Math.abs((await top(card(lots))) - (await top(card(paths)))) < 1, "las primeras tarjetas empiezan a la misma altura");
+    assert.ok(Math.abs((await card(lots).boundingBox()).height - (await card(paths).boundingBox()).height) < 1, "las tarjetas tienen el mismo alto");
     await shot("260-resultado-exito");
     await backToStart();
     await shot("261-resultado-nuevo-lote");

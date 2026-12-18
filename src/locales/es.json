@@ -421,6 +421,7 @@
     },
     "paths": {
       "aria": "Rutas",
+      "title": "Ubicaciones",
       "reportSaved_one": "Reporte guardado",
       "reportSaved_other": "Reportes guardados",
       "original": {

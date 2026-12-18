@@ -421,6 +421,7 @@
     },
     "paths": {
       "aria": "Paths",
+      "title": "Locations",
       "reportSaved_one": "Report saved",
       "reportSaved_other": "Reports saved",
       "original": {

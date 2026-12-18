@@ -50,11 +50,13 @@ export function PathRow({ icon: Icon, label, full, path, onOpen, onCopyError }: 
     }
   };
   return (
-    <li className="flex min-w-0 items-center gap-3 rounded-lg border bg-background/60 px-3 py-2">
-      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    <li className="flex min-w-0 items-center gap-3 rounded-lg border bg-background/60 px-3 py-2.5">
+      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+        <Icon className="size-4" aria-hidden />
+      </span>
       <span className="sr-only">{full}</span>
       <div className="min-w-0 flex-1" aria-hidden>
-        <p className="truncate text-xs font-medium">{label}</p>
+        <p className="truncate text-sm font-medium">{label}</p>
         <Tooltip>
           <TooltipTrigger asChild>
             <p className="flex min-w-0 text-xs text-muted-foreground tabular-nums" data-vr-mask="">

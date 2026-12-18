@@ -49,7 +49,9 @@ function Paths({ finished, dest, onOpen, onCopyError }: Pick<Props, "finished" |
   const one = t("result.paths.reportSaved", { count: saved.length });
   const verb = originals ? t(ORIGINAL_DONE[originals.mode], { count: done }) : "";
   return (
-    <ul aria-label={t("result.paths.aria")} className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-sm font-semibold">{t("result.paths.title")}</h3>
+      <ul aria-label={t("result.paths.aria")} className="flex flex-col gap-2">
       {originals && done > 0 && (
         <PathRow icon={FolderInput} label={verb} full={t("result.paths.originalsFull", { verb, dir: originals.dir })} path={originals.dir} onOpen={() => onOpen(originals.dir)} onCopyError={onCopyError} />
       )}
@@ -63,7 +65,8 @@ function Paths({ finished, dest, onOpen, onCopyError }: Pick<Props, "finished" |
           onCopyError={onCopyError}
         />
       )}
-    </ul>
+      </ul>
+    </div>
   );
 }
 
