@@ -1393,6 +1393,11 @@
     "active": "Activo",
     "activeModified": "Activo · modificado",
     "defaultDesc": "Las reglas de fábrica: siempre disponible.",
+    "factoryDesc": {
+      "pages25": "Incluido con la aplicación: lotes más cortos, de hasta 25 páginas. No se puede modificar, pero puedes duplicarlo.",
+      "email": "Incluido con la aplicación: lotes de hasta 20 MB sin tope de páginas, sin holgura y rellenando huecos con el adelantado. No se puede modificar, pero puedes duplicarlo.",
+      "archive": "Incluido con la aplicación: verificación completa de cada lote, hoja índice, metadatos, resumen y revisión de duplicados. No se puede modificar, pero puedes duplicarlo."
+    },
     "userDesc": "Reglas guardadas. No incluyen contraseñas ni archivos.",
     "apply": "Aplicar al lote",
     "duplicate": "Duplicar",
@@ -1496,6 +1501,11 @@
       "verify_standard": "verificación estándar",
       "verify_full": "verificación completa",
       "size": "tamaño de página: {{value}}"
+    },
+    "factory": {
+      "pages25": "Lotes de 25 páginas",
+      "email": "Para correo (20 MB)",
+      "archive": "Archivo verificado"
     }
   },
   "onboarding": {

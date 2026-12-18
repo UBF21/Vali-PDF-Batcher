@@ -1,6 +1,7 @@
 import i18next from "i18next";
 import { MAX_MB, MAX_PAGES, applySettingsEdit, hasLimit, sanitizeLookahead } from "./settings";
 import { BLANK_ACTIONS, BLANK_SENSITIVITIES, DEFAULT_SETTINGS, NORMALIZE_MODES, NORMALIZE_TARGETS, ORIGINALS_MODES, VERIFY_LEVELS, type Conflict, type Layout, type OrderKey, type Settings } from "./types";
+import { FACTORY_DEFS, FACTORY_NAME_KEYS, isFactoryId } from "./factoryProfiles";
 import { asBool, asNumber, asString, fold, isRecord, versionOf, type StoreIssue } from "./versioned";
 
 export const PROFILES_SCHEMA = 1;
@@ -9,8 +10,14 @@ export const DEFAULT_PROFILE_ID = "default";
 export const DEFAULT_PROFILE_NAME = "Predeterminado";
 /** Cómo se llama «Predeterminado» en el idioma actual: solo presentación, el dato (id `default`) no se traduce ni se guarda. */
 export const defaultProfileName = (): string => i18next.t("profiles.default");
-/** Nombres que un perfil del usuario no puede usar: el de fábrica en todos los idiomas. */
-const reservedKeys = (): string[] => ["es", "en"].map((lng) => fold(i18next.t("profiles.default", { lng })));
+/** «Predeterminado» en todos los idiomas: un perfil guardado con ese nombre se descarta al leer. */
+const defaultKeys = (): string[] => ["es", "en"].map((lng) => fold(i18next.t("profiles.default", { lng })));
+/** Nombres de los perfiles de fábrica en todos los idiomas: no se permiten al crear o renombrar, pero uno ya guardado se conserva. */
+const factoryKeys = (): string[] => FACTORY_DEFS.flatMap((f) => ["es", "en"].map((lng) => fold(i18next.t(FACTORY_NAME_KEYS[f.key], { lng }))));
+const reservedKeys = (): string[] => [...defaultKeys(), ...factoryKeys()];
+/** «Predeterminado» y los de fábrica: de solo lectura (no se renombran, actualizan ni borran; se duplican para editarlos). */
+export { isFactoryId };
+export const isBuiltInId = (id: string): boolean => id === DEFAULT_PROFILE_ID || isFactoryId(id);
 export const MAX_NAME = 60;
 
 /**
@@ -63,7 +70,7 @@ export interface Profile {
   updatedAt: number;
 }
 export interface ProfilesData {
-  /** Solo los perfiles del usuario: «Predeterminado» no se guarda, siempre existe. */
+  /** Solo los perfiles del usuario: «Predeterminado» y los de fábrica no se guardan, siempre existen. */
   profiles: Profile[];
   activeId: string;
 }
@@ -170,16 +177,21 @@ export function uniqueCopyName(name: string, profiles: Profile[]): string {
   }
 }
 
-/** Perfiles que se muestran: «Predeterminado» (siempre, con las reglas de fábrica) y los del usuario. */
+/** Los perfiles de fábrica con el nombre en el idioma actual; sus reglas parten de las de «Predeterminado». */
+export function factoryProfiles(): Profile[] {
+  return FACTORY_DEFS.map((f) => ({ id: f.id, name: i18next.t(FACTORY_NAME_KEYS[f.key]), rules: sanitizeRules({ ...defaultRules(), ...f.rules }), updatedAt: 0 }));
+}
+
+/** Perfiles que se muestran: «Predeterminado», los de fábrica (siempre) y los del usuario. */
 export function allProfiles(user: Profile[]): Profile[] {
-  return [{ id: DEFAULT_PROFILE_ID, name: defaultProfileName(), rules: defaultRules(), updatedAt: 0 }, ...user];
+  return [{ id: DEFAULT_PROFILE_ID, name: defaultProfileName(), rules: defaultRules(), updatedAt: 0 }, ...factoryProfiles(), ...user];
 }
 
 function sanitizeProfile(raw: unknown, seenIds: Set<string>, seenNames: Set<string>): Profile | null {
-  if (!isRecord(raw) || typeof raw.id !== "string" || raw.id === "" || raw.id === DEFAULT_PROFILE_ID || seenIds.has(raw.id)) return null;
+  if (!isRecord(raw) || typeof raw.id !== "string" || raw.id === "" || isBuiltInId(raw.id) || seenIds.has(raw.id)) return null;
   const name = asString(raw.name, "").trim();
   const key = fold(name);
-  if (name === "" || name.length > MAX_NAME || reservedKeys().includes(key) || seenNames.has(key)) return null;
+  if (name === "" || name.length > MAX_NAME || defaultKeys().includes(key) || seenNames.has(key)) return null;
   seenIds.add(raw.id);
   seenNames.add(key);
   return { id: raw.id, name, rules: sanitizeRules(raw.rules), updatedAt: asNumber(raw.updatedAt, 0) };
@@ -200,7 +212,7 @@ export function parseProfiles(raw: unknown): ParsedProfiles {
   const ids = new Set<string>();
   const names = new Set<string>();
   const profiles = list.flatMap((p) => sanitizeProfile(p, ids, names) ?? []);
-  const activeId = typeof raw.activeId === "string" && profiles.some((p) => p.id === raw.activeId) ? raw.activeId : DEFAULT_PROFILE_ID;
+  const activeId = typeof raw.activeId === "string" && (isFactoryId(raw.activeId) || profiles.some((p) => p.id === raw.activeId)) ? raw.activeId : DEFAULT_PROFILE_ID;
   const issue: StoreIssue = versionOf(raw, PROFILES_SCHEMA) === "future" ? "future" : profiles.length < list.length ? "repaired" : null;
   return { data: { profiles, activeId }, issue };
 }

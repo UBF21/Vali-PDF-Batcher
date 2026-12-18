@@ -438,7 +438,7 @@
       },
       "perfiles": {
         "title": "Perfiles de reglas",
-        "lead": "Un perfil guarda un conjunto de reglas con un nombre para volver a usarlo con un clic. Siempre existe el perfil «Predeterminado», con las reglas de fábrica.",
+        "lead": "Un perfil guarda un conjunto de reglas con un nombre para volver a usarlo con un clic. Desde el primer arranque hay cuatro listos para usar: «Predeterminado» (las reglas de fábrica), «Lotes de 25 páginas», «Para correo (20 MB)» y «Archivo verificado».",
         "tip": "Un perfil por tipo de trabajo (por ejemplo «Facturas del mes» con 50 páginas y marcadores) te ahorra repasar el panel cada vez.",
         "points": {
           "i01": {
@@ -455,7 +455,7 @@
           },
           "i04": {
             "title": "Crear desde las reglas actuales",
-            "text": "Ajusta las reglas en «Lotes», ve a «Perfiles», escribe un nombre y pulsa «Crear desde las reglas actuales». El nombre debe tener entre 1 y 60 caracteres y no repetir otro (sin distinguir mayúsculas ni acentos, y tampoco «Predeterminado»); si no sirve, se explica el motivo y lo que escribiste se conserva."
+            "text": "Ajusta las reglas en «Lotes», ve a «Perfiles», escribe un nombre y pulsa «Crear desde las reglas actuales». El nombre debe tener entre 1 y 60 caracteres y no repetir otro (sin distinguir mayúsculas ni acentos, y tampoco el de «Predeterminado» ni el de un perfil incluido); si no sirve, se explica el motivo y lo que escribiste se conserva."
           },
           "i05": {
             "title": "Aplicar al lote",
@@ -467,11 +467,11 @@
           },
           "i07": {
             "title": "Actualizar, renombrar, duplicar y eliminar",
-            "text": "«Actualizar con las reglas actuales» reemplaza las reglas del perfil por las del panel; «Renombrar» cambia solo el nombre; «Duplicar» crea «… (copia)» con las mismas reglas (también sirve con «Predeterminado»); «Eliminar» pide confirmación y no toca tus archivos ni las reglas del panel."
+            "text": "«Actualizar con las reglas actuales» reemplaza las reglas del perfil por las del panel; «Renombrar» cambia solo el nombre; «Duplicar» crea «… (copia)» con las mismas reglas (también sirve con «Predeterminado» y con los perfiles incluidos); «Eliminar» pide confirmación y no toca tus archivos ni las reglas del panel."
           },
           "i08": {
-            "title": "El perfil Predeterminado",
-            "text": "Siempre está disponible y no se puede renombrar, eliminar ni sobrescribir; si quieres variarlo, duplícalo."
+            "title": "Los perfiles incluidos",
+            "text": "«Predeterminado», «Lotes de 25 páginas» (lotes de hasta 25 páginas), «Para correo (20 MB)» (lotes de hasta 20 MB sin tope de páginas, sin holgura y rellenando huecos con el adelantado) y «Archivo verificado» (verificación completa, hoja índice, metadatos, resumen y revisión de duplicados) vienen con la aplicación y aparecen también en el selector «Perfil» del panel de reglas; «Predeterminado» es el que está elegido al empezar. No se pueden renombrar, eliminar ni sobrescribir y no se guardan en tu archivo de perfiles, así que no tocan los tuyos; si quieres variar uno, duplícalo y edita la copia."
           },
           "i09": {
             "title": "Dónde se guardan",

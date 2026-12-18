@@ -29,10 +29,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("useProfiles", () => {
-  it("carga el almacén «profiles» y solo expone «Predeterminado» si está vacío", async () => {
+  it("carga el almacén «profiles» y solo expone «Predeterminado» y los de fábrica si está vacío", async () => {
     const { result } = await setup(null);
     expect(mocked.loadStore).toHaveBeenCalledWith("profiles");
-    expect(result.current.all.map((p) => p.id)).toEqual([DEFAULT_PROFILE_ID]);
+    expect(result.current.all.map((p) => p.id)).toEqual([DEFAULT_PROFILE_ID, "factory-pages25", "factory-email", "factory-archive"]);
+    expect(result.current.user).toEqual([]);
     expect(result.current.active.id).toBe(DEFAULT_PROFILE_ID);
     expect(result.current.issue).toBeNull();
   });
@@ -42,7 +43,7 @@ describe("useProfiles", () => {
     const { result } = renderHook(() => useProfiles());
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.issue).toBe("corrupt");
-    expect(result.current.all).toHaveLength(1);
+    expect(result.current.all).toHaveLength(4);
   });
 
   it("crear guarda el perfil con sus reglas, lo deja activo y escribe el almacén versionado", async () => {

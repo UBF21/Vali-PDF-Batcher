@@ -182,7 +182,7 @@ describe("parseProfiles / serializeProfiles", () => {
 describe("allProfiles", () => {
   it("«Predeterminado» siempre va primero, con las reglas de fábrica", () => {
     const all = allProfiles([profile("a", "F")]);
-    expect(all.map((p) => p.name)).toEqual([DEFAULT_PROFILE_NAME, "F"]);
+    expect(all.map((p) => p.name)).toEqual([DEFAULT_PROFILE_NAME, "Lotes de 25 páginas", "Para correo (20 MB)", "Archivo verificado", "F"]);
     expect(all[0].id).toBe(DEFAULT_PROFILE_ID);
     expect(all[0].rules).toEqual(defaultRules());
   });

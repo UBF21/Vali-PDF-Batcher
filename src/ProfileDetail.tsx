@@ -1,10 +1,11 @@
 import { Check, Copy, Pencil, RefreshCw, Trash2, Wand2, X } from "lucide-react";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useLocale } from "./i18n/useLocale";
 import { summarizeRules } from "./profileSummary";
-import { sameRules, type Profile, type ProfileRules } from "./profiles";
+import { FACTORY_DESC_KEYS, factoryDefOf } from "./factoryProfiles";
+import { DEFAULT_PROFILE_ID, isBuiltInId, sameRules, type Profile, type ProfileRules } from "./profiles";
 import type { Profiles } from "./useProfiles";
-import { DEFAULT_PROFILE_ID } from "./profiles";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -101,7 +102,7 @@ function RulesList({ rules }: { rules: ProfileRules }) {
 
 function Actions({ profile, profiles, current, running, onApply, onRename, onDelete }: Props & { onRename: () => void; onDelete: () => void }) {
   const { t } = useLocale();
-  const isDefault = profile.id === DEFAULT_PROFILE_ID;
+  const readOnly = isBuiltInId(profile.id);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" size="lg" disabled={running} onClick={() => onApply(profile.id)}>
@@ -112,7 +113,7 @@ function Actions({ profile, profiles, current, running, onApply, onRename, onDel
         <Copy aria-hidden />
         {t("profiles.duplicate")}
       </Button>
-      {!isDefault && (
+      {!readOnly && (
         <>
           <Button type="button" variant="outline" size="lg" onClick={onRename}>
             <Pencil aria-hidden />
@@ -132,6 +133,13 @@ function Actions({ profile, profiles, current, running, onApply, onRename, onDel
   );
 }
 
+/** Qué es el perfil: el de fábrica, uno de los incluidos (con su propia descripción) o uno guardado por la persona. */
+function descriptionOf(id: string, t: TFunction): string {
+  if (id === DEFAULT_PROFILE_ID) return t("profiles.defaultDesc");
+  const factory = factoryDefOf(id);
+  return factory ? t(FACTORY_DESC_KEYS[factory.key]) : t("profiles.userDesc");
+}
+
 /** Detalle de un perfil: sus reglas y las acciones sobre él. */
 export function ProfileDetail(props: Props) {
   const { profile, profiles, running } = props;
@@ -144,7 +152,7 @@ export function ProfileDetail(props: Props) {
         <div className="min-w-0">
           <h2 className="text-lg font-semibold break-words">{profile.name}</h2>
           <p className="text-sm text-muted-foreground">
-            {profile.id === DEFAULT_PROFILE_ID ? t("profiles.defaultDesc") : t("profiles.userDesc")}
+            {descriptionOf(profile.id, t)}
           </p>
         </div>
         {renaming ? (

@@ -438,7 +438,7 @@
       },
       "perfiles": {
         "title": "Rule profiles",
-        "lead": "A profile saves a set of rules under a name so you can reuse it with one click. The “Default” profile always exists, with the factory rules.",
+        "lead": "A profile saves a set of rules under a name so you can reuse it with one click. From the first launch there are four ready to use: “Default” (the factory rules), “25-page batches”, “For email (20 MB)” and “Verified archive”.",
         "tip": "One profile per type of job (for example “Monthly invoices” with 50 pages and bookmarks) saves you from going through the panel every time.",
         "points": {
           "i01": {
@@ -455,7 +455,7 @@
           },
           "i04": {
             "title": "Create from the current rules",
-            "text": "Adjust the rules in “Batches”, go to “Profiles”, type a name and click “Create from current rules”. The name must be between 1 and 60 characters and not repeat another (ignoring case and accents, and “Default” too); if it does not work, the reason is explained and what you typed is kept."
+            "text": "Adjust the rules in “Batches”, go to “Profiles”, type a name and click “Create from current rules”. The name must be between 1 and 60 characters and not repeat another (ignoring case and accents, and not the name of “Default” or of a built-in profile); if it does not work, the reason is explained and what you typed is kept."
           },
           "i05": {
             "title": "Apply to the batch",
@@ -467,11 +467,11 @@
           },
           "i07": {
             "title": "Update, rename, duplicate and delete",
-            "text": "“Update with current rules” replaces the profile’s rules with those in the panel; “Rename” only changes the name; “Duplicate” creates “… (copy)” with the same rules (it also works with “Default”); “Delete” asks for confirmation and does not touch your files or the panel’s rules."
+            "text": "“Update with current rules” replaces the profile’s rules with those in the panel; “Rename” only changes the name; “Duplicate” creates “… (copy)” with the same rules (it also works with “Default” and the built-in profiles); “Delete” asks for confirmation and does not touch your files or the panel’s rules."
           },
           "i08": {
-            "title": "The Default profile",
-            "text": "It is always available and cannot be renamed, deleted or overwritten; if you want to vary it, duplicate it."
+            "title": "The built-in profiles",
+            "text": "“Default”, “25-page batches” (batches of up to 25 pages), “For email (20 MB)” (batches of up to 20 MB with no page limit, no margin, and gaps filled by moving documents forward) and “Verified archive” (full verification, index sheet, metadata, run summary and duplicate check) come with the app and also appear in the “Profile” selector of the rules panel; “Default” is the one selected at start. They cannot be renamed, deleted or overwritten and are not saved in your profiles file, so they never touch yours; to vary one, duplicate it and edit the copy."
           },
           "i09": {
             "title": "Where they are stored",

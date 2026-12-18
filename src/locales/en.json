@@ -1393,6 +1393,11 @@
     "active": "Active",
     "activeModified": "Active · modified",
     "defaultDesc": "The factory rules: always available.",
+    "factoryDesc": {
+      "pages25": "Included with the app: shorter batches of up to 25 pages. It can't be edited, but you can duplicate it.",
+      "email": "Included with the app: batches of up to 20 MB with no page limit, no margin, and gaps filled by moving documents forward. It can't be edited, but you can duplicate it.",
+      "archive": "Included with the app: full verification of every batch, index sheet, metadata, run summary and duplicate check. It can't be edited, but you can duplicate it."
+    },
     "userDesc": "Saved rules. They don’t include passwords or files.",
     "apply": "Apply to batch",
     "duplicate": "Duplicate",
@@ -1496,6 +1501,11 @@
       "verify_standard": "standard verification",
       "verify_full": "full verification",
       "size": "page size: {{value}}"
+    },
+    "factory": {
+      "pages25": "25-page batches",
+      "email": "For email (20 MB)",
+      "archive": "Verified archive"
     }
   },
   "onboarding": {

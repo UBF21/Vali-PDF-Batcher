@@ -51,13 +51,14 @@ function setup(profiles: Profiles, props: { current?: ReturnType<typeof defaultR
 }
 
 describe("ProfilesView", () => {
-  it("lista «Predeterminado» primero y activo, y explica que aún no hay perfiles propios", () => {
+  it("lista «Predeterminado» primero y activo, luego los de fábrica, y explica que aún no hay perfiles propios", () => {
     setup(stub());
     expect(screen.getByRole("heading", { level: 1, name: "Perfiles" })).toBeTruthy();
     const items = within(screen.getByRole("list", { name: "Perfiles" })).getAllByRole("listitem");
-    expect(items).toHaveLength(1);
+    expect(items).toHaveLength(4);
     expect(items[0].textContent).toContain("Predeterminado");
     expect(items[0].textContent).toContain("Activo");
+    expect(items.slice(1).map((i) => i.textContent)).toEqual(["Lotes de 25 páginas", "Para correo (20 MB)", "Archivo verificado"]);
     expect(screen.getByText(/Aún no tienes perfiles propios/)).toBeTruthy();
   });
 
@@ -123,6 +124,20 @@ describe("ProfilesView", () => {
   it("el predeterminado no se puede renombrar, borrar ni sobrescribir", () => {
     setup(stub());
     for (const name of ["Renombrar", "Eliminar", "Actualizar con las reglas actuales"]) expect(screen.queryByRole("button", { name }), name).toBeNull();
+  });
+
+  it("un perfil de fábrica muestra su descripción y su resumen, se puede duplicar y aplicar pero no renombrar, borrar ni sobrescribir", async () => {
+    const profiles = stub();
+    const { user, onApply } = setup(profiles);
+    await user.click(screen.getByRole("button", { name: /Para correo/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Para correo (20 MB)" })).toBeTruthy();
+    expect(screen.getByText(/Incluido con la aplicación: lotes de hasta 20 MB/)).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Reglas del perfil" })).getByText("20 MB (holgura 0 %)")).toBeTruthy();
+    for (const name of ["Renombrar", "Eliminar", "Actualizar con las reglas actuales"]) expect(screen.queryByRole("button", { name }), name).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Duplicar" }));
+    expect(profiles.duplicate).toHaveBeenCalledWith("factory-email");
+    await user.click(screen.getByRole("button", { name: "Aplicar al lote" }));
+    expect(onApply).toHaveBeenCalledWith("factory-email");
   });
 
   it("renombrar: muestra el campo con el nombre actual, valida y guarda", async () => {
