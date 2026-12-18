@@ -17,11 +17,10 @@ export const INTERACTIVE = [
 ].join(", ");
 
 /**
- * Excepciones cerradas: enlaces en línea (data-hit="inline"), barras de desplazamiento, asas de Resizable y textos que solo se
- * enfocan para leer su consejo con el teclado (data-hit="tip", `TextTip`: el Tooltip de Radix no se abre con el dedo y tocarlos no
- * hace nada, así que no son objetivos táctiles; esta última se añadió al medir también lo que tiene `tabindex="0"`).
+ * Excepciones cerradas: enlaces en línea (data-hit="inline"), barras de desplazamiento, asas de Resizable (spec §3.10).
+ * Los `TextTip` enfocables ya NO son excepción: llevan una zona de impacto `::after` de 40 px y se abren con un toque.
  */
-export const WHITELIST = '[data-hit="inline"], [data-slot="scroll-area-scrollbar"], [data-slot="resizable-handle"], [data-panel-resize-handle-id], [data-hit="tip"]';
+export const WHITELIST = '[data-hit="inline"], [data-slot="scroll-area-scrollbar"], [data-slot="resizable-handle"], [data-panel-resize-handle-id]';
 
 /** Tamaño efectivo: lo mayor entre la caja visible y la caja del ::after (área de impacto), por dimensión. */
 export function effectiveSize(box, after) {

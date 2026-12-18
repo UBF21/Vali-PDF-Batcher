@@ -28,7 +28,7 @@ describe("medición del objetivo táctil", () => {
     for (const s of ["button", "a[href]", "input", "select", "textarea", "summary", "[data-drag-handle]", '[tabindex="0"]']) assert.ok(sel.includes(s), `falta ${s}`);
   });
   it("la lista blanca es cerrada: la de la spec más los textos que solo se enfocan para leer su consejo", () => {
-    assert.deepEqual(WHITELIST.split(/,\s*/), ['[data-hit="inline"]', '[data-slot="scroll-area-scrollbar"]', '[data-slot="resizable-handle"]', "[data-panel-resize-handle-id]", '[data-hit="tip"]']);
+    assert.deepEqual(WHITELIST.split(/,\s*/), ['[data-hit="inline"]', '[data-slot="scroll-area-scrollbar"]', '[data-slot="resizable-handle"]', "[data-panel-resize-handle-id]"]);
   });
   it("la lista blanca no cuenta", () => {
     assert.equal(findViolations([rec({ w: 10, h: 10 }, undefined, { whitelisted: true })]).length, 0);

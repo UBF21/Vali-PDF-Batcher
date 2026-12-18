@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "@/components/ui/button";
@@ -64,11 +64,24 @@ describe("TextTip", () => {
     expect(screen.getByTestId("n").hasAttribute("data-hit")).toBe(false);
   });
 
-  it("enfocable solo para leer el consejo: se marca data-hit=tip (excepción declarada del objetivo táctil) y tocarlo no lo abre", async () => {
+  it("enfocable: ya no es una excepción táctil (sin data-hit) y su zona de impacto es de 40 px", () => {
     render(<TextTip focusable tip="C:/ruta/completa" data-testid="n">ruta</TextTip>);
     const el = screen.getByTestId("n");
-    expect(el.getAttribute("data-hit")).toBe("tip");
+    expect(el.hasAttribute("data-hit")).toBe(false);
+    expect(el.className).toContain("after:h-10");
+    expect(el.className).toContain("after:min-w-10");
+  });
+
+  it("un toque con el dedo abre el consejo, otro toque lo cierra y tocar fuera también", async () => {
+    render(<><TextTip focusable tip="C:/ruta/completa" data-testid="n">ruta</TextTip><button>fuera</button></>);
+    const el = screen.getByTestId("n");
     await userEvent.pointer({ keys: "[TouchA]", target: el });
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect((await screen.findByRole("tooltip")).textContent).toBe("C:/ruta/completa");
+    await userEvent.pointer({ keys: "[TouchA]", target: el });
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    await userEvent.pointer({ keys: "[TouchA]", target: el });
+    await screen.findByRole("tooltip");
+    await userEvent.pointer({ keys: "[TouchA]", target: screen.getByRole("button", { name: "fuera" }) });
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 });
