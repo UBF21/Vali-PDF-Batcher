@@ -36,7 +36,7 @@
     },
     "externalBin": ["binaries/qpdf"],
     "windows": {
-      "nsis": { "languages": ["Spanish"], "installMode": "currentUser" }
+      "nsis": { "languages": ["Spanish"], "installMode": "currentUser", "installerIcon": "icons/icon.ico" }
     }
   }
 }
