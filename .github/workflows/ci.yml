@@ -2,31 +2,112 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master, dev, "release/**"]
   pull_request:
+    branches: [master, dev, "release/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  checks:
-    runs-on: windows-latest
+  # Solo las ramas de versión (release/*) de este mismo repositorio pueden fusionarse en master. GitHub no permite
+  # restringir la rama de origen de un Pull Request con la protección de ramas, así que se comprueba aquí y se exige
+  # como check obligatorio en master.
+  source-branch:
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: La rama de origen debe ser release/*
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [ "$FROM_FORK" = "true" ]; then
+            echo "::error::Un Pull Request desde un fork no puede fusionarse en master."
+            exit 1
+          fi
+          case "$HEAD_REF" in
+            release/*) echo "Origen válido: $HEAD_REF" ;;
+            *)
+              echo "::error::master solo recibe fusiones de release/*; este Pull Request viene de '$HEAD_REF'. Ábrelo hacia dev."
+              exit 1
+              ;;
+          esac
+
+  # Secretos subidos por error y dependencias con vulnerabilidades conocidas (npm y crates).
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
         with:
-          version: 12.18.0
+          fetch-depth: 0
+
+      - name: Secretos (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Dependencias de JavaScript (pnpm audit)
+        run: pnpm audit --prod --audit-level high
+
+      - name: Dependencias de Rust (cargo audit)
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: src-tauri
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+
       - run: pnpm install --frozen-lockfile
-      - run: node --test scripts/fetch-binaries.spec.mjs
-      - run: pnpm binaries
-      - run: pnpm build
-      - run: pnpm test
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Descarga de PDFium y qpdf (versión fija, con SHA-256)
+        run: |
+          node --test scripts/fetch-binaries.spec.mjs
+          pnpm binaries
+
+      - name: Tipos y frontend
+        run: pnpm build
+
+      - name: Pruebas de la interfaz
+        run: pnpm test
+
+      - name: Análisis estático (clippy)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      # Las pruebas que necesitan un corpus de PDFs reales (E2E_CORPUS) se omiten solas en el runner.
+      - name: Pruebas del motor
+        run: cargo test --manifest-path src-tauri/Cargo.toml

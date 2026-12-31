@@ -1,5 +1,8 @@
 # Vali-PDF-Batcher
 
+[![CI](https://github.com/UBF21/Vali-PDF-Batcher/actions/workflows/ci.yml/badge.svg)](https://github.com/UBF21/Vali-PDF-Batcher/actions/workflows/ci.yml)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+
 Aplicación de escritorio para Windows que une muchos PDFs en lotes con límite de páginas o de peso. Todo ocurre en tu equipo: los documentos no se envían a ningún servidor.
 
 ## Qué hace
@@ -12,7 +15,14 @@ Aplicación de escritorio para Windows que une muchos PDFs en lotes con límite 
 
 ## Instalar
 
-Descarga `Vali-PDF-Batcher_<versión>_x64-setup.exe` desde la página de [Releases](../../releases) y ejecútalo. Se instala solo para tu usuario, sin permisos de administrador.
+1. Abre la pestaña **[Releases](../../releases)** y descarga `Vali-PDF-Batcher_<versión>_x64-setup.exe`.
+2. Comprueba la integridad con `SHA256SUMS.txt` de la misma versión:
+   ```powershell
+   Get-FileHash .\Vali-PDF-Batcher_0.1.0_x64-setup.exe -Algorithm SHA256
+   ```
+3. Ejecútalo. Se instala **solo para tu usuario**, sin permisos de administrador.
+
+Requisitos: Windows 10 u 11 de 64 bits con WebView2 (ya viene con Windows 11 y con Windows 10 actualizado).
 
 > **Aviso de Windows.** Mientras el instalador no esté firmado con un certificado de firma de código, Windows SmartScreen puede mostrar «Windows protegió su PC». Pulsa «Más información» y «Ejecutar de todas formas». Algunos antivirus pueden marcar el instalador por ser desconocido; si te preocupa, compílalo tú desde el código (abajo).
 
@@ -39,6 +49,18 @@ pnpm e2e:ui            # e2e con la app real (Playwright por CDP; ver docs/)
 ```
 
 Los e2e necesitan un corpus de PDFs reales (`E2E_CORPUS`) y tardan unos 40 minutos; no corren en la integración continua.
+
+## Ramas, versiones y lanzamientos
+
+`master` guarda solo versiones publicadas y `dev` integra lo que viene; ambas se cambian por Pull Request con el CI en verde. Las versiones se congelan en `release/vX.Y.Z`. Para publicar se sube un tag `vX.Y.Z`: el flujo **Release** comprueba que el tag coincida con `package.json`, `tauri.conf.json` y `Cargo.toml`, exige la sección de esa versión en [`CHANGELOG.md`](CHANGELOG.md), compila el instalador, lo firma si hay firma configurada y crea la release con el instalador, `SHA256SUMS.txt` y el SBOM. Detalle en [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Firma del instalador
+
+Hasta que el proyecto tenga un certificado, el instalador sale sin firmar. El paso de firma con SignPath está en el flujo y se activa con variables del repositorio; ver [`docs/FIRMA.md`](docs/FIRMA.md).
+
+## Contribuir y seguridad
+
+Guía en [`CONTRIBUTING.md`](CONTRIBUTING.md). Las vulnerabilidades se reportan en privado: [`SECURITY.md`](SECURITY.md). Avisos de terceros en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Tecnología
 
