@@ -156,7 +156,7 @@ No verificado: salida con archivos cifrados (`@archivo` con contraseña), `--lin
 
 ## Resultado del spike N0: normalizar el tamaño de página (cierre total, 0-S2)
 
-Fecha: 2026-12-13 · qpdf 12.4.3 · `pdfium-render` 0.9.7 con la `pdfium.dll` de `src-tauri/resources` · Windows 11. Spec: `spec interno` §3.1 (criterios 1–5).
+Fecha: 2026-12-13 · qpdf 12.4.3 · `pdfium-render` 0.9.7 con la `pdfium.dll` de `src-tauri/resources` · Windows 11. Spec de normalizar el tamaño de página, §3.1 (criterios 1–5).
 
 **Decisión: ruta A (qpdf `--json=2` + `--update-from-json`).** La ruta B (PDFium `FPDF_ImportNPagesToOne`) queda **descartada**: en esta `pdfium.dll` la rejilla 1×1 no hace nada (devuelve las páginas con su tamaño original) y cualquier rejilla mayor fusiona páginas y **pierde todos los enlaces y anotaciones**. Con las correcciones al spec y las salvedades de «No verificado» (más abajo).
 

@@ -1,6 +1,6 @@
 # Contrato de línea de órdenes de Vali-PDF-Batcher
 
-Estado: **vigente** desde el lote 5a (spec E, `spec interno`).
+Estado: **vigente** desde el lote 5a (spec E).
 Implementación: `src-tauri/src/launch.rs` (separación y validación, puro), `src-tauri/src/lib.rs` (`take_launch_request`, `on_second_instance`, instancia única), `src/useLaunchRequest.ts` y `src/launch.ts` (qué hace la interfaz con lo recibido), `src/LaunchNotice.tsx` (aviso de PDFs en espera).
 Este documento describe **solo el contrato de esta aplicación**. El cambio del lado del descompresor (botón «Unir los PDFs») es del otro proyecto y no se define aquí.
 

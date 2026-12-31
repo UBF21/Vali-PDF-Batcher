@@ -1,6 +1,6 @@
 # Auditoría final del MVP (lote E)
 
-Fuente: `spec interno`, §1 a §18, recorrida sección por sección. Complementa a `docs/auditoria-2026-12-09.md` y a `docs/verificacion-manual-m1.md` (pasos humanos).
+Fuente: el spec de diseño de la app, §1 a §18, recorrida sección por sección. Complementa a `docs/auditoria-2026-12-09.md` y a `docs/verificacion-manual-m1.md` (pasos humanos).
 
 Estados: **Cumplido**, **Parcial**, **No cumplido**, **NV** = No verificable aquí.
 Pruebas: U = unitaria (Vitest en `src/*.spec.*` o `cargo test`), E = e2e Playwright sobre la ventana real (`e2e/*.e2e.mjs`), C = captura en `docs/design/screenshots/`.
@@ -307,7 +307,7 @@ Lista cerrada y priorizada. Nada de lo que no está aquí queda pendiente en el 
 
 - v1.1: ~~páginas en blanco (5.12)~~ **hecho (spec C)**, ~~cifrado de la salida (5.14)~~ **hecho (spec D)**, ~~argumentos de línea de comandos (5.18)~~ **hecho (lote 5a, spec E)**; encadenar con el descompresor queda en ese repositorio.
 - v2: ~~normalización de tamaño (5.13)~~ **hecha (spec F)**, ~~carpeta vigilada (5.19)~~ **hecha (lote 5b, spec G)**. La bandeja del sistema (D7) ya NO está diferida: se implementó como opción apagada por defecto («Mantener en la bandeja al cerrar»); solo queda su paso manual (d.9).
-- Opciones avanzadas del panel de reglas (7.5): ~~faltan las de normalizar~~ **hechas (spec F)**. ~~«Verificación completa» de M3~~ **hecha (spec H)**; definiciones de M3, M4 y M5 en `spec interno`, parte B.
+- Opciones avanzadas del panel de reglas (7.5): ~~faltan las de normalizar~~ **hechas (spec F)**. ~~«Verificación completa» de M3~~ **hecha (spec H)**; definiciones de M3, M4 y M5 en el spec de la verificación completa (M3), parte B.
 
 ### (c) Límites conocidos (no se corrigen sin cambiar de diseño)
 

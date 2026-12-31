@@ -1,6 +1,6 @@
 # Carpeta vigilada (spec G, lote 5b)
 
-Comportamiento implementado de la carpeta vigilada. Spec: `spec interno`. Ayuda para la persona: tema «Carpeta vigilada» (`src/locales/*.docs.json`). Pasos manuales: `docs/verificacion-manual-m1.md` §7.19.
+Comportamiento implementado de la carpeta vigilada. Ayuda para la persona: tema «Carpeta vigilada» (`src/locales/*.docs.json`). Pasos manuales: `docs/verificacion-manual-m1.md` §7.19.
 
 ## 1. Qué hace
 
