@@ -5,3 +5,4 @@ src-tauri/gen
 src-tauri/resources/*.dll
 src-tauri/binaries/
 e2e/artifacts
+src-tauri/target-chk
