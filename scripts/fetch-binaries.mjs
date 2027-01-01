@@ -86,8 +86,13 @@ function extract(file, dir) {
 function place(from, to) {
   mkdirSync(join(to, ".."), { recursive: true });
   const tmp = `${to}.tmp`;
-  copyFileSync(from, tmp);
-  renameSync(tmp, to);
+  try {
+    copyFileSync(from, tmp);
+    renameSync(tmp, to);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 export async function fetchAll({ force = false, root = ROOT, fetchFn = fetch } = {}) {

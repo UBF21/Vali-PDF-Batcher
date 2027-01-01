@@ -157,12 +157,14 @@ jobs:
       - name: Reunir archivos de la release
         id: assets
         shell: pwsh
+        env:
+          SIGNPATH_ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item sbom.cdx.json release/sbom.cdx.json
           $signed = Get-ChildItem signed -Filter *.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           # Con firma configurada, publicar sin firmar sería un error silencioso: se corta aquí.
-          if ('${{ vars.SIGNPATH_ORGANIZATION_ID }}' -ne '' -and -not $signed) { throw "SignPath está configurado pero no devolvió el instalador firmado." }
+          if ($env:SIGNPATH_ORG -ne '' -and -not $signed) { throw "SignPath está configurado pero no devolvió el instalador firmado." }
           $source = if ($signed) { $signed.FullName } else { "${{ steps.installer.outputs.path }}" }
           Copy-Item $source "release/${{ steps.installer.outputs.name }}"
           $hash = (Get-FileHash "release/${{ steps.installer.outputs.name }}" -Algorithm SHA256).Hash.ToLower()

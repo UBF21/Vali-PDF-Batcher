@@ -78,3 +78,20 @@ fn conserva_solo_las_tres_mas_recientes_y_no_toca_otros_almacenes() {
     assert_eq!(left, ["perfiles.json.bak-20260101000003", "perfiles.json.bak-20260101000004", "perfiles.json.bak-20260101000005"]);
     assert!(history.exists(), "las copias de otro almacén no se tocan");
 }
+
+#[test]
+fn con_doce_copias_del_mismo_segundo_se_borran_las_antiguas_y_no_las_nuevas() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("perfiles.json");
+    for i in 0..12 {
+        fs::write(&p, format!("v{i}")).unwrap();
+        backup(&p, "20260101000000").unwrap();
+    }
+    let mut left: Vec<String> = fs::read_dir(t.path())
+        .unwrap()
+        .map(|e| fs::read_to_string(e.unwrap().path()).unwrap())
+        .filter(|c| c != "v11")
+        .collect();
+    left.sort();
+    assert_eq!(left, ["v10", "v9"], "quedan las tres últimas (v9, v10, v11), no las de sufijo que ordena mal como texto");
+}

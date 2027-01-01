@@ -187,7 +187,11 @@ fn run(mut ctx: Ctx) {
     if let Err(payload) = outcome {
         let detail = panic_detail(payload.as_ref());
         eprintln!("vigilancia: el hilo de sondeo entró en pánico: {detail}");
-        pause(&ctx, Msg::new("engine.watch.internal").with("detail", detail));
+        // Si avisar también falla, al menos queda el registro de arriba: el hilo no debe morir con un segundo pánico.
+        let told = std::panic::catch_unwind(AssertUnwindSafe(|| pause(&ctx, Msg::new("engine.watch.internal").with("detail", detail))));
+        if told.is_err() {
+            eprintln!("vigilancia: tampoco se pudo avisar de la pausa por error interno");
+        }
     }
 }
 

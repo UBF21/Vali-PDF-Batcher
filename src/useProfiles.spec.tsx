@@ -159,6 +159,6 @@ describe("useProfiles", () => {
       result.current.create("Uno", rules);
       result.current.create("Dos", rules);
     });
-    expect(saved().profiles.map((p) => p.name)).toEqual(["Uno", "Dos"]);
+    await waitFor(() => expect(saved().profiles.map((p) => p.name)).toEqual(["Uno", "Dos"]));
   });
 });

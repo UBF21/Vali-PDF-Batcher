@@ -41,8 +41,8 @@ describe("useHistory", () => {
     const { result } = await setup({ schemaVersion: 1, limit: 200, entries: [entry("a")] });
     act(() => result.current.add(entry("b", 2)));
     expect(mocked.saveStore.mock.calls[0][0]).toBe("history");
-    expect(saved().schemaVersion).toBe(1);
-    expect(saved().entries.map((e) => e.id)).toEqual(["b", "a"]);
+    await waitFor(() => expect(saved().schemaVersion).toBe(1));
+    await waitFor(() => expect(saved().entries.map((e) => e.id)).toEqual(["b", "a"]));
   });
 
   it("recorta las más antiguas al pasar el límite", async () => {
@@ -54,17 +54,17 @@ describe("useHistory", () => {
   it("borrar una entrada y vaciar todo", async () => {
     const { result } = await setup({ schemaVersion: 1, limit: 200, entries: [entry("b"), entry("a")] });
     act(() => result.current.remove("a"));
-    expect(saved().entries.map((e) => e.id)).toEqual(["b"]);
+    await waitFor(() => expect(saved().entries.map((e) => e.id)).toEqual(["b"]));
     act(() => result.current.clear());
-    expect(saved().entries).toEqual([]);
-    expect(saved().limit).toBe(200);
+    await waitFor(() => expect(saved().entries).toEqual([]));
+    await waitFor(() => expect(saved().limit).toBe(200));
   });
 
   it("bajar el límite recorta de inmediato; un límite inválido se ignora", async () => {
     const { result } = await setup({ schemaVersion: 1, limit: 200, entries: [entry("c"), entry("b"), entry("a")] });
     act(() => result.current.setLimit(2));
-    expect(saved()).toMatchObject({ limit: 2 });
-    expect(saved().entries.map((e) => e.id)).toEqual(["c", "b"]);
+    await waitFor(() => expect(saved()).toMatchObject({ limit: 2 }));
+    await waitFor(() => expect(saved().entries.map((e) => e.id)).toEqual(["c", "b"]));
     mocked.saveStore.mockClear();
     act(() => result.current.setLimit(0));
     expect(mocked.saveStore).not.toHaveBeenCalled();
@@ -97,8 +97,8 @@ describe("useHistory", () => {
   it("actualizar la entrada de una corrida reintentada la reemplaza en su sitio; si ya no está, la agrega", async () => {
     const { result } = await setup({ schemaVersion: 1, limit: 200, entries: [entry("c"), entry("b"), entry("a")] });
     act(() => result.current.upsert({ ...entry("b"), retries: 1 }));
-    expect(saved().entries.map((e) => [e.id, e.retries])).toEqual([["c", undefined], ["b", 1], ["a", undefined]]);
+    await waitFor(() => expect(saved().entries.map((e) => [e.id, e.retries])).toEqual([["c", undefined], ["b", 1], ["a", undefined]]));
     act(() => result.current.upsert({ ...entry("z"), retries: 2 }));
-    expect(saved().entries.map((e) => e.id)).toEqual(["z", "c", "b", "a"]);
+    await waitFor(() => expect(saved().entries.map((e) => e.id)).toEqual(["z", "c", "b", "a"]));
   });
 });

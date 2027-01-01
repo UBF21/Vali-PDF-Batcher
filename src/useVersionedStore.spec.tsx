@@ -38,7 +38,9 @@ describe("useVersionedStore", () => {
       result.current.change((n) => n + 1);
     });
     expect(result.current.data).toBe(7);
-    expect(mocked.saveStore).toHaveBeenLastCalledWith("history", { n: 7 });
+    // Los guardados del mismo almacén van en orden: el segundo espera al primero y el disco acaba con lo último.
+    await waitFor(() => expect(mocked.saveStore).toHaveBeenLastCalledWith("history", { n: 7 }));
+    expect(mocked.saveStore).toHaveBeenCalledTimes(2);
   });
 
   it("con un almacén ilegible sigue funcionando y lo marca como dañado", async () => {

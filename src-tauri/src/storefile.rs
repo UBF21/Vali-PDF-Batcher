@@ -34,9 +34,21 @@ fn copy_into(src: &Path, out: &mut File) -> io::Result<()> {
     out.sync_all()
 }
 
+/// Primer número libre por encima de los ya usados en ese sello: así una copia nueva nunca reutiliza el nombre de una podada y la poda no la confunde con una antigua.
+fn next_number(base: &Path) -> u32 {
+    let (Some(dir), Some(name)) = (base.parent(), base.file_name().map(|n| n.to_string_lossy().into_owned())) else { return 1 };
+    let Ok(entries) = fs::read_dir(dir) else { return 1 };
+    let used = entries.filter_map(|e| e.ok()).filter_map(|e| {
+        let found = e.file_name().to_string_lossy().into_owned();
+        let rest = found.strip_prefix(&name)?;
+        if rest.is_empty() { Some(1) } else { rest.strip_prefix('-')?.parse::<u32>().ok() }
+    });
+    used.max().map_or(1, |m| m + 1)
+}
+
 /// Copia sin pisar nada: si el nombre ya existe (dos copias en el mismo segundo) añade `-2`, `-3`…
 fn copy_new(src: &Path, base: &Path) -> io::Result<PathBuf> {
-    let mut n = 1u32;
+    let mut n = next_number(base);
     loop {
         let target = if n == 1 { base.to_path_buf() } else { PathBuf::from(format!("{}-{n}", base.display())) };
         match OpenOptions::new().write(true).create_new(true).open(&target) {
@@ -64,8 +76,17 @@ fn prune(path: &Path, keep: usize) -> io::Result<()> {
         .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
         .filter(|n| n.starts_with(&prefix))
         .collect();
-    found.sort_unstable_by(|a, b| b.cmp(a));
+    found.sort_unstable_by_key(|n| std::cmp::Reverse(backup_order(n, &prefix)));
     found.iter().skip(keep).try_for_each(|n| fs::remove_file(dir.join(n)))
+}
+
+/// Orden de una copia: primero el sello, luego el número de desempate (`-2` va después de la base y `-10` después de `-9`).
+fn backup_order(name: &str, prefix: &str) -> (String, u32) {
+    let rest = name.strip_prefix(prefix).unwrap_or(name);
+    match rest.split_once('-') {
+        Some((stamp, n)) => (stamp.to_string(), n.parse().unwrap_or(1)),
+        None => (rest.to_string(), 1),
+    }
 }
 
 /// Copia `path` a `<archivo>.bak-<sello>` si existe. `Ok(None)` si no hay nada que copiar. Conserva solo las `KEEP_BACKUPS` más recientes.
@@ -75,6 +96,9 @@ pub fn backup(path: &Path, stamp: &str) -> io::Result<Option<PathBuf>> {
     }
     let base = PathBuf::from(format!("{}{stamp}", path.with_file_name(backup_prefix(path)).display()));
     let made = copy_new(path, &base)?;
-    prune(path, KEEP_BACKUPS)?;
+    // La copia ya existe: que no se pueda podar una antigua no debe hacer creer que no hubo respaldo.
+    if let Err(e) = prune(path, KEEP_BACKUPS) {
+        eprintln!("no se pudieron podar las copias antiguas de {}: {e}", path.display());
+    }
     Ok(Some(made))
 }

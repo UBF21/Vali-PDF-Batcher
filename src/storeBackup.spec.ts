@@ -59,4 +59,25 @@ describe("storeBackup", () => {
     expect(String(m.error.mock.calls[0][0])).toContain("archivo bloqueado");
     spy.mockRestore();
   });
+
+  it("si la copia falla, el almacén sigue pendiente aunque el siguiente guardado ya no diga que estaba dañado", async () => {
+    m.backupStore.mockRejectedValueOnce(new Error("disco lleno"));
+    const save = vi.fn().mockResolvedValue(undefined);
+    await expect(guardedSave("memory", "corrupt", save)).rejects.toThrow("disco lleno");
+    expect(save).not.toHaveBeenCalled();
+    await guardedSave("memory", null, save);
+    expect(m.backupStore).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("los guardados del mismo almacén salen en el orden pedido aunque el primero espere a la copia", async () => {
+    const order: number[] = [];
+    let release = () => {};
+    m.backupStore.mockReturnValue(new Promise<void>((r) => (release = r)));
+    const a = guardedSave("watch", "corrupt", async () => void order.push(1));
+    const b = guardedSave("watch", null, async () => void order.push(2));
+    release();
+    await Promise.all([a, b]);
+    expect(order).toEqual([1, 2]);
+  });
 });
