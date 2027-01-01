@@ -40,7 +40,7 @@ tempfile = "3.27.0"
 # Solo para tests: un proveedor de la API de archivos en la nube de Windows (la que usa OneDrive) que crea marcadores de posicion
 # reales "solo en linea" sin necesitar OneDrive (tests/cloud_placeholders.rs).
 [target."cfg(windows)".dev-dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_CloudFilters", "Win32_Storage_FileSystem", "Win32_System_CorrelationVector"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_CloudFilters", "Win32_Storage_FileSystem", "Win32_System_CorrelationVector"] }
 
 # Espacio libre del volumen de destino (src/space.rs): una sola función `unsafe` documentada.
 [target.'cfg(windows)'.dependencies]
