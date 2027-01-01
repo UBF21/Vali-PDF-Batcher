@@ -1,4 +1,6 @@
-# Actualizaciones de dependencias: entran por Pull Request a `dev`, una vez por semana y agrupadas.
+# Actualizaciones de dependencias: entran por Pull Request a `dev`, una vez por semana. Las menores y de parche van
+# agrupadas; los saltos mayores llegan en un PR propio para revisarlos uno a uno. Tauri (npm y crates) se actualiza junto
+# porque sus versiones deben ser compatibles entre sí.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,19 +8,28 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
-      npm:
-        patterns: ["*"]
+      tauri:
+        patterns: ["@tauri-apps/*"]
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: cargo
     directory: /src-tauri
     target-branch: dev
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
-      cargo:
-        patterns: ["*"]
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+      cargo-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev
     schedule:
       interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]

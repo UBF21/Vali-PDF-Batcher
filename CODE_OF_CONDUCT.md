@@ -24,7 +24,7 @@ En los issues, Pull Requests, comentarios, discusiones y cualquier espacio del p
 ## Cómo reportar un problema
 
 Si sufres o presencias una conducta inaceptable, avisa en privado con el
-[reporte privado de GitHub](../../security/advisories/new) indicando que es un asunto de conducta. Se revisará con
+[reporte privado de GitHub](https://github.com/UBF21/Vali-PDF-Batcher/security/advisories/new) indicando que es un asunto de conducta. Se revisará con
 discreción y se responderá con la medida que corresponda: desde una advertencia hasta bloquear la participación en el
 proyecto.
 
