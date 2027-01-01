@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const store = vi.hoisted(() => ({ loadStore: vi.fn(), saveStore: vi.fn() }));
+const store = vi.hoisted(() => ({ loadStore: vi.fn(), saveStore: vi.fn(), backupStore: vi.fn() }));
 vi.mock("../api", () => ({ api: store }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
+import { resetBackupsForTests } from "../storeBackup";
 import { DEFAULT_WATCH_CONFIG, MAX_LOG, MAX_PROCESSED, ignoreList, loadWatch, parseWatch, peekWatch, resetWatchForTests, sanitizeConfig, serializeWatch, updateWatch, withLog, withPending, withProcessed } from "./watchStore";
 import type { WatchLogEntry } from "./types";
 
@@ -84,6 +86,9 @@ describe("listas con tope", () => {
 describe("estado compartido de watch.json", () => {
   beforeEach(() => {
     resetWatchForTests();
+    resetBackupsForTests();
+    store.backupStore.mockReset().mockResolvedValue(undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     store.loadStore.mockReset();
     store.saveStore.mockReset().mockResolvedValue(undefined);
   });
@@ -99,6 +104,24 @@ describe("estado compartido de watch.json", () => {
     expect(name).toBe("watch");
     expect(data).toMatchObject({ schemaVersion: 1, processed: [key(1)], config: { folder: "C:\e" } });
     expect(peekWatch().processed).toEqual([key(1)]);
+  });
+
+  it("un almacén ilegible se copia antes del primer guardado y, si la copia falla, no se pisa", async () => {
+    store.loadStore.mockRejectedValue("bloqueado por el antivirus");
+    await loadWatch();
+    updateWatch((d) => ({ ...d, log: [row(1)] }));
+    await vi.waitFor(() => expect(store.saveStore).toHaveBeenCalledTimes(1));
+    expect(store.backupStore).toHaveBeenCalledWith("watch");
+    expect(store.backupStore.mock.invocationCallOrder[0]).toBeLessThan(store.saveStore.mock.invocationCallOrder[0]);
+    resetWatchForTests();
+    resetBackupsForTests();
+    store.saveStore.mockClear();
+    store.backupStore.mockRejectedValue("disco lleno");
+    await loadWatch();
+    updateWatch((d) => ({ ...d, log: [row(2)] }));
+    await vi.waitFor(() => expect(store.backupStore).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(store.saveStore).not.toHaveBeenCalled();
   });
 
   it("un almacén ilegible arranca vacío y uno futuro no se sobrescribe", async () => {

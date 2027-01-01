@@ -82,8 +82,8 @@ function OriginalFailures({ finished }: { finished: Finished }) {
         {t(`result.origFail.${mode}`, { count: n })}
       </Note>
       <ul aria-label={t(`result.origFail.aria.${mode}`)} className="mt-1 flex flex-col gap-1 pl-6">
-        {o.failures.map((f) => (
-          <li key={f.name} className="break-words">
+        {o.failures.map((f, i) => (
+          <li key={`${f.name}-${i}`} className="break-words">
             <span className="font-medium">{f.name}</span>: {f.error}
           </li>
         ))}
@@ -159,11 +159,11 @@ export function ResultSide(props: Props) {
       )}
       <Recuts finished={finished} />
       <OriginalFailures finished={finished} />
-      {reportErrors(finished).map((e) => (
-        <Note key={e}>{t("result.autoReport", { error: e })}</Note>
+      {reportErrors(finished).map((e, i) => (
+        <Note key={`${e}-${i}`}>{t("result.autoReport", { error: e })}</Note>
       ))}
-      {lotWarnings(finished).map((w) => (
-        <Note key={w}>{w}</Note>
+      {lotWarnings(finished).map((w, i) => (
+        <Note key={`${w}-${i}`}>{w}</Note>
       ))}
       {finished.cancelled && <p className="text-sm text-muted-foreground">{t("result.untouched")}</p>}
       <Pending leftOut={leftOut} />

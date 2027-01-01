@@ -1,4 +1,5 @@
 import { createElement, type ComponentProps } from "react";
+import { configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { changeLanguage, initI18n } from "./i18n";
 import { registerCatalog } from "./i18n/catalogs";
@@ -8,6 +9,8 @@ import enDocs from "./locales/en.docs.json";
 import esDocs from "./locales/es.docs.json";
 
 // Todos los specs parten en español (el producto por defecto); los de i18n piden el idioma explícitamente y aquí se restaura.
+// Los componentes perezosos (bienvenida, laboratorio de la ayuda) tardan más de 1 s en la primera carga con la máquina ocupada.
+configure({ asyncUtilTimeout: 5000 });
 initI18n("es");
 // El inglés y la ayuda son perezosos en producción; los specs síncronos los tienen precargados (la carga bajo demanda se prueba en i18n/lazy.spec.tsx y docs.spec.tsx).
 registerCatalog("en", en);

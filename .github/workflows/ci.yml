@@ -95,6 +95,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Descarga de PDFium y qpdf (versión fija, con SHA-256)
+        shell: bash  # con -e: un comando que falla corta el paso (en pwsh solo cuenta el último)
         run: |
           node --test scripts/fetch-binaries.spec.mjs
           pnpm binaries

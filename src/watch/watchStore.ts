@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { api } from "../api";
 import { describeError } from "../errors";
+import { guardedSave, reportLoadFailure } from "../storeBackup";
 import { DOC_STATUSES } from "../history";
 import { asBool, asNumber, asString, isRecord, versionOf, type StoreIssue } from "../versioned";
 import { DEFAULT_PROFILE_ID } from "../profiles";
@@ -150,7 +151,10 @@ export function loadWatch(recursiveDefault = true): Promise<void> {
   loading ??= Promise.resolve()
     .then(() => api.loadStore<unknown>("watch"))
     .then((raw) => set({ ready: true, ...parseWatch(raw, recursiveDefault) }))
-    .catch(() => set({ ready: true, data: parseWatch(null, recursiveDefault).data, issue: "corrupt" }));
+    .catch((e) => {
+      reportLoadFailure(i18next.t("data.storeWatch"), e);
+      set({ ready: true, data: parseWatch(null, recursiveDefault).data, issue: "corrupt" });
+    });
   return loading;
 }
 
@@ -159,8 +163,9 @@ export function updateWatch(edit: (d: WatchData) => WatchData): void {
   set({ ...state, data: edit(state.data) });
   if (state.issue === "future") return;
   const data = serializeWatch(state.data);
+  const { issue } = state;
   saving = saving
-    .then(() => api.saveStore("watch", data))
+    .then(() => guardedSave("watch", issue, () => api.saveStore("watch", data)))
     .catch((e) => void toast.error(i18next.t("app.saveFailed", { what: i18next.t("data.storeWatch"), error: describeError(e) })));
 }
 

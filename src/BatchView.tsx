@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { FileDown, Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { api, pickPdfs } from "./api";
 import { describeError } from "./errors";
+import { useDropTarget } from "./useDropTarget";
 import { PageHeader } from "./PageHeader";
 import { Steps } from "./Steps";
 import { DropZone } from "./DropZone";
@@ -47,40 +47,6 @@ import { firstVisiblePath, type Anchor } from "./anchor";
 import { useLotFlash } from "./flash";
 import { exportPlan } from "./planCsv";
 import type { Settings } from "./types";
-
-/** Archivos o carpetas soltados sobre la ventana (requiere ventana Tauri). */
-function useDropTarget(onPaths: (p: string[]) => void) {
-  const [over, setOver] = useState(false);
-  const handler = useRef(onPaths);
-  useEffect(() => {
-    handler.current = onPaths;
-  }, [onPaths]);
-  useEffect(() => {
-    let cancelled = false;
-    let un: (() => void) | undefined;
-    try {
-      getCurrentWebview()
-        .onDragDropEvent((e) => {
-          const t = e.payload.type;
-          if (t === "enter" || t === "over") setOver(true);
-          else if (t === "leave") setOver(false);
-          else if (t === "drop") {
-            setOver(false);
-            handler.current(e.payload.paths);
-          }
-        })
-        .then((f) => (cancelled ? f() : (un = f)))
-        .catch(() => undefined);
-    } catch {
-      // Fuera de una ventana Tauri (p. ej. pnpm dev en el navegador).
-    }
-    return () => {
-      cancelled = true;
-      un?.();
-    };
-  }, []);
-  return over;
-}
 
 /** Ventana compacta (menos de 1024 px de ancho o 700 de alto): Reglas deja de ir acoplada y se abre como panel lateral (Sheet), así la lista gana todo el espacio. Sin matchMedia (pruebas), amplia. */
 function useCompact(): boolean {

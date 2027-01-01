@@ -64,6 +64,8 @@ export const api = {
   watchStatus: () => invoke<WatchStatus>("watch_status"),
   loadStore: <T>(name: string) => invoke<T | null>("load_store", { name }),
   saveStore: (name: string, data: unknown) => invoke<void>("save_store", { name, data }),
+  /** Copia `<nombre>.json` a `<nombre>.json.bak-<sello>` (si existe) antes de sobrescribir un almacén dañado o reparado. */
+  backupStore: (name: string) => invoke<void>("backup_store", { name }),
 };
 
 export const onProgress = (cb: (p: Progress) => void): Promise<UnlistenFn> =>

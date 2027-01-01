@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { api } from "./api";
 import { describeError } from "./errors";
+import { guardedSave, reportLoadFailure } from "./storeBackup";
 import { rankKey } from "./manualOrder";
 import { isRecord, versionOf, type StoreIssue } from "./versioned";
 
@@ -76,16 +77,20 @@ export function loadMemory(): Promise<void> {
       const { data, issue } = parseMemory(raw);
       set({ status: "ready", ranks: data.manualOrder, issue });
     })
-    .catch(() => set({ status: "ready", ranks: {}, issue: "corrupt" }));
+    .catch((e) => {
+      reportLoadFailure(i18next.t("data.storeMemory"), e);
+      set({ status: "ready", ranks: {}, issue: "corrupt" });
+    });
   return loading;
 }
 
 /** Guarda lo último (en cola: dos guardados nunca se pisan); si falla solo se avisa. Una versión futura no se sobrescribe. */
-function persist(): void {
-  if (state.issue === "future") return;
+/** `issue`: cómo se cargó el almacén que se va a reescribir (por defecto, el estado actual); decide si antes se copia el archivo. */
+function persist(issue: StoreIssue = state.issue): void {
+  if (issue === "future") return;
   const data = serializeMemory({ manualOrder: state.ranks });
   saving = saving
-    .then(() => api.saveStore("memory", data))
+    .then(() => guardedSave("memory", issue, () => api.saveStore("memory", data)))
     .catch((e) => void toast.error(i18next.t("app.saveFailed", { what: i18next.t("data.storeMemory"), error: describeError(e) })));
 }
 
@@ -105,9 +110,11 @@ export async function rememberOrder(order: string[]): Promise<void> {
 
 /** «Olvidar el orden manual»: vacía la memoria y deja el almacén vacío (también repara uno dañado). */
 export function forgetOrder(): void {
-  if (state.issue === "future") return;
+  const was = state.issue;
+  if (was === "future") return;
   set({ status: "ready", ranks: {}, issue: null });
-  persist();
+  // Olvidar repara un almacén dañado, pero el archivo original se copia antes de vaciarlo.
+  persist(was);
 }
 
 /** Solo para pruebas: vuelve al estado de recién arrancada la aplicación. */

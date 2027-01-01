@@ -54,6 +54,15 @@ jobs:
       TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Solo se publica lo que ya está en master: un tag sobre cualquier otra rama no genera release.
+      - name: El tag debe estar sobre master
+        shell: bash
+        run: |
+          git fetch origin master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::El tag $TAG no está sobre master."; exit 1; }
 
       - name: El tag debe coincidir con las versiones del proyecto
         shell: pwsh
@@ -94,6 +103,7 @@ jobs:
         run: pnpm binaries
 
       - name: Pruebas antes de publicar
+        shell: bash  # con -e: un comando que falla corta el paso (en pwsh solo cuenta el último)
         run: |
           pnpm exec tsc --noEmit
           pnpm test
@@ -150,7 +160,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item sbom.cdx.json release/sbom.cdx.json
-          $signed = Get-ChildItem signed -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          $signed = Get-ChildItem signed -Filter *.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          # Con firma configurada, publicar sin firmar sería un error silencioso: se corta aquí.
+          if ('${{ vars.SIGNPATH_ORGANIZATION_ID }}' -ne '' -and -not $signed) { throw "SignPath está configurado pero no devolvió el instalador firmado." }
           $source = if ($signed) { $signed.FullName } else { "${{ steps.installer.outputs.path }}" }
           Copy-Item $source "release/${{ steps.installer.outputs.name }}"
           $hash = (Get-FileHash "release/${{ steps.installer.outputs.name }}" -Algorithm SHA256).Hash.ToLower()

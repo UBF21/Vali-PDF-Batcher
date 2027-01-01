@@ -871,7 +871,8 @@
       "system": "System folders (Windows, Program Files) cannot be watched.",
       "destMissing": "Choose the destination folder.",
       "destInvalid": "The destination or processed folder is not valid.",
-      "unreadable": "The watched folder cannot be read.",
+      "unreadable": "The watched folder cannot be read: {{detail}}",
+      "internal": "Watching stopped because of an internal error: {{detail}}",
       "notRunning": "Watching is not active.",
       "staleRun": "That automatic merge is no longer pending."
     }
@@ -1153,7 +1154,8 @@
       "diskFull": "Could not write to {{dest}}: the disk is full (error demonstration).",
       "noBookmarks": "Sealed without bookmarks for 1 document (warning demonstration)."
     },
-    "storeWatch": "the watched folder"
+    "storeWatch": "the watched folder",
+    "storeSettings": "the settings"
   },
   "hooksMsg": {
     "noPdfs": "No PDF files were found in what you selected.",
@@ -1222,6 +1224,8 @@
     "closeKeep": "Keep merging",
     "closeConfirm": "Cancel and close",
     "saveFailed": "Couldn’t save {{what}}: {{error}}",
+    "loadFailed": "Couldn’t read {{what}}: {{error}}. A copy of the file will be made before any change is saved.",
+    "settingsUnreadable": "The settings are damaged or couldn’t be read: defaults are in use. A copy of the file will be made before any change is saved. {{error}}",
     "linksSkipped_one": "{{count}} symbolic link inside the folders was skipped.",
     "linksSkipped_other": "{{count}} symbolic links inside the folders were skipped.",
     "linksRejected_one": "{{count}} link that leads to the network or a device was rejected.",

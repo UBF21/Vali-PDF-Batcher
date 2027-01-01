@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocked = vi.hoisted(() => ({ loadStore: vi.fn(), saveStore: vi.fn(), toast: vi.fn() }));
-vi.mock("./api", () => ({ api: { loadStore: mocked.loadStore, saveStore: mocked.saveStore } }));
+const mocked = vi.hoisted(() => ({ loadStore: vi.fn(), saveStore: vi.fn(), backupStore: vi.fn(), toast: vi.fn() }));
+vi.mock("./api", () => ({ api: { loadStore: mocked.loadStore, saveStore: mocked.saveStore, backupStore: mocked.backupStore } }));
 vi.mock("sonner", () => ({ toast: { error: mocked.toast } }));
 
+import { resetBackupsForTests } from "./storeBackup";
 import { forgetOrder, loadMemory, MAX_REMEMBERED, parseMemory, recalledRanks, rememberOrder, resetMemoryForTests, serializeMemory, withOrder } from "./memoryStore";
 
 beforeEach(() => {
   resetMemoryForTests();
+  resetBackupsForTests();
+  mocked.backupStore.mockReset().mockResolvedValue(undefined);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
   mocked.loadStore.mockReset().mockResolvedValue(null);
   mocked.saveStore.mockReset().mockResolvedValue(undefined);
   mocked.toast.mockReset();
@@ -79,6 +83,20 @@ describe("almacén de la memoria", () => {
     expect(await recalledRanks()).toEqual({});
     forgetOrder();
     await vi.waitFor(() => expect(mocked.saveStore).toHaveBeenCalledWith("memory", { schemaVersion: 1, manualOrder: {} }));
+    expect(mocked.backupStore).toHaveBeenCalledWith("memory");
+    expect(mocked.backupStore.mock.invocationCallOrder[0]).toBeLessThan(mocked.saveStore.mock.invocationCallOrder[0]);
+    expect(String(mocked.toast.mock.calls[0][0])).toContain("dañado");
+  });
+
+  it("si la copia de seguridad falla no pisa el archivo ilegible y avisa", async () => {
+    mocked.loadStore.mockRejectedValue("dañado");
+    mocked.backupStore.mockRejectedValue("disco lleno");
+    await recalledRanks();
+    mocked.toast.mockClear();
+    forgetOrder();
+    await vi.waitFor(() => expect(mocked.toast).toHaveBeenCalled());
+    expect(String(mocked.toast.mock.calls[0][0])).toContain("disco lleno");
+    expect(mocked.saveStore).not.toHaveBeenCalled();
   });
 
   it("recordar guarda el almacén entero; los guardados van en cola y mantienen el orden", async () => {

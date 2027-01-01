@@ -871,7 +871,8 @@
       "system": "No se puede vigilar una carpeta del sistema (Windows, Archivos de programa).",
       "destMissing": "Elige la carpeta de destino.",
       "destInvalid": "La carpeta de destino o la de procesados no es válida.",
-      "unreadable": "No se puede leer la carpeta vigilada.",
+      "unreadable": "No se puede leer la carpeta vigilada: {{detail}}",
+      "internal": "La vigilancia se detuvo por un error interno: {{detail}}",
       "notRunning": "La vigilancia no está activa.",
       "staleRun": "Esa unión automática ya no está pendiente."
     }
@@ -1153,7 +1154,8 @@
       "diskFull": "No se pudo escribir en {{dest}}: el disco está lleno (demostración de error).",
       "noBookmarks": "Sellado sin marcadores para 1 documento (demostración de aviso)."
     },
-    "storeWatch": "la carpeta vigilada"
+    "storeWatch": "la carpeta vigilada",
+    "storeSettings": "los ajustes"
   },
   "hooksMsg": {
     "noPdfs": "No se encontraron archivos PDF en lo que seleccionaste.",
@@ -1222,6 +1224,8 @@
     "closeKeep": "Seguir uniendo",
     "closeConfirm": "Cancelar y cerrar",
     "saveFailed": "No se pudo guardar {{what}}: {{error}}",
+    "loadFailed": "No se pudo leer {{what}}: {{error}}. Antes de guardar cambios se hará una copia del archivo.",
+    "settingsUnreadable": "Los ajustes están dañados o no se pudieron leer: se usan los valores por defecto. Antes de guardar cambios se hará una copia del archivo. {{error}}",
     "linksSkipped_one": "Se omitió {{count}} enlace simbólico dentro de las carpetas.",
     "linksSkipped_other": "Se omitieron {{count}} enlaces simbólicos dentro de las carpetas.",
     "linksRejected_one": "Se rechazó {{count}} enlace que lleva a la red o a un dispositivo.",

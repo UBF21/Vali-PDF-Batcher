@@ -312,6 +312,7 @@ export function installDevDemo(): boolean {
       storageSet(String(a.name), a.data);
       return null;
     },
+    backup_store: () => null,
     export_text: (_c, a) => toast(`export_text → ${a.path} (${String(a.content).length} caracteres, no se escribe en el navegador)`),
     // Abrir y mostrar: el motor valida y abre desde Rust (aquí solo se anota).
     open_folder: (_c, a) => toast(`open_folder → ${a.path}`),

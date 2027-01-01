@@ -3,6 +3,7 @@ import i18next from "i18next";
 import { toast } from "sonner";
 import { api } from "./api";
 import { describeError } from "./errors";
+import { guardedSave, reportLoadFailure } from "./storeBackup";
 import type { StoreIssue } from "./versioned";
 
 export interface Parsed<T> {
@@ -33,7 +34,10 @@ function useLoad<T>(cfg: Config<T>, apply: (p: Parsed<T>) => void): boolean {
     api
       .loadStore<unknown>(name)
       .then((raw) => done(cfgRef.current.parse(raw)))
-      .catch(() => done({ data: cfgRef.current.parse(null).data, issue: "corrupt" }))
+      .catch((e) => {
+        reportLoadFailure(cfgRef.current.label, e);
+        done({ data: cfgRef.current.parse(null).data, issue: "corrupt" });
+      })
       .finally(() => alive && setReady(true));
     return () => {
       alive = false;
@@ -67,7 +71,7 @@ export function useVersionedStore<T>(cfg: Config<T>) {
     setData(next);
     if (issueRef.current === "future") return;
     const { name, label, serialize } = cfgRef.current;
-    api.saveStore(name, serialize(next)).catch((e) => toast.error(i18next.t("app.saveFailed", { what: label, error: describeError(e) })));
+    guardedSave(name, issueRef.current, () => api.saveStore(name, serialize(next))).catch((e) => toast.error(i18next.t("app.saveFailed", { what: label, error: describeError(e) })));
   }, []);
   /** Lo último aplicado (para validar sin esperar al siguiente pintado). */
   const peek = useCallback(() => latest.current, []);

@@ -22,6 +22,7 @@ pub mod report;
 pub mod sample;
 pub mod space;
 pub mod steps;
+pub mod storefile;
 pub mod thumbs;
 pub mod scan;
 pub mod throttle;
@@ -92,9 +93,15 @@ fn load_store(app: AppHandle, name: String) -> Result<Value, String> {
 fn save_store(app: AppHandle, name: String, data: Value) -> Result<(), String> {
     let path = store_path(&app, &name)?;
     let text = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    storefile::write_atomic(&path, &text).map_err(|e| e.to_string())
+}
+
+/// Copia `<nombre>.json` a `<nombre>.json.bak-<AAAAMMDDhhmmss>` antes de sobrescribir un almacén dañado o reparado (si existe).
+#[tauri::command]
+fn backup_store(app: AppHandle, name: String) -> Result<(), String> {
+    let path = store_path(&app, &name)?;
+    let stamp = chrono::Local::now().format("%Y%m%d%H%M%S").to_string();
+    storefile::backup(&path, &stamp).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Enlaces que no entraron: dentro de las carpetas recibidas (omitidos) o entradas explícitas hacia la red o un dispositivo (rechazadas).
@@ -871,7 +878,7 @@ pub fn run() {
         })
         .setup(setup_app)
         .invoke_handler(tauri::generate_handler![
-            load_store, save_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
+            load_store, save_store, backup_store, expand_paths, analyze_pdfs, find_duplicates, plan_lots, start_merge, list_conflicts, cancel_merge, pause_merge, export_text, free_space, estimate_space,
             open_folder, reveal_in_folder, open_document, check_template, create_sample_pdfs, thumbnail, document_details, page_sizes, thumb_stats, detect_blank_pages, cancel_blank, render_page,
             set_tray_prefs, tray_status, tray_activate, dir_status, take_launch_request,
             watch::commands::watch_start, watch::commands::watch_stop, watch::commands::watch_ack, watch::commands::watch_status,
@@ -1634,6 +1641,14 @@ mod tests {
 #[cfg(test)]
 #[path = "lib_retry_tests.rs"]
 mod retry_tests;
+
+#[cfg(test)]
+#[path = "storefile_tests.rs"]
+mod storefile_tests;
+
+#[cfg(test)]
+#[path = "plan_overflow_tests.rs"]
+mod plan_overflow_tests;
 
 #[cfg(test)]
 #[path = "plan_timing_tests.rs"]

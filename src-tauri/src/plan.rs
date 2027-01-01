@@ -12,8 +12,8 @@ struct Acc {
 impl Acc {
     fn add(&mut self, i: usize, pages: u32, bytes: u64) {
         self.docs.push(i);
-        self.pages += pages;
-        self.bytes += bytes;
+        self.pages = self.pages.saturating_add(pages);
+        self.bytes = self.bytes.saturating_add(bytes);
     }
 }
 
@@ -63,7 +63,7 @@ fn exceeds_alone(cfg: &PlanConfig, pages: u32, size: u64) -> bool {
 }
 
 fn overflows(cfg: &PlanConfig, acc: &Acc, pages: u32, size: u64) -> bool {
-    cfg.max_pages.is_some_and(|m| acc.pages + pages > m) || cfg.effective_max_bytes().is_some_and(|m| acc.bytes + size > m)
+    cfg.max_pages.is_some_and(|m| acc.pages.checked_add(pages).is_none_or(|t| t > m)) || cfg.effective_max_bytes().is_some_and(|m| acc.bytes.checked_add(size).is_none_or(|t| t > m))
 }
 
 /// La regla secuencial de la spec §4.1: si no cabe, se cierra el lote y el documento abre el siguiente.
@@ -142,10 +142,15 @@ fn plan_lookahead(docs: &[DocInfo], cfg: &PlanConfig, k: usize) -> (Vec<Lot>, Ve
     (lots, pending)
 }
 
+/// Suma de páginas de los lotes en 64 bits: valores forjados por IPC cerca de `u32::MAX` no desbordan.
+fn total_pages(lots: &[Lot]) -> u64 {
+    lots.iter().map(|l| u64::from(l.pages)).sum()
+}
+
 fn fill_of(lots: &[Lot], max_pages: Option<u32>) -> f64 {
-    let pages: u32 = lots.iter().map(|l| l.pages).sum();
+    let pages = total_pages(lots);
     match max_pages {
-        Some(m) if !lots.is_empty() => f64::from(pages) / (lots.len() as f64 * f64::from(m)),
+        Some(m) if !lots.is_empty() => pages as f64 / (lots.len() as f64 * f64::from(m)),
         _ => 0.0,
     }
 }
@@ -153,19 +158,19 @@ fn fill_of(lots: &[Lot], max_pages: Option<u32>) -> f64 {
 pub fn plan_lots(docs: &[DocInfo], cfg: &PlanConfig) -> Result<Plan, String> {
     cfg.validate()?;
     let (lots, pending) = if cfg.fill_lookahead > 0 { plan_lookahead(docs, cfg, cfg.fill_lookahead as usize) } else { plan_sequential(docs, cfg) };
-    let pages: u32 = lots.iter().map(|l| l.pages).sum();
-    let fill = fill_of(&lots, cfg.max_pages);
+    let pages = u32::try_from(total_pages(&lots)).unwrap_or(u32::MAX);
+    let fill =fill_of(&lots, cfg.max_pages);
     // El aprovechamiento del plan sin optimizar (la mejora que se le muestra a la persona): cuesta O(n) más.
     let fill_before = (cfg.fill_lookahead > 0 && cfg.max_pages.is_some()).then(|| fill_of(&plan_sequential(docs, cfg).0, cfg.max_pages));
     let low = lots
         .iter()
-        .filter(|l| !l.exceeds && cfg.max_pages.is_some_and(|m| l.pages * 100 < 60 * m))
+        .filter(|l| !l.exceeds && cfg.max_pages.is_some_and(|m| u64::from(l.pages) * 100 < 60 * u64::from(m)))
         .count() as u32;
     let stats = PlanStats {
         lots: lots.len() as u32,
         pages,
         fill,
-        est_bytes: lots.iter().map(|l| l.est_bytes).sum(),
+        est_bytes: lots.iter().fold(0u64, |t, l| t.saturating_add(l.est_bytes)),
         low,
         exceeds: lots.iter().filter(|l| l.exceeds).count() as u32,
         fill_before,

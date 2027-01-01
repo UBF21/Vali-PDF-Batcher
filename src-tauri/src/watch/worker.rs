@@ -11,8 +11,10 @@ use crate::i18n::Msg;
 use crate::retry::WaitBudget;
 use crate::throttle::Throttle;
 use serde::Serialize;
+use std::any::Any;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::panic::AssertUnwindSafe;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -179,14 +181,29 @@ impl Drop for Watcher {
     }
 }
 
+/// Hilo de sondeo: si algo dentro entra en pánico no muere en silencio, se pausa avisando con un motivo de error interno.
 fn run(mut ctx: Ctx) {
+    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| poll_loop(&mut ctx)));
+    if let Err(payload) = outcome {
+        let detail = panic_detail(payload.as_ref());
+        eprintln!("vigilancia: el hilo de sondeo entró en pánico: {detail}");
+        pause(&ctx, Msg::new("engine.watch.internal").with("detail", detail));
+    }
+}
+
+fn poll_loop(ctx: &mut Ctx) {
     while !ctx.stop.load(Ordering::SeqCst) {
-        if let Err(reason) = tick(&mut ctx, Instant::now()) {
-            pause(&ctx, reason);
+        if let Err(reason) = tick(ctx, Instant::now()) {
+            pause(ctx, reason);
             return;
         }
         sleep_unless_stopped(&ctx.stop, ctx.pace.poll);
     }
+}
+
+/// Texto del pánico (el mensaje con el que se lanzó, si era texto).
+fn panic_detail(payload: &(dyn Any + Send)) -> String {
+    payload.downcast_ref::<&str>().map(|s| (*s).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "sin detalle".to_owned())
 }
 
 fn sleep_unless_stopped(stop: &AtomicBool, total: Duration) {
@@ -211,12 +228,24 @@ fn pause(ctx: &Ctx, reason: Msg) {
     ctx.sink.emit(Event::State(ev));
 }
 
+fn unreadable(e: &std::io::Error) -> Msg {
+    Msg::new("engine.watch.unreadable").with("detail", e)
+}
+
+/// La carpeta debe seguir existiendo: «ya no existe» solo si de verdad no está (o dejó de ser carpeta); cualquier otro error conserva su detalle.
+fn check_folder(folder: &Path) -> Result<(), Msg> {
+    match std::fs::metadata(folder) {
+        Ok(m) if m.is_dir() => Ok(()),
+        Ok(_) => Err(Msg::new("engine.watch.folderGone")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(Msg::new("engine.watch.folderGone")),
+        Err(e) => Err(unreadable(&e)),
+    }
+}
+
 /// Una pasada. `Err` con el motivo si hay que pausar (carpeta desaparecida o ilegible).
 fn tick(ctx: &mut Ctx, now: Instant) -> Result<(), Msg> {
-    if !ctx.folder.is_dir() {
-        return Err(Msg::new("engine.watch.folderGone"));
-    }
-    let listing = listing::list(&ctx.folder, ctx.recursive, ctx.pace.max_entries, &ctx.stop).map_err(|_| Msg::new("engine.watch.unreadable"))?;
+    check_folder(&ctx.folder)?;
+    let listing = listing::list(&ctx.folder, ctx.recursive, ctx.pace.max_entries, &ctx.stop).map_err(|e| unreadable(&e))?;
     notices(ctx, &listing);
     let to_probe = {
         let mut sh = lock(&ctx.shared);
@@ -268,3 +297,7 @@ fn notices(ctx: &mut Ctx, l: &Listing) {
         ctx.sink.emit(Event::Notice(NoticeEvent { kind: "overflow".into(), paths: Vec::new() }));
     }
 }
+
+#[cfg(test)]
+#[path = "worker_tests.rs"]
+mod tests;
