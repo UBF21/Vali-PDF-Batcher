@@ -20,7 +20,7 @@
         "corpus": "cargo test --manifest-path src-tauri/Cargo.toml --test e2e_real write_demo_corpus -- --ignored --nocapture"
     },
     "dependencies": {
-        "@fontsource-variable/inter": "^5.3.1",
+        "@fontsource-variable/inter": "^6.0.1",
         "@number-flow/react": "^0.6.2",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/react-virtual": "^3.14.34",
