@@ -1,6 +1,6 @@
 //! Calibración del aviso de tiempo previo a unir (spec §13, «Documento enorme: advertencia de tiempo»; `merge_time.rs`). Une con qpdf y
 //! PDFium reales, por el mismo camino que la aplicación (`run_merge`, verificación rápida), cuatro trabajos grandes y compara el tiempo
-//! medido (mediana de 3) con `merge_time::lot_ms`. Falla si la estimación se separa de lo medido más de 3 veces en cualquier sentido (en CI, solo si se queda corta).
+//! medido (mediana de 3) con `merge_time::lot_ms`. Falla si la estimación se separa de lo medido más de 3 veces en cualquier sentido (en CI, la cota inferior baja a 1/20).
 //! Imprime las cifras: `cargo test -j 4 --test tiempo_union_real -- --nocapture --test-threads=1`.
 //! PDFs sintéticos generados aquí; las facturas reales se COPIAN a una carpeta temporal (nunca se tocan los originales).
 mod common;
@@ -17,9 +17,10 @@ use vali_pdf_batcher_lib::merge_time::lot_ms;
 const MAX_RATIO: f64 = 3.0;
 
 /// Cota inferior de medido/estimado. En local también se exige que el aviso no sobre-estime más de 3 veces; en CI (`CI` la define GitHub Actions) los
-/// servidores son más rápidos que la máquina de referencia de `merge_time.rs` y una estimación pasada de largo solo avisa de más, así que solo se exige que no se quede corta.
+/// servidores son más rápidos que la máquina de referencia de `merge_time.rs` (midieron ≈0.19) y una estimación pasada de largo solo avisa de más, así que
+/// solo se tolera hasta 20 veces: un error de orden de magnitud o una unión que no hace trabajo real siguen fallando.
 fn min_ratio() -> f64 {
-    if std::env::var_os("CI").is_some() { 0.0 } else { 1.0 / MAX_RATIO }
+    if std::env::var_os("CI").is_some() { 1.0 / 20.0 } else { 1.0 / MAX_RATIO }
 }
 
 /// Une `files` en un solo lote tres veces y devuelve la mediana; comprueba que el lote se selló con todas sus páginas.
