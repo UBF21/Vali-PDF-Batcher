@@ -60,7 +60,7 @@ Hasta que el proyecto tenga un certificado, el instalador sale sin firmar. El pa
 
 ## Contribuir y seguridad
 
-Guía en [`CONTRIBUTING.md`](CONTRIBUTING.md). Las vulnerabilidades se reportan en privado: [`SECURITY.md`](SECURITY.md). Avisos de terceros en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Guía en [`CONTRIBUTING.md`](CONTRIBUTING.md) y [código de conducta](CODE_OF_CONDUCT.md). Las vulnerabilidades se reportan en privado: [`SECURITY.md`](SECURITY.md). Avisos de terceros en [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Tecnología
 
